@@ -8,17 +8,17 @@ Infrastructure images and the focused Storm lifecycle dependency patch.
 
 ## RESPONSIBILITIES
 
-Keep image provenance, service ownership and network/state boundaries explicit across root Compose files and local Docker implementations.
+Keep image provenance, service ownership and network/state boundaries explicit across canonical Compose and local Docker implementations.
 
 ## IMPLEMENTED ARCHITECTURE
 
-m2/ contains official packaged Tor/obfs4 launch and health/state helpers; storm-lifecycle/ contains the pinned Nimbus shutdown patch image. Root Compose recipes select distinct startup, legacy HTTP, Tor and archive contours.
-The shared toolchain image builds the Rust operational tooling and M2 controller
+tor/ contains official packaged Tor/obfs4 launch and health/state helpers; storm-lifecycle/ contains the pinned Nimbus shutdown patch image. The root compose.yaml supplies canonical infrastructure; generated test overrides select isolated stock-client fixtures.
+The shared toolchain image builds the Rust operational tooling and recovery controller
 in pinned build stages and carries the executables used by the root launcher.
 
 ## KEY COMPONENTS
 
-`m2/`, `storm-lifecycle/`; root compose*.yaml files are callers, not interchangeable runtime contracts.
+`tor/`, `storm-lifecycle/`; root compose.yaml is the only tracked deployment declaration.
 
 ## DATA FLOW
 
@@ -38,7 +38,7 @@ Inspect every affected Compose consumer and UID/mount/health interaction. Use ow
 
 ## RELATED MODULES
 
-[Tor image](m2/AGENTS.md); [Storm image](storm-lifecycle/AGENTS.md); [Runtime contours](../test/AGENTS.md).
+[Tor image](tor/AGENTS.md); [Storm image](storm-lifecycle/AGENTS.md); [Runtime contours](../test/AGENTS.md).
 
 ## KNOWN LIMITATIONS
 

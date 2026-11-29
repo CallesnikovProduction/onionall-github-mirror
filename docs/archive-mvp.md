@@ -128,8 +128,8 @@ requests and provides no pretend search results. No Torch address is assumed.
 
 ```sh
 python3 -B -m unittest discover -s test/archive
-M2_STORM_IMAGE=onionall-storm:3.1.0-jre25-cleanup2 python3 -B test/archive/local_integration.py
-M2_STORM_IMAGE=onionall-storm:3.1.0-jre25-cleanup2 python3 -B test/m2/deterministic_recovery.py
+ONIONALL_STORM_IMAGE=onionall-storm:3.1.0-jre25-cleanup2 python3 -B test/archive/local_integration.py
+ONIONALL_STORM_IMAGE=onionall-storm:3.1.0-jre25-cleanup2 python3 -B test/transport/deterministic_recovery.py
 ```
 
 The controlled local vertical uses CLI plan/approval, real StormCrawler,

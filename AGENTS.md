@@ -65,12 +65,16 @@ paused run and unavailable live scheduler counters are separate observations.
 Continuation/evidence: [M6.1 checkpoint](docs/engineering/m61-checkpoint.md).
 
 Canonical local operation uses root `./onionall` ->
-[`onionall-tooling runtime`](scripts/tooling/src/runtime.rs) -> `compose.runtime.yaml`; see
+[`onionall-tooling runtime`](scripts/tooling/src/runtime.rs) -> `compose.yaml`; see
 [local runtime](docs/local-runtime.md). `./onionall build`, `test` and `build --images` use the containerized JDK 25
 workflow in `docker/toolchain/`; prefer it when host Java is unavailable. It
 verifies root/crawler POMs and builds the independent Frontier Maven project
 using the image-extracted SHA-pinned baseline. The root POM declares no modules.
 Maven caches live under ignored `.runtime/`; clean/down preserve runtime data.
+`compose.yaml` is the only tracked deployment file. Profiles `tor`, `fixture`
+and `tools` select transport, local SOCKS fixture and on-demand CLI/probes.
+Stock-client test harnesses use generated isolated overrides, never admission
+data. Keep project `onionall-runtime` and its named volumes stable.
 Fixture mode has separate retained state and cannot run alongside canonical Tor
 mode. The launcher supplies deployment defaults; JVM CLI owns explicit approval
 and generated graph execution. Stop owned crawler containers before Frontier;

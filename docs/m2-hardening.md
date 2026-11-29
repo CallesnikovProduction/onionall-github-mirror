@@ -4,6 +4,14 @@ Historical audit records accompany bridge integration. The 2026-11-02 closure
 request authorizes committing/pushing independently verified harness fixes,
 without claiming failed acceptance gates have passed.
 
+Current deployment instructions are in [local runtime](local-runtime.md) and
+[bridge setup](m2-bridges.md). This dated audit preserves original evidence
+paths, milestone names, command transcripts and results. Current source paths
+are `docker/tor/`, `test/controlled/` and `test/transport/`; current recovery uses
+`.runtime/transport/<project>` and the `ONIONALL_*` namespace. The executable
+commands retained below describe the recorded historical configurations unless
+explicitly stated otherwise; they are not current deployment instructions.
+
 ## Recovery continuation — 2026-11-03
 
 TPR-02 cross-origin robots head-of-line blocking is reproduced and fixed in the

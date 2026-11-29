@@ -54,8 +54,8 @@ No second status scheduler, H2 pending queue or DIRECT fallback is introduced.
 
 | Test / runner | Actual target | Evidence boundary |
 | --- | --- | --- |
-| test/m1/prepare.py; controlled-crawl runner | Derived root crawler.flux, stock clients | M1 baseline; not generated product acceptance |
-| test/m2/prepare.py; Tor acceptance runner | M1-derived root Flux with M2 overrides | Network/recovery milestone, real Tor excluded from M5 |
+| test/controlled/prepare.py; controlled-crawl runner | Derived root crawler.flux, stock clients | M1 baseline; not generated product acceptance |
+| test/transport/prepare.py; Tor acceptance runner | M1-derived root Flux with M2 overrides | Network/recovery milestone, real Tor excluded from M5 |
 | test/m3/prepare.py and local_integration.py | Derived root Flux with local-test discovery | Synthetic discovery budget, not durable product admission |
 | test/archive/local_integration.py | Explicit synthetic archive topology/stock Frontier | Archive integration control, not generated product topology |
 | test/admission/local_integration.py | Real CLI crawl start -> CrawlExecution generated topology | Canonical product fixture, internal SOCKS only; no real Tor |

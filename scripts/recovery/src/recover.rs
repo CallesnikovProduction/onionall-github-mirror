@@ -111,7 +111,7 @@ impl Recovery<'_, '_> {
             "--entrypoint",
             "python3",
             "crawler",
-            "/workspace/test/m2/network_probe.py",
+            "/workspace/test/transport/network_probe.py",
             "--single-health",
             "--readiness-output",
             filename,
@@ -266,15 +266,15 @@ impl Recovery<'_, '_> {
         }
         let mut args = self.context.compose(&["run", "--rm", "--no-deps"]);
         if self.context.diagnostics {
-            args.extend(["-e", "M2_TOR_DIAGNOSTICS=1"]);
+            args.extend(["-e", "ONIONALL_TOR_DIAGNOSTICS=1"]);
         }
         args.extend([
             "--entrypoint",
             "java",
             "probe",
             "-cp",
-            "/apache-storm/lib/*:/apache-storm/lib-common/*:/evidence/crawler-m2.jar",
-            "dev.onionall.brawler.m2.RecoverySeriesProbe",
+            "/apache-storm/lib/*:/apache-storm/lib-common/*:/evidence/crawler-transport.jar",
+            "dev.onionall.brawler.transport.RecoverySeriesProbe",
         ]);
         self.command(&args, "series", 160, false)?;
         let series = evidence::read(&self.context.dir.join(SERIES))?;

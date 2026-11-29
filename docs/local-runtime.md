@@ -1,8 +1,9 @@
 # Local product runtime
 
 `./onionall` is the canonical Linux/Bash entrypoint. It reuses the JVM CLI,
-generated product graph and authenticated custom Frontier. Historical M0/M1/M2
-Compose deployments and their volumes remain separate.
+generated product graph and authenticated custom Frontier through the single
+`compose.yaml`. Stock-client test scenarios use generated overrides in their
+isolated evidence directories; existing historical volumes remain untouched.
 
 ## Build
 
@@ -45,9 +46,9 @@ Use standard `src/main/java` and `src/test/java`. Never mark the whole server
 directory as Sources Root. Its bytecode remains release 11 on JDK 25. This is
 independent Maven import; the root POM does not aggregate these projects.
 
-## M2 recovery
+## Transport recovery
 
-The local M2 controllers share the application's toolchain image.
+The local transport controllers share the application's toolchain image.
 `./onionall build` builds the Rust binary with the pinned Docker toolchain,
 and `./onionall test` runs formatting, lint, Rust tests and CLI replays.
 For recovery on Windows, build the image from the checkout in PowerShell or
@@ -58,23 +59,55 @@ Git Bash, then run the commands in Git Bash with Docker Desktop in the
 docker build --platform linux/amd64 -f docker/toolchain/Dockerfile -t onionall-toolchain:jdk25 .
 ```
 
-Use an existing isolated M2 project and its matching evidence directory under
-`.runtime/m2/`. The existing M2 bridge file and probe JAR are required.
-`M2_BRIDGES_FILE` and `M2_STORM_IMAGE` select the same inputs as the M2 harness.
-The full M2 scenario runner uses the same image for assisted recovery.
+Use an existing isolated transport project and its matching evidence directory under
+`.runtime/transport/`. The configured bridge file and probe JAR are required.
+`ONIONALL_BRIDGES_FILE` and `ONIONALL_STORM_IMAGE` select the same inputs as the transport harness.
+The full transport scenario runner uses the same image for assisted recovery.
 
 ```sh
-./onionall recover "$project" ".runtime/m2/$project"
-./onionall supervise "$project" ".runtime/m2/$project"
+./onionall recover "$project" ".runtime/transport/$project"
+./onionall supervise "$project" ".runtime/transport/$project"
 ```
 
 Both commands return JSON. Exit 0 means the operation passed, 1 means it was
 blocked, and 2 means the usage was invalid. Recovery accepts
 `--detection <filename>` to read a specific observation and `--diagnostics`
 to enable protocol diagnostics. Each command reserves its existing journal
-and refuses to repeat it. See the [M2 recovery contract](m2-hardening.md#single-cycle-recovery-contract).
+and refuses to repeat it. See the [recovery contract](m2-hardening.md#single-cycle-recovery-contract).
+
+## Compose services and profiles
+
+| Service | Lifecycle | Profile |
+| --- | --- | --- |
+| `frontier-init` | One-shot named-volume ownership initialization | Core |
+| `frontier` | Long-running authenticated Admission/RocksDB server | Core |
+| `tor-state-init` | One-shot retained Tor state initialization | `tor` |
+| `tor` | Long-running official Tor/obfs4 gateway | `tor` |
+| `socks-fixture` | Internal synthetic SOCKS responder, no external forwarding | `fixture` |
+| `crawler` | On-demand packaged application CLI | `tools` |
+| `probe` | On-demand bounded runtime diagnostics | `tools` |
+
+`./onionall up` selects `tor`; `./onionall --fixture up` selects `fixture`.
+The lifecycle controller waits for existing readiness checks and invokes
+`crawler`/`probe` explicitly. Do not use an unqualified `compose up` as the
+application launcher. `.env.example` documents deployment inputs. Plain
+`docker compose config` needs no unrelated test variables or private bridges.
+The platform stays `linux/amd64`: pinned images and native JVM/JNI/content
+artifacts are qualified for that target; native ARM remains unverified.
+
+Compose project `onionall-runtime` is retained intentionally. Its effective
+volume names and `.runtime/local` bind mount are unchanged; renaming the Compose
+file does not migrate, copy or delete existing data. Fixture and test projects
+have separate volumes. Do not run a stock-client override against product state.
 
 ## Start, health and safe stop
+
+Existing installations keep their private bridge file in place. If it is still
+under `.secrets/m2/`, set `ONIONALL_BRIDGES_FILE` to that existing absolute path
+before `up`; the new default is `.secrets/tor/bridges.conf`. No secret or Tor
+identity is moved automatically. Historical isolated test projects remain on
+their original volumes/evidence; use the matching old checkout for their old
+recovery controller. New test runs use fresh semantic project names.
 
 ```sh
 export ONIONALL_BRIDGES_FILE=/absolute/path/to/private-bridges.conf
@@ -83,7 +116,7 @@ export ONIONALL_BRIDGES_FILE=/absolute/path/to/private-bridges.conf
 ./onionall down
 ```
 
-The private file follows the existing [obfs4 format](../docker/m2/bridges.example.conf).
+The private file follows the existing [obfs4 format](../docker/tor/bridges.example.conf).
 Only Tor joins the outbound network. Crawler/Frontier/probes stay internal with
 no published ports. Tor health requires authenticated bootstrap 100%, bridges
 and a running obfs4 transport. A separate SOCKS5 negotiation checks the protocol;

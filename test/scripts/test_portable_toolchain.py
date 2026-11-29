@@ -31,8 +31,8 @@ class PortableToolchainTest(unittest.TestCase):
         if os.name == 'nt':
             (tools / 'cygpath').write_text('#!/usr/bin/bash\nexec /usr/bin/cygpath "$@"\n', newline='\n')
         (root / 'bundle dir').mkdir()
-        (root / 'docker/m2').mkdir(parents=True)
-        (root / 'docker/m2/Dockerfile.security-candidate').touch()
+        (root / 'docker/tor').mkdir(parents=True)
+        (root / 'docker/tor/Dockerfile.security-candidate').touch()
         for tool in ('java', 'javac', 'mvn', 'python3'):
             path = tools / tool
             path.write_text('#!/bin/sh\nexit 98\n', newline='\n')

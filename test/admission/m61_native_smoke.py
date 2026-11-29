@@ -73,7 +73,7 @@ class NativeRun:
         self.hosts = [fixture_host(n) for n in (21, 22)]
         self.token = self.state / 'admission-token'
         self.token.write_text(secrets.token_hex(32)); self.token.chmod(0o600)
-        self.application = ROOT / 'target/onionall-brawler-0.1.0-SNAPSHOT.jar'
+        self.application = ROOT / 'target/onionall-brawler.jar'
         self.server = ROOT / 'frontier-server/target/urlfrontier-admission.jar'
         self.process = None
         self.log = (self.state / 'frontier.log').open('w')
@@ -279,7 +279,7 @@ def main():
     require(os.readlink('/proc/self/ns/net') != os.environ['FIXTURE_PARENT_NETNS'], 'Host network forbidden')
     libs, patched = args.storm_libs.resolve(), args.patched_server.resolve()
     require((libs / 'lib-common/storm-client-3.1.0.jar').is_file() and patched.is_file(), 'Storm inputs missing')
-    require(all(path.is_file() for path in (ROOT / 'target/onionall-brawler-0.1.0-SNAPSHOT.jar',
+    require(all(path.is_file() for path in (ROOT / 'target/onionall-brawler.jar',
             ROOT / 'frontier-server/target/urlfrontier-admission.jar', ROOT / 'target/onionall/bin/onionall')),
             'Packaged application/Frontier inputs missing')
     run = NativeRun(libs, patched)

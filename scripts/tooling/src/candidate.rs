@@ -15,7 +15,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc2822};
 const VERSION: &str = "0.4.9.15-1~d12.bookworm+1";
 const SHA256: &str = "eca04d5ab2c6285601526419b3d9ca1a25bec477abb25360f4c97da92d79c88e";
 const FINGERPRINT: &str = "A3C4F0F979CAA22CDBA8F512EE8CBC9E886DDD89";
-const DOCKERFILE: &str = "docker/m2/Dockerfile.security-candidate";
+const DOCKERFILE: &str = "docker/tor/Dockerfile.security-candidate";
 const KEY: &str = "tor-signing-key.asc";
 const SIGNED: &str = "InRelease";
 const INDEX: &str = "Packages";
@@ -471,7 +471,7 @@ mod tests {
         let signing = tempfile::tempdir().unwrap();
         let bundle = path.join("bundle");
         fs::create_dir(&bundle).unwrap();
-        fs::create_dir_all(path.join("docker/m2")).unwrap();
+        fs::create_dir_all(path.join("docker/tor")).unwrap();
         fs::write(path.join(DOCKERFILE), b"FROM scratch\n").unwrap();
         let gpg = || {
             let mut command = Command::new("gpg");

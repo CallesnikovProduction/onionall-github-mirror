@@ -1,4 +1,4 @@
-"""Shared native Linux/Windows M2 orchestration; Docker owns infrastructure."""
+"""Shared native Linux/Windows transport orchestration; Docker owns infrastructure."""
 import argparse
 import json
 import os
@@ -10,20 +10,28 @@ import sys
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'test/m2'))
+sys.path.insert(0, str(ROOT / 'test/transport'))
 from tor_preflight import IMAGE, bridge_file, run as preflight
 
 
 class Runner:
     def __init__(self):
-        self.project = 'onionall-brawler-m2-' + uuid.uuid4().hex[:12]
-        self.relative = '.runtime/m2/' + self.project
+        self.project = 'onionall-transport-' + uuid.uuid4().hex[:12]
+        self.relative = '.runtime/transport/' + self.project
         self.path = ROOT / self.relative
         self.path.joinpath('classes').mkdir(parents=True)
         self.environment = os.environ.copy()
-        self.environment.update(M2_RUN_DIR=str(self.path), M2_RUN_REL=self.relative,
-            M2_RUNTIME_USER=f'{os.getuid()}:{os.getgid()}' if os.name != 'nt' else '1000:1000')
-        self.compose = ['docker', 'compose', '-p', self.project, '-f', 'compose.m2.yaml']
+        self.environment.update(ONIONALL_RUN_DIR=str(self.path), ONIONALL_RUN_REL=self.relative,
+            ONIONALL_RUNTIME_USER=f'{os.getuid()}:{os.getgid()}' if os.name != 'nt' else '1000:1000')
+        self.environment['ONIONALL_RUNTIME_DIR'] = str(self.path)
+        from importlib.util import spec_from_file_location, module_from_spec
+        spec = spec_from_file_location('transport_deployment', ROOT / 'test/transport/deployment.py')
+        module = module_from_spec(spec)
+        spec.loader.exec_module(module)
+        override = self.path / 'deployment.json'
+        override.write_text(json.dumps(module.deployment(ROOT, self.path, self.environment)), encoding='utf-8')
+        self.compose = ['docker', 'compose', '-p', self.project, '-f', 'compose.yaml',
+                        '-f', str(override), '--profile', 'tor']
         self.cached_images = False
         self.started = False
         self.failed_stage = None
@@ -75,7 +83,7 @@ class Runner:
                                     stderr=subprocess.PIPE if capture else subprocess.STDOUT,
                                     text=True, timeout=timeout)
         if result.returncode and not allow_failure:
-            raise RuntimeError('M2 command failed; inspect ' + (log or 'stage output'))
+            raise RuntimeError('transport command failed; inspect ' + (log or 'stage output'))
         return result
 
     def dc(self, args, log=None, **kwargs):
@@ -93,8 +101,8 @@ class Runner:
 
     def network(self, phase, fixture_ip, outage=False):
         name = self.project + '-network-' + phase
-        args = ['run', '--name', name, '--no-deps', '--user', self.environment['M2_RUNTIME_USER'],
-                '--entrypoint', 'python3', 'crawler', '/workspace/test/m2/network_probe.py', fixture_ip]
+        args = ['run', '--name', name, '--no-deps', '--user', self.environment['ONIONALL_RUNTIME_USER'],
+                '--entrypoint', 'python3', 'crawler', '/workspace/test/transport/network_probe.py', fixture_ip]
         if outage: args += ['--outage']
         try:
             result = self.dc(args, 'network-' + phase + '.log', allow_failure=True)
@@ -106,32 +114,32 @@ class Runner:
 
     def execute(self):
         self.validate_toolchain()
-        self.environment['M2_BRIDGES_FILE'] = str(bridge_file())
+        self.environment['ONIONALL_BRIDGES_FILE'] = str(bridge_file())
         self.command(['docker', 'info'], 'docker-info.log', timeout=20)
         self.failed_stage = 'preflight'
         # Preflight uses the same environment/secret and does not launch Maven.
-        previous = os.environ.get('M2_BRIDGES_FILE')
-        os.environ['M2_BRIDGES_FILE'] = self.environment['M2_BRIDGES_FILE']
+        previous = os.environ.get('ONIONALL_BRIDGES_FILE')
+        os.environ['ONIONALL_BRIDGES_FILE'] = self.environment['ONIONALL_BRIDGES_FILE']
         try: ready = preflight(self.path / 'preflight')
         finally:
-            if previous is None: os.environ.pop('M2_BRIDGES_FILE', None)
-            else: os.environ['M2_BRIDGES_FILE'] = previous
-        if not ready['ready']: raise RuntimeError('Tor bridge preflight failed; full M2 was not started')
+            if previous is None: os.environ.pop('ONIONALL_BRIDGES_FILE', None)
+            else: os.environ['ONIONALL_BRIDGES_FILE'] = previous
+        if not ready['ready']: raise RuntimeError('Tor bridge preflight failed; full transport was not started')
         maven = [self.tool('mvn'), '-B', '-pl', ':onionall-brawler', '-Dmaven.compiler.release=25']
-        if self.environment.get('M2_MAVEN_REPOSITORY'):
-            maven += ['-Dmaven.repo.local=' + self.environment['M2_MAVEN_REPOSITORY']]
+        if self.environment.get('ONIONALL_MAVEN_REPOSITORY'):
+            maven += ['-Dmaven.repo.local=' + self.environment['ONIONALL_MAVEN_REPOSITORY']]
         self.command(maven + ['verify'], 'build.log')
         self.command(maven + ['org.apache.maven.plugins:maven-dependency-plugin:3.10.0:build-classpath',
                              '-Dmdep.outputFile=' + str(self.path/'classpath.txt')], 'dependencies.log')
-        cp = str(ROOT/'target/onionall-brawler-0.1.0-SNAPSHOT.jar') + os.pathsep + (self.path/'classpath.txt').read_text().strip()
+        cp = str(ROOT/'target/onionall-brawler.jar') + os.pathsep + (self.path/'classpath.txt').read_text().strip()
         self.command([self.tool('javac'), '--release', '25', '-cp', cp, '-d', self.path/'classes'] +
-                     sorted((ROOT/'test/m2').glob('*.java')), 'compile-probes.log')
-        shutil.copy2(ROOT/'target/onionall-brawler-0.1.0-SNAPSHOT.jar', self.path/'crawler-m2.jar')
+                     sorted((ROOT/'test/transport').glob('*.java')), 'compile-probes.log')
+        shutil.copy2(ROOT/'target/onionall-brawler.jar', self.path/'crawler-transport.jar')
         self.dc(['--profile', 'tools', 'config', '--quiet'], 'config.log')
         self.save('compose.json', json.loads(self.dc(['--profile','tools','config','--format','json'], capture=True).stdout))
         if self.cached_images:
             self.inspect_to(['docker','image','inspect',IMAGE,'crawlercommons/url-frontier:2.4',
-                self.environment.get('M2_STORM_IMAGE', 'storm:3.1.0-jre25'),'python:3.12-slim'], 'cached-images.json')
+                self.environment.get('ONIONALL_STORM_IMAGE', 'onionall-storm:3.1.0-jre25-cleanup2'),'python:3.12-slim'], 'cached-images.json')
             self.save('image-policy.json', dict(mode='existing-local-images', build=False, pull=False))
         else:
             self.dc(['build'], 'build-images.log')
@@ -142,21 +150,21 @@ class Runner:
         self.dc(startup+['fixture','onion','tor','frontier'], 'startup.log')
         hostname = self.dc(['exec','-T','onion','cat','/var/lib/tor/hidden_service/hostname'], capture=True).stdout
         (self.path/'onion-hostname.txt').write_text(hostname, encoding='utf-8')
-        self.command([sys.executable, '-B', 'test/m2/prepare.py', self.path], 'prepare.log')
-        self.command([self.tool('jar'),'--update','--file',self.path/'crawler-m2.jar','-C',self.path/'classes','.',
+        self.command([sys.executable, '-B', 'test/transport/prepare.py', self.path], 'prepare.log')
+        self.command([self.tool('jar'),'--update','--file',self.path/'crawler-transport.jar','-C',self.path/'classes','.',
                       '-C',self.path/'resources','.'], 'package-probes.log')
-        self.inspect_to(['docker','image','inspect',IMAGE,'crawlercommons/url-frontier:2.4',self.environment.get('M2_STORM_IMAGE', 'storm:3.1.0-jre25'),'python:3.12-slim'], 'images.json')
+        self.inspect_to(['docker','image','inspect',IMAGE,'crawlercommons/url-frontier:2.4',self.environment.get('ONIONALL_STORM_IMAGE', 'onionall-storm:3.1.0-jre25-cleanup2'),'python:3.12-slim'], 'images.json')
         fixture = self.dc(['ps','-q','fixture'], capture=True).stdout.strip()
         self.inspect_to(['docker','inspect',fixture], 'fixture-inspect.json')
         networks = json.loads((self.path/'fixture-inspect.json').read_text())[0]['NetworkSettings']['Networks']
         if len(networks) != 1: raise RuntimeError('Fixture must have exactly one isolated network')
         fixture_ip = next(iter(networks.values()))['IPAddress']
         self.network('initial', fixture_ip)
-        self.dc(['run','--rm','--no-deps','--entrypoint','java','probe','-cp','/apache-storm/lib/*:/apache-storm/lib-common/*:/evidence/crawler-m2.jar',
-                 'dev.onionall.brawler.m2.TorPolicyProbe'], 'policy.log')
+        self.dc(['run','--rm','--no-deps','--entrypoint','java','probe','-cp','/apache-storm/lib/*:/apache-storm/lib-common/*:/evidence/crawler-transport.jar',
+                 'dev.onionall.brawler.transport.TorPolicyProbe'], 'policy.log')
         self.dc(['run','--rm','--no-deps','probe','ready'], 'ready.log')
         self.snapshot('empty.json')
-        if json.loads((self.path/'empty.json').read_text())['entries']: raise RuntimeError('New M2 frontier must be empty')
+        if json.loads((self.path/'empty.json').read_text())['entries']: raise RuntimeError('New transport frontier must be empty')
         self.dc(['run','--rm','--no-deps','probe','seed','root'], 'seed-root.log')
         self.dc(['run','--rm','--no-deps','crawler'], 'crawl-first.log')
         self.save('crawl-runtime.json', {'first_exit_code':0})
@@ -175,44 +183,44 @@ class Runner:
         self.dc(['stop','--timeout','30','tor'], 'tor-stop.log')
         self.network('outage', fixture_ip, True)
         self.dc(['up','-d','--wait','--wait-timeout','360','tor'], 'tor-return.log')
-        scenario = self.command([sys.executable,'-B','test/m2/scenarios.py',self.project,self.path], 'scenario-driver.log', allow_failure=True)
+        scenario = self.command([sys.executable,'-B','test/transport/scenarios.py',self.project,self.path], 'scenario-driver.log', allow_failure=True)
         if scenario.returncode == 0:
-            outage_code = self.command([sys.executable,'-B','test/m2/outage_pipeline.py',self.project,self.path],
+            outage_code = self.command([sys.executable,'-B','test/transport/outage_pipeline.py',self.project,self.path],
                 'outage-driver.log', allow_failure=True).returncode
         else:
             outage_code = 1
             self.save('outage-pipeline.json', dict(passed=False, evidence=[],
                 blocker='Not executed after failed security scenarios; quarantine must not be bypassed'))
         self.save('scenario-exits.json', dict(scenario_exit_code=scenario.returncode,pipeline_exit_code=outage_code))
-        self.run_m1_regression()
+        self.run_controlled_regression()
         self.exit_code = 0
 
-    def run_m1_regression(self):
+    def run_controlled_regression(self):
         """Bind the child evidence path before launch; never infer success from mtimes."""
-        project = self.project + '-m1'
-        evidence = ROOT / '.runtime/m1' / project
+        project = self.project + '-controlled'
+        evidence = ROOT / '.runtime/controlled' / project
         if evidence.exists():
-            raise RuntimeError('Refusing to reuse existing M1 evidence: ' + str(evidence))
+            raise RuntimeError('Refusing to reuse existing controlled evidence: ' + str(evidence))
         if os.name == 'nt':
             shell = shutil.which('pwsh') or shutil.which('powershell')
-            if not shell: raise RuntimeError('PowerShell required for Windows M1 regression')
+            if not shell: raise RuntimeError('PowerShell required for Windows controlled regression')
             args = [shell, '-NoProfile', '-File', str(ROOT / 'scripts/runners/run-controlled-crawl.ps1')]
         else:
             args = ['bash', 'scripts/runners/run-controlled-crawl.sh']
         record = dict(exit_code=None, evidence_directory=str(evidence),
-                      log=str(self.path / 'm1-regression.log'), cached_images=self.cached_images)
-        self.save('m1-regression.json', record)
-        selected = {'M1_PROJECT_NAME': project, 'M1_CACHED_IMAGES': '1' if self.cached_images else '0'}
-        if self.environment.get('M2_STORM_IMAGE'):
-            selected['M1_STORM_IMAGE'] = self.environment['M2_STORM_IMAGE']
+                      log=str(self.path / 'controlled-regression.log'), cached_images=self.cached_images)
+        self.save('controlled-regression.json', record)
+        selected = {'ONIONALL_HTTP_PROJECT_NAME': project, 'ONIONALL_HTTP_CACHED_IMAGES': '1' if self.cached_images else '0'}
+        if self.environment.get('ONIONALL_STORM_IMAGE'):
+            selected['ONIONALL_STORM_IMAGE'] = self.environment['ONIONALL_STORM_IMAGE']
         previous = {key: self.environment.get(key) for key in selected}
         self.environment.update(selected)
         try:
             try:
-                child = self.command(args, 'm1-regression.log', allow_failure=True)
+                child = self.command(args, 'controlled-regression.log', allow_failure=True)
             except (OSError, subprocess.SubprocessError) as error:
-                record['blocker'] = 'M1 child could not complete: ' + str(error)
-                self.save('m1-regression.json', record)
+                record['blocker'] = 'controlled child could not complete: ' + str(error)
+                self.save('controlled-regression.json', record)
                 raise
         finally:
             for key, value in previous.items():
@@ -220,9 +228,9 @@ class Runner:
                 else: self.environment[key] = value
         record['exit_code'] = child.returncode
         record['result_present'] = (evidence / 'result.json').is_file()
-        self.save('m1-regression.json', record)
+        self.save('controlled-regression.json', record)
         if child.returncode:
-            log = self.path / 'm1-regression.log'
+            log = self.path / 'controlled-regression.log'
             text = log.read_text(encoding='utf-8', errors='replace') if log.is_file() else ''
             image_errors = ('failed to resolve reference', 'pull access denied', 'no such image',
                             'unable to get image', 'failed to pull', 'image inspection failed')
@@ -233,11 +241,11 @@ class Runner:
             record['failure_kind'] = ('image-resolution' if daemon_registry_failure or
                                       any(value in text.lower() for value in image_errors)
                                       else 'child-command-failure')
-            self.save('m1-regression.json', record)
-            raise RuntimeError(f'M1 regression exited {child.returncode}; inspect {record["log"]}; '
+            self.save('controlled-regression.json', record)
+            raise RuntimeError(f'controlled regression exited {child.returncode}; inspect {record["log"]}; '
                                f'partial evidence: {evidence}')
         if not record['result_present']:
-            raise RuntimeError('M1 regression exited 0 without result.json at ' + str(evidence))
+            raise RuntimeError('controlled regression exited 0 without result.json at ' + str(evidence))
 
     def cleanup(self):
         failure_stage = self.failed_stage
@@ -265,10 +273,10 @@ class Runner:
                 volume_retained=all(retained_volumes.values()), retained_volumes=retained_volumes,
                 logs_failure=logs_failure))
         self.save('runner-state.json',dict(exit_code=self.exit_code,failed_line=failure_stage if self.exit_code else None))
-        self.command([sys.executable,'-B','test/m2/bootstrap_evidence.py',self.path], 'bootstrap-summary.log',allow_failure=True)
-        verification = self.command([sys.executable,'-B','test/m2/verify.py',self.path], 'verification.log',allow_failure=True)
+        self.command([sys.executable,'-B','test/transport/bootstrap_evidence.py',self.path], 'bootstrap-summary.log',allow_failure=True)
+        verification = self.command([sys.executable,'-B','test/transport/verify.py',self.path], 'verification.log',allow_failure=True)
         self.exit_code = 0 if self.exit_code == 0 and verification.returncode == 0 else 1
-        print('M2 evidence: ' + str(self.path) + '; exit ' + str(self.exit_code) + '; persistent volumes retained')
+        print('transport evidence: ' + str(self.path) + '; exit ' + str(self.exit_code) + '; persistent volumes retained')
 
 
 def main():
@@ -284,7 +292,7 @@ def main():
     try: runner.execute()
     except KeyboardInterrupt:
         runner.exit_code=130
-        print('M2 interrupted; collecting evidence',file=sys.stderr)
+        print('transport interrupted; collecting evidence',file=sys.stderr)
     except (OSError,RuntimeError,ValueError,subprocess.SubprocessError) as error:
         print(str(error),file=sys.stderr)
     finally:
@@ -293,7 +301,7 @@ def main():
         try: runner.cleanup()
         except (OSError,RuntimeError,ValueError,subprocess.SubprocessError):
             runner.exit_code=1
-            print('M2 cleanup or evidence verification failed; inspect project '+runner.project,file=sys.stderr)
+            print('transport cleanup or evidence verification failed; inspect project '+runner.project,file=sys.stderr)
     return runner.exit_code
 
 

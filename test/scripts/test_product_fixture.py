@@ -15,11 +15,11 @@ class ProductBootstrapTest(unittest.TestCase):
         for user in ('1001:1001', '12345:34567'):
             result = fixture.frontier_initializer('owned-storm-fixture', user)
             self.assertEqual('owned-storm-fixture', result['image'])
-            self.assertEqual(user, result['environment']['M2_RUNTIME_USER'])
+            self.assertEqual(user, result['environment']['ONIONALL_RUNTIME_USER'])
             self.assertEqual('none', result['network_mode'])
             self.assertEqual('0:0', result['user'])  # same isolated bootstrap role as existing init
             command = result['entrypoint'][-1]
-            self.assertIn('"$$M2_RUNTIME_USER"', command)  # Compose preserves the container variable
+            self.assertIn('"$$ONIONALL_RUNTIME_USER"', command)  # Compose preserves the container variable
             self.assertTrue(command.endswith('/crawldir /crawldir/rocksdb'))
             self.assertNotIn('-R', command)
             self.assertNotIn('urlfrontier', command)

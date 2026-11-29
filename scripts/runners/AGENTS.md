@@ -18,7 +18,7 @@ The canonical Compose lifecycle and JVM CLI forwarding live in
 
 ## KEY COMPONENTS
 
-`verify.py`, `tor_acceptance_runner.py`, startup/controlled-crawl/Tor shell and PowerShell entrypoints, container launchers and frontier-volume-init.sh.
+`verify.py`, `tor_acceptance_runner.py`, startup/controlled-crawl/Tor shell and PowerShell entrypoints, container launchers.
 
 ## DATA FLOW
 

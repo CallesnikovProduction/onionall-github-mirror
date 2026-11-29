@@ -70,9 +70,13 @@ impl Docker for Process<'_> {
         command
             .args(args)
             .current_dir(self.root)
-            .env("M2_RUN_DIR", self.dir)
-            .env("M2_RUN_REL", format!(".runtime/m2/{}", self.project))
-            .env("M2_RUNTIME_USER", runtime_user())
+            .env("ONIONALL_RUNTIME_DIR", self.dir)
+            .env("ONIONALL_RUN_DIR", self.dir)
+            .env(
+                "ONIONALL_RUN_REL",
+                format!(".runtime/transport/{}", self.project),
+            )
+            .env("ONIONALL_RUNTIME_USER", runtime_user())
             .stdin(Stdio::null())
             .stdout(stdout)
             .stderr(output.try_clone()?);
@@ -143,12 +147,23 @@ pub struct Context<'a> {
     pub docker: &'a dyn Docker,
     pub dir: PathBuf,
     pub project: &'a str,
+    pub deployment: String,
     pub diagnostics: bool,
 }
 
 impl Context<'_> {
     pub fn compose<'a>(&'a self, args: &[&'a str]) -> Vec<&'a str> {
-        let mut command = vec!["compose", "-p", self.project, "-f", "compose.m2.yaml"];
+        let mut command = vec![
+            "compose",
+            "-p",
+            self.project,
+            "-f",
+            "compose.yaml",
+            "-f",
+            &self.deployment,
+            "--profile",
+            "tor",
+        ];
         command.extend_from_slice(args);
         command
     }

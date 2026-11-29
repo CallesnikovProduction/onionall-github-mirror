@@ -12,7 +12,7 @@ Keep scenario ownership, actual graph/server identity, network scope and evidenc
 
 ## IMPLEMENTED ARCHITECTURE
 
-admission/ exercises generated authenticated product; archive/ a synthetic archive graph; m1/ derived legacy HTTP; m2/ Tor/transport/recovery; m3/ local discovery; cli/ packaged terminal; scripts/ tooling; storm-lifecycle/ dependency probes. security/ contains the Tor candidate verifier unit test.
+admission/ exercises generated authenticated product; archive/ a synthetic archive graph; controlled/ derived legacy HTTP; transport/ Tor/transport/recovery; m3/ local discovery; cli/ packaged terminal; scripts/ tooling; storm-lifecycle/ dependency probes. security/ contains the Tor candidate verifier unit test.
 
 ## KEY COMPONENTS
 
@@ -36,7 +36,7 @@ Run affected unit/harness checks first, then the actual relevant runtime gate wh
 
 ## RELATED MODULES
 
-[admission](admission/AGENTS.md); [archive](archive/AGENTS.md); [m1](m1/AGENTS.md); [m2](m2/AGENTS.md); [m3](m3/AGENTS.md); [cli](cli/AGENTS.md); [scripts](scripts/AGENTS.md); [storm-lifecycle](storm-lifecycle/AGENTS.md).
+[admission](admission/AGENTS.md); [archive](archive/AGENTS.md); [controlled](controlled/AGENTS.md); [transport](transport/AGENTS.md); [m3](m3/AGENTS.md); [cli](cli/AGENTS.md); [scripts](scripts/AGENTS.md); [storm-lifecycle](storm-lifecycle/AGENTS.md).
 
 ## KNOWN LIMITATIONS
 

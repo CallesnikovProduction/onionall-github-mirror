@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      M1_HTTP_SMOKE: '1'
+      ONIONALL_HTTP_SMOKE: '1'
       URLFRONTIER_BASE_JAR: ${{ github.workspace }}/.runtime/ci/urlfrontier-service.jar
       ONIONALL_TOOLING: ${{ github.workspace }}/.runtime/ci/tooling/onionall-tooling
       ONIONALL_CONTENT_LIBRARY: ${{ github.workspace }}/.runtime/ci/content/libonionall_content.so
@@ -57,7 +57,7 @@ jobs:
           import hashlib, json, subprocess
           from pathlib import Path
           artifacts = {
-              'app': Path('target/onionall-brawler-0.1.0-SNAPSHOT.jar'),
+              'app': Path('target/onionall-brawler.jar'),
               'cli': Path('target/onionall/lib/onionall-cli.jar'),
               'content': Path('target/onionall/lib/libonionall_content.so'),
               'frontier': Path('frontier-server/target/urlfrontier-admission.jar'),
@@ -90,7 +90,7 @@ jobs:
           RUN_PRODUCT_E2E: ${{ github.event_name == 'workflow_dispatch' && inputs.product_e2e }}
         run: |
           if [[ "$RUN_PRODUCT_E2E" == true ]]; then
-            M2_STORM_IMAGE=onionall-storm:3.1.0-jre25-cleanup2 python -B scripts/runners/verify.py --product-e2e
+            ONIONALL_STORM_IMAGE=onionall-storm:3.1.0-jre25-cleanup2 python -B scripts/runners/verify.py --product-e2e
           else
             python -B scripts/runners/verify.py
           fi
@@ -100,7 +100,7 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
-          roots = list(Path('.runtime/m2').glob('onionall-brawler-m2-*'))
+          roots = list(Path('.runtime/transport').glob('onionall-transport-*'))
           tokens = [p.read_bytes().strip() for root in roots for p in root.glob('admission-token') if p.is_file()]
           tokens = [token for token in tokens if token]
           for root in roots:
@@ -126,6 +126,6 @@ jobs:
             .runtime/ci/paired-build.json
             .runtime/ci/product-images.json
             .runtime/ci/product-logs/
-            .runtime/m2/*/admission-local.json
-            .runtime/m2/*/crash-*.json
+            .runtime/transport/*/admission-local.json
+            .runtime/transport/*/crash-*.json
           if-no-files-found: warn

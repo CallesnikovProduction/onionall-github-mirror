@@ -58,7 +58,7 @@ def main():
     token = state / 'admission-token'
     token.write_text(secrets.token_hex(32))
     token.chmod(0o600)
-    application = ROOT / 'target/onionall-brawler-0.1.0-SNAPSHOT.jar'
+    application = ROOT / 'target/onionall-brawler.jar'
     server = ROOT / 'frontier-server/target/urlfrontier-admission.jar'
     result['artifacts'] = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
                            for p in (application, server)}

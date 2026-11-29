@@ -1,11 +1,11 @@
-# M2 Tor gateway: implementation and verification
+# Tor gateway: implementation and historical verification
 
 Status: **BLOCKED**, final bridge-enabled verification in progress.
 The bridge-enabled client and native wrappers now supersede the direct-only
 preflight setup below; see [bridge setup](m2-bridges.md) and
 [the hardening audit](m2-hardening.md). Historical direct-bootstrap evidence
 below remains preserved and must not be interpreted as current connectivity. See the verification summary
-in each ignored `.runtime/m2/onionall-brawler-m2-<id>/verification.json`.
+in each ignored `.runtime/transport/onionall-transport-<id>/verification.json`.
 A true build or bootstrap check alone does not constitute M2 acceptance.
 
 ## Build and run on Omarchy
@@ -21,18 +21,18 @@ mvn -B clean verify
 bash scripts/runners/run-tor-acceptance.sh
 ```
 
-An optional `M2_MAVEN_REPOSITORY` chooses an alternate writable Maven cache.
+An optional `ONIONALL_MAVEN_REPOSITORY` chooses an alternate writable Maven cache.
 The runner builds the pinned Tor image, creates an isolated Compose project,
 waits for both Tor daemons to report bootstrap 100%, reads only the generated
 public onion hostname, packages test-only probes/resources into a copied JAR,
 and starts the existing StormCrawler/URLFrontier pipeline. It retains structured
 snapshots, fixture requests, negative-scenario results, network probes and image
-inspection under `.runtime/m2/`. Private onion keys never enter that directory;
+inspection under `.runtime/transport/`. Private onion keys never enter that directory;
 they remain in the uniquely named `onion-state` Docker volume.
 
 See [ADR 0001](adr/0001-tor-only-transport.md) for the inspected dependency
-behavior and integration decisions. Both M0/M1 runners remain supported and
-unchanged. Linux is the authoritative M2 integration platform; a native Windows
+behavior and integration decisions. Startup and controlled HTTP runners now
+reuse canonical Compose; see [current runtime](local-runtime.md). Linux is the authoritative M2 integration platform; a native Windows
 M2 runner has not been validated. Do not substitute WSL-specific paths or claim
 Windows M2 support from Windows M1 acceptance.
 
@@ -44,7 +44,7 @@ state. For manual cleanup after interrupted execution, use the project name and
 paths printed by the runner:
 
 ```sh
-M2_RUN_DIR="$PWD/.runtime/m2/<project>" M2_RUN_REL=".runtime/m2/<project>" docker compose -p '<project>' -f compose.m2.yaml down --timeout 60
+ONIONALL_RUNTIME_DIR="$PWD/.runtime/transport/<project>" ONIONALL_RUN_DIR="$PWD/.runtime/transport/<project>" ONIONALL_RUN_REL=".runtime/transport/<project>" docker compose -p '<project>' -f compose.yaml -f ".runtime/transport/<project>/deployment.json" down --timeout 60
 ```
 
 Do not use `down -v`, prune, or delete onion keys as ordinary cleanup. Retained
@@ -196,8 +196,8 @@ not rebuilt because no JVM source changed.
 On a fresh host first build the existing image, then run preflight independently:
 
 ```sh
-docker build -f docker/m2/Dockerfile -t onionall-brawler-tor:0.4.9.11-deb12u1 .
-python3 -B test/m2/tor_preflight.py .runtime/m2/connectivity-preflight
+docker build -f docker/tor/Dockerfile -t onionall-brawler-tor:0.4.9.11-deb12u1 .
+python3 -B test/transport/tor_preflight.py .runtime/transport/connectivity-preflight
 ```
 
 Only after preflight succeeds run `bash scripts/runners/run-tor-acceptance.sh`. Do not repeatedly start

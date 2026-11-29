@@ -18,7 +18,7 @@ import time
 FIXTURE_PROJECT = "onionall-runtime-fixture"
 ARTIFACTS = (
     "target/onionall/bin/onionall",
-    "target/onionall-brawler-0.1.0-SNAPSHOT.jar",
+    "target/onionall-brawler.jar",
     "frontier-server/target/urlfrontier-admission.jar",
 )
 WORKER = "0123456789ab"
@@ -109,7 +109,7 @@ def observe(root, executable, argv, environment, scenario):
 def exercise(binary, scenario, argv, python_reference=None):
     with tempfile.TemporaryDirectory(prefix="canonical CLI ") as temporary:
         root = Path(temporary)
-        (root / "compose.runtime.yaml").touch()
+        (root / "compose.yaml").touch()
         for name in ARTIFACTS:
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -134,7 +134,7 @@ def exercise(binary, scenario, argv, python_reference=None):
             state = root / ".runtime/local"
             state.mkdir(parents=True)
             (state / "runtime.json").write_text('{"socks_host":"operator-proxy","socks_port":9150}', encoding="utf-8")
-            bridge = root / ".secrets/m2/bridges.conf"
+            bridge = root / ".secrets/tor/bridges.conf"
             bridge.parent.mkdir(parents=True)
             bridge.touch()
         if python_reference is not None:
@@ -186,7 +186,7 @@ def run(binary, reference):
             assert "No direct Tor fallback" in result["stderr"]
         if scenario == "managed-external-proxy":
             assert result["stdout"][0]["tor"] == "MANAGED_TOR_BOOTSTRAP_100_CONFIGURED_PROXY_IDENTITY_UNVERIFIED"
-            assert result["trace"][4]["bridge"] == "<checkout>/.secrets/m2/bridges.conf"
+            assert result["trace"][4]["bridge"] == "<checkout>/.secrets/tor/bridges.conf"
             assert "operator-proxy" in result["trace"][10]["args"]
         if scenario == "cli-normal":
             assert result["trace"][-1]["args"][-4:] == [

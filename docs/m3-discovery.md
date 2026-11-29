@@ -74,17 +74,17 @@ is not a claim that arbitrary separately launched seed fetchers cannot start.
 
 ## Reproduce the local vertical
 
-Requires current M1 images, Docker Compose, Java25 tools on PATH, Python and an
+Requires current controlled fixture images, Docker Compose, Java25 tools on PATH, Python and an
 offline Maven cache. No host DNS/proxy/VPN/route changes are needed:
 
 ```sh
 mvn -o -B -Dmaven.repo.local=.runtime/maven-linux-repository verify
 python3 -B test/m3/local_integration.py
 python3 -B -m unittest discover -s test/m3 -p 'test*.py'
-python3 -B -m unittest discover -s test/m2 -p 'test*.py'
+python3 -B -m unittest discover -s test/transport -p 'test*.py'
 ```
 
-The harness reuses compose.m1.yaml with a generated ignored override and one
+The harness reuses compose.yaml with generated ignored test overrides and one
 internal network. Three synthetic valid-v3-shaped hostnames map only inside the
 crawler container to one owned fixture. They are not real Tor services. The
 local override explicitly uses stock HTTP transport for this diagnostic only;

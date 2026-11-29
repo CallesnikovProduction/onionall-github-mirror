@@ -14,7 +14,7 @@ pub const SERIES: &str = "recovery-series.json";
 
 pub fn valid_project(project: &str) -> bool {
     project
-        .strip_prefix("onionall-brawler-m2-")
+        .strip_prefix("onionall-transport-")
         .is_some_and(|suffix| {
             suffix.len() == 12
                 && suffix
@@ -67,21 +67,21 @@ pub fn valid_detection(name: &str) -> bool {
 pub fn owned_dir(root: &Path, project: &str, requested: &Path) -> io::Result<PathBuf> {
     if !valid_project(project) {
         return Err(io::Error::other(
-            "Recovery requires an isolated M2 project name",
+            "Recovery requires an isolated transport project name",
         ));
     }
-    let expected = root.join(".runtime").join("m2").join(project);
+    let expected = root.join(".runtime").join("transport").join(project);
     let canonical_expected = root
         .canonicalize()?
         .join(".runtime")
-        .join("m2")
+        .join("transport")
         .join(project);
     if requested.canonicalize()? != canonical_expected
         || expected.canonicalize()? != canonical_expected
         || !expected.is_dir()
     {
         return Err(io::Error::other(
-            "Evidence directory must belong to this M2 project",
+            "Evidence directory must belong to this transport project",
         ));
     }
     Ok(expected)
@@ -124,8 +124,9 @@ pub fn lock(dir: &Path) -> io::Result<File> {
         .create(true)
         .truncate(false)
         .open(path)?;
-    file.try_lock()
-        .map_err(|error| io::Error::other(format!("M2 controller lock unavailable: {error}")))?;
+    file.try_lock().map_err(|error| {
+        io::Error::other(format!("transport controller lock unavailable: {error}"))
+    })?;
     Ok(file)
 }
 

@@ -12,7 +12,7 @@ Verify provenance and expose bounded diagnostics without altering routing or tre
 
 ## IMPLEMENTED ARCHITECTURE
 
-The shell and PowerShell connectivity entrypoints launch the shared M2
+The shell and PowerShell connectivity entrypoints launch the shared Tor
 preflight. `./onionall verify-tor-candidate` runs the Rust verifier from
 the shared toolchain image with networking disabled and no Docker socket.
 GnuPG checks the pinned signing key and signed index. The verifier stages
@@ -29,7 +29,7 @@ Explicit target/artifact configuration -> bounded inspection/probe -> sanitized 
 
 ## DEPENDENCIES
 
-Documented Tor endpoint or artifact tooling; test/security and M2 security fixture coverage.
+Documented Tor endpoint or artifact tooling; test/security and transport security fixture coverage.
 
 ## INVARIANTS
 
@@ -41,7 +41,7 @@ Keep hash/version/source checks and negative cases. Run the matching utility tes
 
 ## RELATED MODULES
 
-[Security contracts](../../docs/security/AGENTS.md); [Candidate verifier tests](../../test/security/test_tor_candidate.py); [Runtime checks](../../test/m2/AGENTS.md).
+[Security contracts](../../docs/security/AGENTS.md); [Candidate verifier tests](../../test/security/test_tor_candidate.py); [Runtime checks](../../test/transport/AGENTS.md).
 
 ## KNOWN LIMITATIONS
 

@@ -1,0 +1,18 @@
+{
+  "org.apache.stormcrawler.filtering.URLFilters": [
+    {
+      "class": "org.apache.stormcrawler.filtering.basic.BasicURLNormalizer",
+      "name": "BasicURLNormalizer",
+      "params": {"removeAnchorPart": true, "checkValidURI": true, "removeHashes": true}
+    },
+    {
+      "class": "org.apache.stormcrawler.filtering.regex.RegexURLFilter",
+      "name": "ControlledFixtureOnly",
+      "params": {"regexFilterFile": "controlled-regex.txt"}
+    },
+    {
+      "class": "org.apache.stormcrawler.filtering.basic.SelfURLFilter",
+      "name": "SelfURLFilter"
+    }
+  ]
+}

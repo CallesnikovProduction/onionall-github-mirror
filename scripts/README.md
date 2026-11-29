@@ -2,7 +2,6 @@
 
 Use descriptive names below for new commands. Implementations live only in their responsibility directories. Root-level
 wrappers and milestone aliases were removed; use the direct paths below.
-`m0`/`m1`/`m2` identify evidence/acceptance milestones, not the command to remember.
 
 ## Layout
 
@@ -21,7 +20,7 @@ inside operational tooling. `lib/` and `legacy/` are not created without content
 ## Public commands
 
 Prefer root `./onionall build [--clean] [--images]` and `./onionall test` for
-portable containerized builds. `up/status/down/cli` use the existing Python
+portable containerized builds. `up/status/down/cli` use the Rust
 runtime controller inside the same toolchain image; no host Python is needed.
 The native commands below remain available for existing acceptance workflows.
 
@@ -32,10 +31,10 @@ The native commands below remain available for existing acceptance workflows.
 | `cli/uninstall-cli.sh` | Linux/Bash | Remove managed CLI files; no arguments | Yes; preserves user-added files, archive and downloads |
 | `cli/build-project.ps1` | Windows/PowerShell | Maven package; `-JdkHome`, `-Maven`, `-Repository`, `-Offline` | Yes; Maven clean replaces `target`, `.runtime/build.log` |
 | `runners/verify.py` | Windows/Linux Python3.12+ | JVM/Python/Frontier/local-link verification; see below | Yes; unique evidence directories |
-| `runners/run-startup-check.sh`, `runners/run-startup-check.ps1` | Linux / Windows | Empty-frontier startup (M0); no arguments | Sequential only; fixed project and overwritten `.runtime/m0-*.log` |
-| `runners/run-controlled-crawl.sh`, `runners/run-controlled-crawl.ps1` | Linux / Windows | Controlled fixture + persistence assertions (M1); PS `-JdkHome`, `-Python` | Fresh project/evidence only; reuse refused; volume retained |
-| `runners/run-tor-acceptance.sh`, `runners/run-tor-acceptance.ps1` | Linux / Windows | Full Tor acceptance (M2); `--cached-images`, PS `-CachedImages`, `-Python`, `-Help` and remaining runner arguments | Fresh project per run; real Tor and retained volumes |
-| `security/check-tor-connectivity.sh`, `security/check-tor-connectivity.ps1` | Linux / Windows | Bounded real Tor probe; `--seconds N`, PS `-Seconds N`, `-Python` (default 180s) | Sequential only; fixed `.runtime/m2/connectivity-preflight` evidence |
+| `runners/run-startup-check.sh`, `runners/run-startup-check.ps1` | Linux / Windows | Empty protected Frontier startup; no arguments | Fresh project/evidence; volume retained |
+| `runners/run-controlled-crawl.sh`, `runners/run-controlled-crawl.ps1` | Linux / Windows | Controlled fixture + persistence assertions; PS `-JdkHome`, `-Python` | Fresh project/evidence only; reuse refused; volume retained |
+| `runners/run-tor-acceptance.sh`, `runners/run-tor-acceptance.ps1` | Linux / Windows | Full Tor acceptance; `--cached-images`, PS `-CachedImages`, `-Python`, `-Help` and remaining runner arguments | Fresh project per run; real Tor and retained volumes |
+| `security/check-tor-connectivity.sh`, `security/check-tor-connectivity.ps1` | Linux / Windows | Bounded real Tor probe; `--seconds N`, PS `-Seconds N`, `-Python` (default 180s) | Sequential only; fixed `.runtime/transport/connectivity-preflight` evidence |
 | `runners/check-onion-fetch.sh` | Linux/Bash | Fixed permitted Ahmia fetch through existing Tor SOCKS; no arguments | Repeats network fetch; overwrites `.runtime/downloads/ahmia-*.log` |
 
 Bash host commands can be called with `bash` without an executable bit, from any
@@ -50,7 +49,7 @@ Tor wrappers pass help through to Python. Help does not start Docker or a build.
 bash scripts/cli/build-cli.sh
 bash scripts/cli/install-cli.sh --no-build
 bash scripts/runners/run-startup-check.sh
-M1_CACHED_IMAGES=1 bash scripts/runners/run-controlled-crawl.sh
+ONIONALL_HTTP_CACHED_IMAGES=1 bash scripts/runners/run-controlled-crawl.sh
 bash scripts/security/check-tor-connectivity.sh --seconds 180
 bash scripts/runners/run-tor-acceptance.sh --cached-images
 ```
@@ -77,28 +76,28 @@ require its separate [pinned-JAR preparation](../frontier-server/README.md#maven
   Install/uninstall use absolute `XDG_DATA_HOME` / `XDG_BIN_HOME` (defaults
   `$HOME/.local/share` / `$HOME/.local/bin`). Install calls `cli/build-cli.sh` unless
   `--no-build`; it installs `cli/cli-launcher.sh` and refuses unrelated destinations.
-- M0 requires Docker/Compose and the prebuilt application JAR. It owns fixed
-  Compose project `onionall-brawler-m0`, temporary Frontier storage, and two logs.
-  Do not overlap runs or use that project for another workload. Exit zero still
-  requires inspection of startup/RPC/shutdown logs before accepting M0.
-- M1 additionally requires Python 3.12+ and JDK 25+. Bash selects `PYTHON`, Windows
-  selects `-Python` (default `python`). `M1_PROJECT_NAME` optionally chooses a
-  validated fresh project, `M1_CACHED_IMAGES=1` prevents pulls, `M1_STORM_IMAGE`
-  selects the existing image override. Runners derive `M1_RUN_DIR` / `M1_RUN_REL`
-  before Compose and retain `.runtime/m1/<project>/` and `<project>_frontier-data`.
-  They call `test/m1/prepare.py`, probe/fixture helpers and `test/m1/verify.py`;
+- Startup smoke requires Docker/Compose, Python 3.12+, the packaged CLI and owning
+  Frontier JAR. `test/controlled/startup.py` selects a fresh isolated project,
+  creates a private test capability, checks authenticated empty-Frontier startup
+  and packaged CLI execution, and preserves its evidence and named volume.
+- Controlled HTTP additionally requires Python 3.12+ and JDK 25+. Bash selects `PYTHON`, Windows
+  selects `-Python` (default `python`). `ONIONALL_HTTP_PROJECT_NAME` optionally chooses a
+  validated fresh project, `ONIONALL_HTTP_CACHED_IMAGES=1` prevents pulls, `ONIONALL_STORM_IMAGE`
+  selects the existing image override. Runners derive `ONIONALL_RUNTIME_DIR` / `ONIONALL_RUN_REL`
+  before Compose and retain `.runtime/controlled/<project>/` and `<project>_frontier-data`.
+  They call `test/controlled/prepare.py`, probe/fixture helpers and `test/controlled/verify.py`;
   only verified assertions AND cleanup produce `result.json`.
-- M2 host wrappers call `runners/tor_acceptance_runner.py` (also directly runnable with
+- Tor acceptance host wrappers call `runners/tor_acceptance_runner.py` (also directly runnable with
   Python, `--cached-images` / `--help`). It requires Python, Docker/Compose,
-  JDK 25+, Maven, private bridges (`M2_BRIDGES_FILE`, default
-  `.secrets/m2/bridges.conf`), and real Tor access. Optional settings are
-  `M2_MAVEN_REPOSITORY`, `M2_STORM_IMAGE`, plus Maven's own environment settings.
-  It calls `test/m2` harnesses and the M1 runner. It owns a fresh project, evidence
-  `.runtime/m2/<project>/` and retains its persistent volumes. Cached images do
+  JDK 25+, Maven, private bridges (`ONIONALL_BRIDGES_FILE`, default
+  `.secrets/tor/bridges.conf`), and real Tor access. Optional settings are
+  `ONIONALL_MAVEN_REPOSITORY`, `ONIONALL_STORM_IMAGE`, plus Maven's own environment settings.
+  It calls `test/transport` harnesses and the controlled HTTP runner. It owns a fresh project, evidence
+  `.runtime/transport/<project>/` and retains its persistent volumes. Cached images do
   not imply an offline Maven build or successful Tor acceptance.
-- Connectivity wrappers call `test/m2/tor_preflight.py`, require Python,
+- Connectivity wrappers call `test/transport/tor_preflight.py`, require Python,
   Docker, the existing Tor image and the same private bridge file; they perform
-  a real network check. Bash accepts `PYTHON`. The runner sets `M2_RUNTIME_USER`
+  a real network check. Bash accepts `PYTHON`. The runner sets `ONIONALL_RUNTIME_USER`
   for container permissions (preflight also accepts it). Fetch smoke requires
   Maven's cached dependencies, JDK and an already running local SOCKS proxy;
   it compiles and runs `OnionSmoke`, without provisioning Tor.
@@ -108,16 +107,14 @@ require its separate [pinned-JAR preparation](../frontier-server/README.md#maven
 | Script | Platform | Inputs / responsibility / dependencies | Safe to rerun / effects |
 |---|---|---|---|
 | `cli/cli-launcher.sh` | Linux/Bash, installed only | CLI arguments forwarded to Java; `JAVA_HOME`; reads installed `lib/*` | Depends on CLI command; launcher itself only starts Java |
-| `runners/run-startup-container.sh` | Linux container/Bash | No arguments; `/workspace` JAR, Python TCP readiness, Storm | Compose-owned; temporary M0 state |
-| `runners/run-controlled-crawl-container.sh` | Linux container/Bash | No arguments; `M1_RUN_REL`, Storm/JAR | Compose-owned bounded 45s crawl; run-specific evidence |
-| `runners/run-tor-crawl-container.sh` | Linux container/Bash | No arguments; `M2_RUN_REL`, optional `M2_VERIFY_BEFORE_CRAWL`, `M2_SERIES_OUTPUT`, `M2_TOPOLOGY`, `M2_CRAWL_TTL`; Java/Storm | Compose-owned; optional verification before bounded crawl |
-| `runners/frontier-volume-init.sh` | Linux container/POSIX sh | No arguments; image account `urlfrontier`, mounted `/crawldir` | Idempotent directory creation/ownership; never removes DB files |
-| `./onionall recover` | Rust in the shared toolchain image | `project run_dir`; existing M2 stack and private bridges; optional `--detection <filename>` and `--diagnostics` | One recovery journal; one restart of the pinned gateway; quarantine retained on failure |
-| `./onionall supervise` | Rust in the shared toolchain image | `project run_dir`; existing M2 stack and probe JAR | One supervision journal; at most two batches and one recovery |
+| `runners/run-controlled-crawl-container.sh` | Linux container/Bash | No arguments; `ONIONALL_RUN_REL`, Storm/JAR | Compose-owned bounded 45s crawl; run-specific evidence |
+| `runners/run-tor-crawl-container.sh` | Linux container/Bash | No arguments; `ONIONALL_RUN_REL`, optional `ONIONALL_VERIFY_BEFORE_CRAWL`, `ONIONALL_SERIES_OUTPUT`, `ONIONALL_TOPOLOGY`, `ONIONALL_CRAWL_TTL`; Java/Storm | Compose-owned; optional verification before bounded crawl |
+| `./onionall recover` | Rust in the shared toolchain image | `project run_dir`; existing transport test stack and private bridges; optional `--detection <filename>` and `--diagnostics` | One recovery journal; one restart of the pinned gateway; quarantine retained on failure |
+| `./onionall supervise` | Rust in the shared toolchain image | `project run_dir`; existing transport test stack and probe JAR | One supervision journal; at most two batches and one recovery |
 | `./onionall verify-tor-candidate` | Rust + GnuPG in the shared Docker toolchain | `bundle destination`; see the [offline APT chain](../docs/m2-hardening.md#manual-transfer-without-changing-this-hosts-network-policy) | Verifies local files and stages a new ignored build context |
 | `patches/build-storm-lifecycle.sh` | Linux/Bash | No arguments; JDK25, Docker, Python, patch/hash/tar tools, curl if source absent | Sequential build only; writes `.runtime/storm-lifecycle-build-cleanup<N>`, builds local image; no user volumes |
 
-See the [M2 recovery commands](../docs/local-runtime.md#m2-recovery) for
+See the [recovery commands](../docs/local-runtime.md#transport-recovery) for
 supported hosts and setup.
 
 Container helpers deliberately use Compose's `/workspace` working directory:
@@ -145,17 +142,17 @@ Repository callers and documented commands now refer to these direct paths.
 
 `python3 -B -m unittest discover -s test/scripts` checks installation and fake-tool
 failure paths (spaces, another cwd, no executable bit, primary vs cleanup error,
-M1 environment ordering and direct-entrypoint help). `test/m2` owns Python orchestration tests;
-`test/m1` owns deterministic fixture assertions. These are not real Docker/Tor
+Controlled HTTP environment ordering and direct-entrypoint help). `test/transport` owns Python orchestration tests;
+`test/controlled` owns deterministic fixture assertions. These are not real Docker/Tor
 acceptance. Windows source-contract checks do not replace PowerShell parsing or
 native Windows execution. PowerShell and ShellCheck must be run where installed.
 
-Remaining debt: operational M2 code still imports `test/m2` harness modules;
-extracting that boundary is a separate refactor. M0/preflight logs use fixed paths
-and need sequential runs. Bash and PowerShell M1 orchestration remain separate;
+Remaining debt: operational transport code still imports `test/transport` harness modules;
+extracting that boundary is a separate refactor. Connectivity preflight logs use fixed paths
+and need sequential runs. Bash and PowerShell controlled orchestration remain separate;
 shared assertions/evidence contracts must continue to be checked on both hosts.
 
-## Unified local verification (M5 DEV-01)
+## Unified local verification
 
 `python -B scripts/runners/verify.py --offline` runs Maven, independent Python
 suites, six actual Frontier conformance drivers, and tracked Markdown file-link
@@ -209,7 +206,7 @@ python -B scripts/runners/verify.py
 
 CLI build uses the checked-in checksum-pinned Maven Wrapper, with no PATH Maven
 fallback. ONIONALL_OFFLINE=1 still requires a complete dependency/wrapper cache.
-Outputs are target/onionall-brawler-0.1.0-SNAPSHOT.jar, target/onionall/ and
+Outputs are target/onionall-brawler.jar, target/onionall/ and
 frontier-server/target/urlfrontier-admission.jar. Clients and server must come from
 the same checked source revision; tokenless old workers are incompatible.
 

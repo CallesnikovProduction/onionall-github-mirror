@@ -38,7 +38,7 @@ Use internal SOCKS negative controls for DNS, redirect, encoding, body, concurre
 
 ## RELATED MODULES
 
-[Generated transport configuration](../../../../../java/dev/onionall/brawler/admission/AGENTS.md); [Transport fixtures](../../../../../../../test/m2/AGENTS.md); [Tor runtime](../../../../../../../docker/m2/AGENTS.md).
+[Generated transport configuration](../../../../../java/dev/onionall/brawler/admission/AGENTS.md); [Transport fixtures](../../../../../../../test/transport/AGENTS.md); [Tor runtime](../../../../../../../docker/tor/AGENTS.md).
 
 ## KNOWN LIMITATIONS
 
