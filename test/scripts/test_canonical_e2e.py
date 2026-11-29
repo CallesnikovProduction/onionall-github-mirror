@@ -1,5 +1,8 @@
 """Negative controls for acceptance plus a real loopback SOCKS/HTTP redirect."""
 import importlib.util
+import json
+import subprocess
+from unittest import mock
 from pathlib import Path
 import socket
 import tempfile
@@ -21,6 +24,98 @@ socks = module('research_socks', 'test/archive/socks_fixture.py')
 
 
 class CanonicalAcceptanceTest(unittest.TestCase):
+    def test_fixture_instance_rejects_traversal_and_selects_unique_owned_paths(self):
+        for invalid in ('../outside', 'UPPER', 'name/other', '', '-first', 'x' * 33):
+            with self.subTest(instance=invalid), self.assertRaises(ValueError):
+                acceptance.fixture_paths(invalid)
+        state, evidence, project = acceptance.fixture_paths('ci-123-2')
+        self.assertEqual(ROOT / '.runtime/local-fixture-ci-123-2', state)
+        self.assertEqual(ROOT / '.runtime/canonical-e2e/ci-123-2', evidence)
+        self.assertEqual('onionall-runtime-fixture-ci-123-2', project)
+
+    def test_detached_identity_and_stopped_owner_must_be_proven(self):
+        container = 'a' * 64
+        session = 'test-session'
+        inspection = {
+            'Id': container,
+            'State': {'Running': True, 'StartedAt': '2026-11-28T12:00:00Z'},
+            'Config': {'Labels': {
+                'com.docker.compose.project': acceptance.PROJECT,
+                'com.docker.compose.service': 'crawler',
+                'dev.onionall.fixture-session': session}},
+            'HostConfig': {'NetworkMode': acceptance.PROJECT + '_crawler'},
+            'NetworkSettings': {'Networks': {acceptance.PROJECT + '_crawler': {'NetworkID': 'network'}}},
+        }
+        self.assertEqual('2026-11-28T12:00:00Z', acceptance.verify_detached_identity(inspection, container, session))
+        for field, value in (('Id', 'b' * 64), ('State', {'Running': False}),
+                             ('NetworkSettings', {'Networks': {'outbound': {}}})):
+            with self.subTest(field=field), self.assertRaises(AssertionError):
+                acceptance.verify_detached_identity({**inspection, field: value}, container, session)
+        owner = {'ownership_version': 1, 'phase': 'STOPPED', 'cleanup_confirmed': True, 'scope': 'fixture-scope',
+                 'owner_pid': 17, 'owner_start': '2026-11-28T12:00:00Z', 'child_created': True}
+        self.assertTrue(acceptance.verify_stopped_owner(owner))
+        for changes in ({'phase': 'UNKNOWN'}, {'cleanup_confirmed': False}, {'scope': ''}):
+            with self.subTest(changes=changes), self.assertRaises(AssertionError):
+                acceptance.verify_stopped_owner({**owner, **changes})
+
+    def test_detached_orchestration_requires_progress_and_successful_owned_exit(self):
+        from copy import deepcopy
+        container = 'c' * 64
+        session = 'fixture-session'
+        started = '2026-11-28T12:00:00Z'
+        inspection = {
+            'Id': container, 'State': {'Running': True, 'StartedAt': started},
+            'Config': {'Labels': {
+                'com.docker.compose.project': acceptance.PROJECT,
+                'com.docker.compose.service': 'crawler',
+                'dev.onionall.fixture-session': session}},
+            'HostConfig': {'NetworkMode': acceptance.PROJECT + '_crawler'},
+            'NetworkSettings': {'Networks': {acceptance.PROJECT + '_crawler': {}}},
+        }
+        owner = {'ownership_version': 1, 'phase': 'STOPPED', 'cleanup_confirmed': True,
+                 'scope': 'fixture', 'owner_pid': 17, 'owner_start': started, 'child_created': True}
+        for scenario in ('success', 'no-progress', 'failed-worker'):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory)
+                evidence = state / 'evidence'
+                evidence.mkdir()
+                (state / 'archive').mkdir()
+                (state / 'archive/crawl-worker.lock.owner-v1.json').write_text(json.dumps(owner))
+                final = deepcopy(inspection)
+                final['State'].update(Running=False, ExitCode=0)
+                responses = [container + '\n', json.dumps([inspection]), json.dumps([{'Internal': True}])]
+                if scenario != 'no-progress':
+                    responses += [json.dumps([inspection]), '1\n' if scenario == 'failed-worker' else '0\n']
+                    if scenario == 'success':
+                        responses += [json.dumps([final])]
+                replies = [subprocess.CompletedProcess([], 0, stdout=value, stderr='') for value in responses]
+                traffic = [[], [{'phase': 'http'}]] if scenario != 'no-progress' else [[]]
+                clock = [0, 1] if scenario != 'no-progress' else [0, 111]
+                with mock.patch.object(acceptance, 'STATE', state), \
+                        mock.patch.object(acceptance, 'EVIDENCE', evidence), \
+                        mock.patch.object(acceptance.os, 'getuid', return_value=1000, create=True), \
+                        mock.patch.object(acceptance.os, 'getgid', return_value=1000, create=True), \
+                        mock.patch.object(acceptance.time, 'sleep'), \
+                        mock.patch.object(acceptance.time, 'monotonic', side_effect=clock), \
+                        mock.patch.object(acceptance, 'request_records', side_effect=traffic), \
+                        mock.patch.object(acceptance.subprocess, 'run', side_effect=replies) as docker:
+                    if scenario == 'success':
+                        result = acceptance.detached_run(['research', 'run', '--session', session], session)
+                        self.assertTrue(result['progress_after_submitter_exit'])
+                        self.assertTrue(result['worker_cleanup_confirmed'])
+                        self.assertEqual('NOT_RUN', result['independent_cancel'])
+                    else:
+                        expected = 'No HTTP progress' if scenario == 'no-progress' else 'exited unsuccessfully'
+                        with self.assertRaisesRegex(AssertionError, expected):
+                            acceptance.detached_run(['research', 'run', '--session', session], session)
+                arguments = docker.call_args_list[0].args[0]
+                self.assertIn('--no-deps', arguments)
+                self.assertIn('-d', arguments)
+                self.assertIn('/state/admission-token', arguments)
+                self.assertFalse(any('ONIONALL_ADMISSION_TOKEN=' in item for item in arguments))
+                self.assertEqual(len(replies), docker.call_count)
+                self.assertEqual(owner, json.loads((state / 'archive/crawl-worker.lock.owner-v1.json').read_text()))
+
     def traffic(self):
         return [dict(phase='http', path=path, status=status, atyp=3) for path, status in
                 [('/robots.txt', 200), ('/a', 200), ('/b', 503), ('/redirect', 302), ('/b', 200), ('/c', 200)]]

@@ -10,6 +10,10 @@ import struct
 import subprocess
 import tempfile
 import threading
+if __package__:
+    from .test_owner_distribution import launcher
+else:
+    from test_owner_distribution import launcher
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -102,7 +106,7 @@ class SocksFixture:
 @unittest.skipUnless(BUNDLE.is_file(), 'Build target/onionall first with scripts/cli/build-cli.sh')
 class DistributionTransportTest(unittest.TestCase):
     def args(self, port, output, url=URL, timeout=1500):
-        return [str(BUNDLE), 'fetch', url, '--socks-port', str(port), '--timeout-ms', str(timeout),
+        return [*launcher(), 'fetch', url, '--socks-port', str(port), '--timeout-ms', str(timeout),
                 '--output', str(output), '--json']
 
     def invoke(self, port, output, url=URL):
@@ -123,7 +127,7 @@ class DistributionTransportTest(unittest.TestCase):
             source.write_text("<a href='/A'>A</a><a href='/A#dup'>dup</a><a href='https://example.com/'>excluded</a>")
             fixture = SocksFixture()
             try:
-                args = [str(BUNDLE), 'discover', str(source), '--base-url', URL,
+                args = [*launcher(), 'discover', str(source), '--base-url', URL,
                         '--socks-port', str(fixture.port), '--json']
                 first = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=10)
                 second = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=10)

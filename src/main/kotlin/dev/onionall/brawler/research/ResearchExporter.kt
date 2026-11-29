@@ -71,6 +71,13 @@ object ResearchExporter {
      */
     const val MAX_EXPORT_BYTES = 8 * 1024 * 1024
 
+    /** Multi-file evidence formats share source validation, Markdown escaping and the export byte limit. */
+    internal fun sessionReport(session: String, pins: Path?, quote: String?, backend: ResearchWorkflow.Backend, output: Path) =
+        ResearchEvidenceBundle.session(session, pins, quote, backend, output)
+
+    internal fun batchReport(batch: Map<String, Any?>, objectives: List<Map<String, Any?>>, output: Path) =
+        ResearchEvidenceBundle.batch(batch, objectives, output)
+
     /** Сериализатор структурированных JSON и JSONL результатов. */
     private val json = ObjectMapper()
 
@@ -580,7 +587,7 @@ object ResearchExporter {
      * @param markdown требуется ли Markdown-экранирование.
      * @return однострочное представление.
      */
-    private fun inline(
+    internal fun inline(
         value: Any?,
         markdown: Boolean
     ): String {
@@ -708,7 +715,7 @@ object ResearchExporter {
      * @param value исходная строка.
      * @return строка с экранированными control characters.
      */
-    private fun plain(value: String): String = buildString {
+    internal fun plain(value: String): String = buildString {
         for (character in value) {
             if ((Character.isISOControl(character) && character != '\n' && character != '\t') ||
                 character.code in 0x2028..0x202e || character.code in 0x2066..0x2069 ||
@@ -800,7 +807,7 @@ object ResearchExporter {
      * @param path путь для проверки.
      * @throws IOException при обнаружении symbolic link.
      */
-    private fun noSymlinks(path: Path) {
+    internal fun noSymlinks(path: Path) {
         var current: Path? = path
         while (current != null) {
             if (Files.isSymbolicLink(current)) throw IOException("Export paths must not contain symbolic links")

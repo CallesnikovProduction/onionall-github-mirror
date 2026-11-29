@@ -480,6 +480,12 @@ public final class SnapshotRepository {
         return verifiedPage(pageId, null);
     }
 
+    /** Reads one exact committed HTML version and verifies its immutable object. */
+    public Map<String, Object> page(String pageId, String snapshotId) throws IOException {
+        identifier(snapshotId);
+        return verifiedPage(pageId, snapshotId);
+    }
+
     private Map<String, Object> verifiedPage(String pageId, String snapshotId) throws IOException {
         var result = readPage(pageId, snapshotId);
         blobs.verify((String) result.get("content_hash"), ((Number) result.get("content_size")).intValue());

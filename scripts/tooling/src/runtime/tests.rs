@@ -9,6 +9,7 @@ struct FakeDocker {
     calls: RefCell<Vec<Call>>,
     workers: &'static str,
     busy: bool,
+    active_projects: &'static str,
     fail: Option<&'static str>,
 }
 
@@ -53,6 +54,7 @@ impl Docker for FakeDocker {
             Some("ps") if call.includes("label=com.docker.compose.service=crawler") => {
                 Ok(self.workers.to_owned())
             }
+            Some("ps") if call.includes("--format") => Ok(self.active_projects.to_owned()),
             Some("ps") if call.includes("--filter") => {
                 Ok(if self.busy { WORKER } else { "" }.to_owned())
             }
@@ -409,10 +411,27 @@ fn cli_parser_separates_host_mode_from_jvm_arguments() {
         "research",
         "status",
     ]);
-    let Some(Invocation::Operation(Mode::Fixture, Action::Cli, forwarded)) = parse(&argv) else {
+    let Some(Invocation::Operation(Mode::Fixture, None, Action::Cli, forwarded)) = parse(&argv)
+    else {
         panic!("valid invocation was rejected")
     };
     assert_eq!(forwarded, &argv[2..]);
+    let named = arguments(&[
+        "--fixture",
+        "--instance",
+        "ci-123",
+        "cli",
+        "--archive-dir",
+        "paths with spaces",
+        "research",
+        "status",
+    ]);
+    let Some(Invocation::Operation(Mode::Fixture, Some("ci-123"), Action::Cli, forwarded)) =
+        parse(&named)
+    else {
+        panic!("valid named invocation was rejected")
+    };
+    assert_eq!(forwarded, &named[4..]);
     assert!(matches!(
         parse(&arguments(&["status", "--help"])),
         Some(Invocation::Help)
@@ -435,5 +454,144 @@ fn exclusive_publication_keeps_a_token_created_after_preflight() -> io::Result<(
     assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
     assert_eq!("existing-fixture-capability", fs::read_to_string(token)?);
     assert!(!state.join("runtime.json").exists());
+    Ok(())
+}
+
+#[test]
+fn fixture_instance_argument_is_bounded_and_fixture_only() {
+    for instance in ["a", "ci-123-2", "123", "a".repeat(32).as_str()] {
+        assert!(
+            parse(&arguments(&["--fixture", "--instance", instance, "status"])).is_some(),
+            "valid instance was rejected: {instance}"
+        );
+    }
+    for instance in [
+        "",
+        "../other",
+        "/tmp/run",
+        "a/b",
+        "Upper",
+        "a b",
+        "-dash",
+        "a_1",
+        "x".repeat(33).as_str(),
+    ] {
+        assert!(
+            parse(&arguments(&["--fixture", "--instance", instance, "status"])).is_none(),
+            "unsafe instance was accepted: {instance}"
+        );
+    }
+    assert!(parse(&arguments(&["--instance", "safe", "status"])).is_none());
+    assert!(parse(&arguments(&["--fixture", "--instance"])).is_none());
+    assert!(
+        parse(&arguments(&[
+            "--fixture",
+            "--instance",
+            "one",
+            "--instance",
+            "two",
+            "up"
+        ]))
+        .is_none()
+    );
+}
+
+#[test]
+fn named_fixture_commands_isolate_state_project_and_cleanup() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    for instance in ["one", "two"] {
+        let controller = setup(
+            root.path(),
+            Mode::Fixture,
+            FakeDocker {
+                workers: WORKER,
+                ..Default::default()
+            },
+        )
+        .with_instance(instance)
+        .unwrap();
+        assert_eq!(
+            root.path()
+                .join(format!(".runtime/local-fixture-{instance}")),
+            controller.state
+        );
+        controller
+            .cli(&arguments(&["research", "status", "session"]))
+            .unwrap();
+        controller.down(&mut Vec::new()).unwrap();
+        let calls = controller.engine.calls.borrow();
+        let expected_project = format!("onionall-runtime-fixture-{instance}");
+        for call in calls
+            .iter()
+            .filter(|call| call.args[0] == "compose" && call.args.len() > 2)
+        {
+            assert_eq!(&call.args[2], &OsString::from(&expected_project));
+            assert!(
+                call.env
+                    .iter()
+                    .any(|(name, path)| *name == "ONIONALL_RUNTIME_DIR"
+                        && path == controller.state.as_os_str())
+            );
+        }
+        let worker_query = calls
+            .iter()
+            .find(|call| call.includes("label=com.docker.compose.service=crawler"))
+            .unwrap();
+        assert!(worker_query.includes(&format!(
+            "label=com.docker.compose.project={expected_project}"
+        )));
+        assert!(
+            !calls
+                .iter()
+                .any(|call| call.includes("--volumes") || call.includes("-v"))
+        );
+        assert!(!controller.state.exists());
+    }
+    let legacy = setup(root.path(), Mode::Fixture, FakeDocker::default());
+    assert_eq!("onionall-runtime-fixture", legacy.project);
+    assert_eq!(root.path().join(".runtime/local-fixture"), legacy.state);
+    assert!(
+        setup(root.path(), Mode::Tor, FakeDocker::default())
+            .with_instance("safe")
+            .is_err()
+    );
+    assert!(
+        setup(root.path(), Mode::Fixture, FakeDocker::default())
+            .with_instance("../escape")
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn tor_refuses_active_named_fixture_before_writing_any_state() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let mut controller = setup(
+        root.path(),
+        Mode::Tor,
+        FakeDocker {
+            active_projects: "another-project\nonionall-runtime-fixture-ci-12\n",
+            ..Default::default()
+        },
+    );
+    assert!(matches!(
+        controller.up(&mut Vec::new()),
+        Err(Failure::Message(
+            "Another canonical runtime mode is active. Stop it before switching mode."
+        ))
+    ));
+    assert!(!controller.state.exists());
+    let calls = controller.engine.calls.borrow();
+    assert_eq!(3, calls.len());
+    assert_eq!(
+        calls[2].args,
+        arguments(&[
+            "ps",
+            "--filter",
+            "label=com.docker.compose.project",
+            "--format",
+            r#"{{.Label "com.docker.compose.project"}}"#
+        ])
+    );
     Ok(())
 }

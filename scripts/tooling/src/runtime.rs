@@ -23,7 +23,8 @@ const FOREIGN_HOST: &str = "aibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibe
 const DOCKER_UNAVAILABLE: &str = "Docker Engine/Compose unavailable. Start Docker and check docker info; no services or data were removed.";
 const INVALID_PROXY: &str = "Invalid runtime SOCKS configuration; no default fallback.";
 const NOT_PRIVATE: &str = "Admission token must be a private regular file (mode 600).";
-const USAGE: &str = "Usage: ./onionall [--fixture] {up,status,down,cli} [CLI arguments...]";
+const USAGE: &str =
+    "Usage: ./onionall [--fixture [--instance ID]] {up,status,down,cli} [CLI arguments...]";
 const CAPTURE_LIMIT: u64 = 1024 * 1024;
 
 type Environment = Vec<(&'static str, OsString)>;
@@ -105,13 +106,23 @@ impl Action {
 
 enum Invocation<'a> {
     Help,
-    Operation(Mode, Action, &'a [OsString]),
+    Operation(Mode, Option<&'a str>, Action, &'a [OsString]),
 }
 
 fn parse(args: &[OsString]) -> Option<Invocation<'_>> {
     let (mode, args) = match args {
         [flag, rest @ ..] if flag == "--fixture" => (Mode::Fixture, rest),
         _ => (Mode::Tor, args),
+    };
+    let (instance, args) = match args {
+        [flag, name, rest @ ..] if flag == "--instance" => {
+            let name = name.to_str()?;
+            if !matches!(mode, Mode::Fixture) || !valid_instance(name) {
+                return None;
+            }
+            (Some(name), rest)
+        }
+        _ => (None, args),
     };
     let (name, rest) = args.split_first()?;
     let help = |argument: &OsStr| argument == "-h" || argument == "--help";
@@ -129,12 +140,20 @@ fn parse(args: &[OsString]) -> Option<Invocation<'_>> {
         return Some(Invocation::Help);
     }
     (matches!(action, Action::Cli) || rest.is_empty())
-        .then_some(Invocation::Operation(mode, action, rest))
+        .then_some(Invocation::Operation(mode, instance, action, rest))
+}
+
+fn valid_instance(value: &str) -> bool {
+    (1..=32).contains(&value.len())
+        && value.as_bytes()[0].is_ascii_alphanumeric()
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 pub fn run(args: &[OsString]) -> i32 {
-    let (mode, action, arguments) = match parse(args) {
-        Some(Invocation::Operation(mode, action, args)) => (mode, action, args),
+    let (mode, instance, action, arguments) = match parse(args) {
+        Some(Invocation::Operation(mode, instance, action, args)) => (mode, instance, action, args),
         Some(Invocation::Help) => {
             println!("{USAGE}");
             return 0;
@@ -167,6 +186,15 @@ pub fn run(args: &[OsString]) -> i32 {
         return 1;
     }
     let mut runtime = Runtime::new(&root, mode, user, Engine { cancelled });
+    if let Some(instance) = instance {
+        runtime = match runtime.with_instance(instance) {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                eprintln!("{error:?}");
+                return 2;
+            }
+        };
+    }
     let mut out = io::stdout();
     let result = match action {
         Action::Up => runtime.up(&mut out),
@@ -273,6 +301,7 @@ impl Docker for Engine {
 struct Runtime<'a, D> {
     root: &'a Path,
     mode: Mode,
+    project: String,
     state: PathBuf,
     engine: D,
     env: Environment,
@@ -289,8 +318,21 @@ impl<'a, D: Docker> Runtime<'a, D> {
                 ("ONIONALL_RUNTIME_USER", user),
             ],
             state,
+            project: mode.project().into(),
             engine,
         }
+    }
+
+    fn with_instance(mut self, instance: &str) -> Result<Self> {
+        if !matches!(self.mode, Mode::Fixture) || !valid_instance(instance) {
+            return Err(Failure::Message(
+                "Require a lowercase fixture instance of 1..32 letters, digits or hyphens.",
+            ));
+        }
+        self.project = format!("onionall-runtime-fixture-{instance}");
+        self.state = self.root.join(format!(".runtime/local-fixture-{instance}"));
+        self.env[0].1 = self.state.clone().into_os_string();
+        Ok(self)
     }
 
     fn docker<T: AsRef<OsStr>>(&self, args: &[T], seconds: u64, capture: bool) -> Result<String> {
@@ -303,7 +345,7 @@ impl<'a, D: Docker> Runtime<'a, D> {
         let mut command = vec![
             "compose".into(),
             "-p".into(),
-            self.mode.project().into(),
+            self.project.clone().into(),
             "-f".into(),
             self.root.join("compose.yaml").into_os_string(),
             "--profile".into(),
@@ -401,15 +443,41 @@ impl<'a, D: Docker> Runtime<'a, D> {
 
     fn up(&mut self, out: &mut impl Write) -> Result<()> {
         self.check_docker()?;
-        let label = format!(
-            "label=com.docker.compose.project={}",
-            self.mode.other_project()
-        );
-        if !self
-            .docker(&["ps", "-q", "--filter", &label], 180, true)?
-            .trim()
-            .is_empty()
-        {
+        let incompatible = match self.mode {
+            Mode::Fixture => {
+                let label = format!(
+                    "label=com.docker.compose.project={}",
+                    self.mode.other_project()
+                );
+                !self
+                    .docker(&["ps", "-q", "--filter", &label], 180, true)?
+                    .trim()
+                    .is_empty()
+            }
+            Mode::Tor => {
+                // Docker label equality cannot match all generated fixture instances.
+                // Inspect only project names, so private container environment is never captured.
+                self.docker(
+                    &[
+                        "ps",
+                        "--filter",
+                        "label=com.docker.compose.project",
+                        "--format",
+                        r#"{{.Label "com.docker.compose.project"}}"#,
+                    ],
+                    180,
+                    true,
+                )?
+                .lines()
+                .any(|project| {
+                    project == Mode::Fixture.project()
+                        || project
+                            .strip_prefix("onionall-runtime-fixture-")
+                            .is_some_and(valid_instance)
+                })
+            }
+        };
+        if incompatible {
             return Err(Failure::Message(
                 "Another canonical runtime mode is active. Stop it before switching mode.",
             ));
@@ -547,7 +615,7 @@ impl<'a, D: Docker> Runtime<'a, D> {
                 "socks_host": host,
                 "socks_port": port,
                 "data": self.state,
-                "project": self.mode.project(),
+                "project": self.project,
             }),
         )?;
         if fixture {
@@ -565,7 +633,7 @@ impl<'a, D: Docker> Runtime<'a, D> {
 
     fn down(&self, out: &mut impl Write) -> Result<()> {
         self.check_docker()?;
-        let project = format!("label=com.docker.compose.project={}", self.mode.project());
+        let project = format!("label=com.docker.compose.project={}", self.project);
         let workers = self.docker(
             &[
                 "ps",

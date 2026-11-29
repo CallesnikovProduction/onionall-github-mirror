@@ -12,6 +12,7 @@ import java.time.Clock
 import java.time.Instant
 import java.util.Locale
 import java.util.UUID
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 
@@ -385,18 +386,32 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
     /**
      * Преобразует проверенный HTML-ответ в JSoup Document.
      *
-     * Base URI позволяет JSoup работать с относительными
-     * ссылками в пределах полученного документа.
+     * Явный HTTP charset задаёт кодировку, отсутствие сохраняет BOM/meta detection.
+     * Неоднозначные и неизвестные кодировки отклоняются. Base URI сохраняет
+     * разрешение относительных ссылок в пределах полученного документа.
      *
      * @param response HTML-ответ провайдера.
      * @return разобранный DOM-документ.
      */
-    private fun document(response: ProviderResponse): Document =
-        Jsoup.parse(
-            ByteArrayInputStream(response.body),
-            null,
-            response.responseUrl
-        )
+    private fun document(response: ProviderResponse): Document {
+        val contentType = response.contentType
+            ?: throw IOException("PROVIDER_INVALID_CONTENT_TYPE")
+        val media = contentType.toMediaTypeOrNull()
+            ?: throw IOException("PROVIDER_INVALID_CONTENT_TYPE")
+
+        // Count declarations outside quoted parameter values before accepting
+        // OkHttp's first charset. Conflicting declarations cannot pick a decoder.
+        val unquoted = contentType.replace(Regex("\"[^\"]*\""), "\"\"")
+        val declarations = Regex(";\\s*charset\\s*=", RegexOption.IGNORE_CASE)
+            .findAll(unquoted).count()
+        if (declarations > 1) throw IOException("PROVIDER_INVALID_CONTENT_TYPE")
+        val charset = media.parameter("charset")?.let {
+            media.charset(null)?.name() ?: throw IOException("PROVIDER_INVALID_CONTENT_TYPE")
+        }
+
+        // An absent HTTP charset keeps Jsoup's existing BOM/meta autodetection.
+        return Jsoup.parse(ByteArrayInputStream(response.body), charset, response.responseUrl)
+    }
 
     /**
      * Проверяет точное соответствие URI разрешённому Ahmia origin.

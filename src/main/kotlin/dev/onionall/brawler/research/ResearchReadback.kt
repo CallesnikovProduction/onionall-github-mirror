@@ -19,6 +19,17 @@ object ResearchReadback {
     private fun privateDom(doc: org.jsoup.nodes.Document) =
         doc.select("input[type=password],form[action*=login],[data-access=private]").isNotEmpty()
 
+    private val negation = Regex("\\b(?:never|not|cannot)\\b|никогда|не ")
+    private val words = Regex("[\\p{L}]{4,}")
+
+    /** Labels a possible disagreement between two source excerpts without deciding its truth. */
+    internal fun potentialConflict(left: String, right: String): Boolean {
+        val a = left.lowercase()
+        val b = right.lowercase()
+        val shared = words.findAll(a).map { it.value }.toSet().intersect(words.findAll(b).map { it.value }.toSet())
+        return shared.size >= 2 && negation.containsMatchIn(a) != negation.containsMatchIn(b)
+    }
+
     private data class Capture(val source: Map<String, Any?>, val dom: org.jsoup.nodes.Document,
         val parsed: Map<String, Any?>)
 
@@ -220,12 +231,7 @@ object ResearchReadback {
         } }.distinctBy { it["observation_key"] }.take(40)
         val conflicts = mutableListOf<Map<String, Any?>>()
         for (a in opinions.indices) for (b in a + 1 until opinions.size) {
-            val left = opinions[a]["text"].toString().lowercase()
-            val right = opinions[b]["text"].toString().lowercase()
-            val negation = Regex("\\b(?:never|not|cannot)\\b|никогда|не ")
-            val words = Regex("[\\p{L}]{4,}")
-            val shared = words.findAll(left).map { it.value }.toSet().intersect(words.findAll(right).map { it.value }.toSet())
-            if (shared.size >= 2 && negation.containsMatchIn(left) != negation.containsMatchIn(right)) conflicts += mapOf(
+            if (potentialConflict(opinions[a]["text"].toString(), opinions[b]["text"].toString())) conflicts += mapOf(
                 "kind" to "INFERENCE", "assessment" to "POTENTIALLY_CONFLICTING_STATEMENTS", "truth_determined" to false,
                 "basis" to "SHARED_TERMS_WITH_EXPLICIT_NEGATION", "evidence" to listOf(opinions[a], opinions[b]))
         }

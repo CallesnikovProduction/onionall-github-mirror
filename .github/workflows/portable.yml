@@ -4,12 +4,20 @@ on:
     branches: [main, feat/m42-portable-toolchain, feature/astra-onionall-reconstruction]
   pull_request:
   workflow_dispatch:
+    inputs:
+      detached:
+        description: 'Observe bounded fixture acquisition after the submitter exits'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   portable:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      FIXTURE_INSTANCE: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      DETACHED_FIXTURE: ${{ inputs.detached == true && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -34,20 +42,22 @@ jobs:
           docker compose -f compose.yaml --profile fixture --profile tools config --quiet
       # Network-free fixture startup verifies image identity/auth/readiness and safe stop.
       - name: Start controlled runtime (no Tor)
-        run: ./onionall --fixture up
+        run: ./onionall --fixture --instance "$FIXTURE_INSTANCE" up
       - name: Check controlled runtime
-        run: ./onionall --fixture status
+        run: ./onionall --fixture --instance "$FIXTURE_INSTANCE" status
       - name: Run durable research session, verify exports and recreate runtime
         run: |
           python3 -B -m unittest discover -s test/admission -p test_canonical_research.py
-          python3 -B test/admission/canonical_e2e.py
+          args=(--instance "$FIXTURE_INSTANCE")
+          if [[ "$DETACHED_FIXTURE" == true ]]; then args+=(--detached); fi
+          python3 -B test/admission/canonical_e2e.py "${args[@]}"
       - name: Retain bounded canonical acceptance result
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: canonical-e2e-result
-          path: .runtime/canonical-e2e/result.json
+          path: .runtime/canonical-e2e/${{ env.FIXTURE_INSTANCE }}/result.json
           if-no-files-found: warn
       - name: Retain runtime data on shutdown
         if: always()
-        run: ./onionall --fixture down
+        run: ./onionall --fixture --instance "$FIXTURE_INSTANCE" down

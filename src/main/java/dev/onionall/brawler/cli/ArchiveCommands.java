@@ -123,6 +123,9 @@ public final class ArchiveCommands {
             public Map<String, Object> page(String id) throws Exception {
                 try (var archive = store(root)) { return archive.page(id); }
             }
+            public Map<String, Object> snapshot(String page, String version) throws Exception {
+                try (var archive = store(root)) { return archive.page(page, version); }
+            }
             public Map<String, Object> links(String id) throws Exception {
                 try (var archive = store(root)) { return archive.links(id, 100); }
             }
@@ -480,6 +483,9 @@ public final class ArchiveCommands {
         @Parameters(index = "0")
         String id;
 
+        @Option(names = "--snapshot", description = "Read this exact committed version of the page, including its own links.")
+        String snapshot;
+
         /**
          * <b>Читает метаданные страницы, provenance и историю snapshots.</b>
          *
@@ -490,7 +496,7 @@ public final class ArchiveCommands {
          */
         public Integer call() throws Exception {
             try (var archive = store(parent.root)) {
-                parent.root.print(archive.page(id));
+                parent.root.print(snapshot == null ? archive.page(id) : archive.page(id, snapshot));
             }
             return 0;
         }

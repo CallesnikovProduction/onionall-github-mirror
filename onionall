@@ -8,7 +8,7 @@ if [[ ${1:-} == --help || $# == 0 ]]; then
     cat <<'HELP'
 Usage: ./onionall build [--clean] [--images]
        ./onionall test [--clean]
-       ./onionall [--fixture] up|status|down|cli [CLI arguments...]
+       ./onionall [--fixture [--instance ID]] up|status|down|cli [CLI arguments...]
        ./onionall verify-tor-candidate <bundle> <destination>
        ./onionall recover <project> <run-dir> [--detection <filename>] [--diagnostics]
        ./onionall supervise <project> <run-dir>

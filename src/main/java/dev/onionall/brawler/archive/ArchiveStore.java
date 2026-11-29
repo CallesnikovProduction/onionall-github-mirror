@@ -397,6 +397,11 @@ public final class ArchiveStore implements AutoCloseable {
         );
     }
 
+    /** Returns verified historical metadata and link observations for this exact page/version pair. */
+    public Map<String, Object> page(String pageId, String snapshotId) throws IOException {
+        return archiveNode.context.consistentRead(() -> archiveNode.snapshots.page(pageId, snapshotId));
+    }
+
     /**
      * <b>Читает bounded historical directed edges одного job.</b>
      * <p>Сохраняет rejected/foreign targets; target_page разрешается внутри job.

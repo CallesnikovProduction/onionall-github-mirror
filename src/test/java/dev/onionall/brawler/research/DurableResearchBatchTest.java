@@ -147,6 +147,21 @@ public class DurableResearchBatchTest {
         int totalReads() { return reads.values().stream().mapToInt(AtomicInteger::get).sum(); }
     }
 
+    @Test public void batchFindingIdentifiesTheObservedPageWhenDiscoveryHasAReferrer() throws Exception {
+        Backend backend = new Backend();
+        ManualExecutor executor = new ManualExecutor();
+        byte[] manifest = manifest(1);
+        var binding = bindings(manifest, backend);
+        var page = backend.pages.get((String) binding.getFirst().get("page_id"));
+        page.put("source_url", ORIGIN + "/discovered-here");
+        page.put("document_format", "HTML");
+        var service = new DurableResearchBatch(backend, executor);
+        String batch = (String) service.submit("referrer", manifest, binding).get("batch_id");
+        executor.runNext();
+        JsonNode evidence = tree(service.result(batch, 0, 1)).required("objectives").get(0).required("evidence");
+        assertEquals(page.get("canonical_url"), evidence.required("observed_url").asText());
+    }
+
     @Test public void incrementalByteBoundMatchesFullJsonReferenceAndDetachesUnicodeRows() throws Exception {
         Backend backend = new Backend(); ManualExecutor executor = new ManualExecutor();
         byte[] manifest = frozen(); var bindings = bindings(manifest, backend);

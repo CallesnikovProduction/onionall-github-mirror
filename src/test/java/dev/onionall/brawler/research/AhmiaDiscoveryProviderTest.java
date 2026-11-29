@@ -182,6 +182,72 @@ public class AhmiaDiscoveryProviderTest {
             .discover("Kotlin", 20));
     }
 
+    @Test public void preservesHeaderDeclaredProviderTextWithoutFetchingTargets() throws Exception {
+        String title = "Документация и примеры";
+        String snippet = "Проверенный текст результата";
+        for (String type : List.of("text/html; charset=windows-1251",
+                "text/html; Charset=\"windows-1251\"; profile=\"fixture;charset=ignored\"")) {
+            var requests = new ArrayList<String>();
+            var provider = new AhmiaDiscoveryProvider(url -> {
+                requests.add(url);
+                String body = requests.size() == 1 ? FORM : results(entry(URL, title))
+                    .replace("Observed snippet", snippet);
+                return new ProviderResponse(200, type,
+                    body.getBytes(java.nio.charset.Charset.forName("windows-1251")), url);
+            }, CLOCK);
+            var batch = provider.discover("Kotlin", 1);
+            assertEquals(title, batch.getCandidates().getFirst().getTitle());
+            assertEquals(snippet, batch.getCandidates().getFirst().getSnippet());
+            assertEquals(URL, batch.getCandidates().getFirst().getCanonicalUrl());
+            assertEquals(2, requests.size());
+            assertTrue(requests.stream().allMatch(value -> value.startsWith(ORIGIN)));
+        }
+    }
+
+    @Test public void headerCharsetOverridesConflictingHtmlMeta() throws Exception {
+        var requests = new ArrayList<String>();
+        String title = "Café et références";
+        var provider = new AhmiaDiscoveryProvider(url -> {
+            requests.add(url);
+            String body = requests.size() == 1 ? FORM : results(entry(URL, title))
+                .replace("<html>", "<html><head><meta charset='utf-8'></head>");
+            return new ProviderResponse(200, "text/html; charset=ISO-8859-1",
+                body.getBytes(StandardCharsets.ISO_8859_1), url);
+        }, CLOCK);
+        assertEquals(title, provider.discover("Kotlin", 1).getCandidates().getFirst().getTitle());
+        assertEquals(2, requests.size());
+        assertTrue(requests.stream().allMatch(value -> value.startsWith(ORIGIN)));
+    }
+
+    @Test public void absentCharsetKeepsHtmlMetaDetection() throws Exception {
+        var requests = new ArrayList<String>();
+        String title = "Café et références";
+        var provider = new AhmiaDiscoveryProvider(url -> {
+            requests.add(url);
+            String body = requests.size() == 1 ? FORM : results(entry(URL, title))
+                .replace("<html>", "<html><head><meta charset='windows-1252'></head>");
+            return new ProviderResponse(200, "text/html",
+                body.getBytes(java.nio.charset.Charset.forName("windows-1252")), url);
+        }, CLOCK);
+        assertEquals(title, provider.discover("Kotlin", 1).getCandidates().getFirst().getTitle());
+        assertEquals(2, requests.size());
+    }
+
+    @Test public void invalidOrRepeatedCharsetFailsWithoutGuessingAnEncoding() {
+        for (String type : List.of("text/html; charset=unknown-fixture-charset",
+                "text/html; charset=", "text/html; charset", "text/html; charset=\"\"",
+                "text/html; charset=UTF-8; CHARSET=windows-1251", "text/html; charset=UTF-8; charset=UTF-8")) {
+            var requests = new ArrayList<String>();
+            var provider = new AhmiaDiscoveryProvider(url -> {
+                requests.add(url);
+                return new ProviderResponse(200, type, FORM.getBytes(StandardCharsets.UTF_8), url);
+            }, CLOCK);
+            IOException failure = assertThrows(type, IOException.class, () -> provider.discover("Kotlin", 1));
+            assertEquals("PROVIDER_INVALID_CONTENT_TYPE", failure.getMessage());
+            assertEquals(List.of(ORIGIN), requests);
+        }
+    }
+
     @Test public void propagatesTransportCancellationAndDoesNotStartMoreRequests() {
         var requests = new ArrayList<String>();
         AhmiaDiscoveryProvider provider = new AhmiaDiscoveryProvider(url -> {

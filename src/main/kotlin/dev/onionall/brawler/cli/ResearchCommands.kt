@@ -5,6 +5,7 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import dev.onionall.brawler.research.LocalResearchSearch
 import dev.onionall.brawler.research.ResearchBatchValidation
+import dev.onionall.brawler.research.ResearchFiles
 import dev.onionall.brawler.research.ResearchWorkflow
 import dev.onionall.brawler.research.StoredResearchRoute
 import java.util.concurrent.Callable
@@ -645,6 +646,8 @@ class ResearchCommands @JvmOverloads constructor(
                     mapOf(
                         "session_id" to id,
                         "file_candidates" to result["file_candidates"],
+                        "file_candidate_limit" to ResearchFiles.MAX_CANDIDATES,
+                        "files_may_be_truncated" to result["files_may_be_truncated"],
                         "binary_downloads" to 0,
                         "downloads_implemented" to false))
                 return 0

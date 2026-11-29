@@ -191,8 +191,17 @@ class DurableResearchBatch(private val backend: ArchiveTaskOwner.Backend, privat
                         val text = (document["text"] ?: document["body_text"] ?: document["source_text"] ?: document["body_markdown"]) as? String
                             ?: throw IllegalArgumentException("Missing readable source")
                         val end = text.offsetByCodePoints(0, minOf(256, text.codePointCount(0, text.length)))
+                        val basis = when {
+                            document["text"] !is String -> null
+                            document["document_format"] in setOf("PLAIN_TEXT", "MARKDOWN") -> "SOURCE_TEXT_UTF16"
+                            document["document_format"] == "HTML" -> "JSOUP_DOCUMENT_TEXT_UTF16"
+                            else -> null
+                        }
                         evidence = document.filterKeys { it in sourceFields } + mapOf("excerpt" to text.substring(0, end),
-                            "excerpt_truncated" to (end < text.length), "content_trust" to "UNTRUSTED_SOURCE_DATA")
+                            "excerpt_truncated" to (end < text.length), "content_trust" to "UNTRUSTED_SOURCE_DATA",
+                            "observed_url" to document["canonical_url"],
+                            "fetched_at" to document["fetched_at"], "recorded_at" to document["recorded_at"],
+                            "locator" to basis?.let { mapOf("basis" to it, "start_utf16" to 0, "end_utf16" to end) })
                     } catch (failure: Exception) {
                         if (generateSequence(failure as Throwable?) { it.cause }.any { it is InterruptedException }) Thread.currentThread().interrupt()
                         // Other failures stay typed and sanitized; no source text/SQL/capability in control state.

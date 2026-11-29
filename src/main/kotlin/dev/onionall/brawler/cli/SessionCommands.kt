@@ -1,6 +1,7 @@
 package dev.onionall.brawler.cli
 
 import dev.onionall.brawler.research.ResearchExporter
+import dev.onionall.brawler.research.ResearchEvidenceBundle
 import dev.onionall.brawler.research.ResearchWorkflow
 import java.nio.file.Path
 import java.util.concurrent.Callable
@@ -402,6 +403,15 @@ object SessionCommands {
         @Option(names = ["--output"], required = true)
         lateinit var output: Path
 
+        @Option(names = ["--pinned-result"], description = ["Use page/snapshot references from a saved research pages or results response."])
+        var pins: Path? = null
+
+        @Option(names = ["--quote"], description = ["Locate this exact excerpt in verified archive text for an evidence report."])
+        var quote: String? = null
+
+        @Option(names = ["--quote-file"], description = ["Exact UTF-8 quote, including Unicode outside the host command-line code page."])
+        var quoteFile: Path? = null
+
         /**
          * **Назначение:** Собрать результаты и подробности страниц для локального экспорта.
          *
@@ -409,6 +419,11 @@ object SessionCommands {
          * @author GPT-6.1 Sol
          */
         override fun call(): Int {
+            if (format.equals("evidence", ignoreCase = true)) {
+                require(quote == null || quoteFile == null) { "Choose either --quote or --quote-file" }
+                return show(workflow().evidenceReport(id, pins, quoteFile?.let(ResearchEvidenceBundle::readQuote) ?: quote, output))
+            }
+            require(pins == null && quote == null && quoteFile == null) { "Pinned findings require the evidence format" }
             val (result, details) = workflow().exportResults(id)
             return show(ResearchExporter.export(result, details, format, output))
         }

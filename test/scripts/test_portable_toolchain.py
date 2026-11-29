@@ -113,6 +113,15 @@ if os.environ.get('FAIL') == sys.argv[1]:
         self.assertNotIn('--volumes', run)
         self.assertNotIn('-v', run)
 
+    @unittest.skipUnless(hasattr(socket, 'AF_UNIX'), 'Unix socket required for actual socket mount contract')
+    def test_named_fixture_arguments_reach_controller_unchanged(self):
+        arguments = ['--fixture', '--instance', 'ci-123', 'cli', '--archive-dir',
+                     'paths with spaces', 'research', 'status']
+        result, calls, _ = self.launch(arguments, runtime_socket=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        run = next(call for call in calls if call[0] == 'run')
+        self.assertEqual(['onionall-tooling', 'runtime', *arguments], run[-len(arguments) - 2:])
+
     def test_help_does_not_contact_engine(self):
         result, calls, _ = self.launch(['--help'])
         self.assertEqual(0, result.returncode)

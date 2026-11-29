@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Version 1 session and batch evidence record",
+  "type": "object",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "instant": {"type": "string", "format": "date-time"},
+    "file_observation": {
+      "type": "object",
+      "required": ["file_id", "session_id", "objective_id", "approved_source_id", "source_page_id",
+                   "snapshot_id", "content_hash", "observed_url", "target_url", "source_kind", "recorded_at",
+                   "fetched_at", "locator", "anchor_ordinals", "file_lifecycle"],
+      "properties": {
+        "file_id": {"$ref": "#/$defs/hash"},
+        "session_id": {"$ref": "#/$defs/uuid"},
+        "objective_id": {"type": "string", "minLength": 1},
+        "approved_source_id": {"$ref": "#/$defs/uuid"},
+        "source_page_id": {"$ref": "#/$defs/uuid"},
+        "snapshot_id": {"$ref": "#/$defs/uuid"},
+        "content_hash": {"$ref": "#/$defs/hash"},
+        "observed_url": {"type": "string", "format": "uri"},
+        "target_url": {"type": "string", "format": "uri"},
+        "source_kind": {"enum": ["MANUAL_IMPORT", "CRAWLER"]},
+        "recorded_at": {"$ref": "#/$defs/instant"},
+        "fetched_at": {"anyOf": [{"$ref": "#/$defs/instant"}, {"type": "null"}]},
+        "anchor_ordinals": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "integer", "minimum": 0}},
+        "locator": {
+          "type": "object", "required": ["basis", "selector", "anchor_ordinal"],
+          "properties": {
+            "basis": {"const": "DOM_ANCHOR_ORDINAL"},
+            "selector": {"const": "a[href],area[href]"},
+            "anchor_ordinal": {"type": "integer", "minimum": 0}
+          }
+        },
+        "file_lifecycle": {
+          "anyOf": [{"type": "null"}, {"$ref": "#/$defs/file_record"}]
+        }
+      }
+    },
+    "file_record": {
+      "type": "object",
+      "required": ["basis", "file_id", "state", "operator_approved", "recorded_sha256", "recorded_bytes"],
+      "properties": {
+        "basis": {"const": "CURRENT_CATALOG_FOR_PINNED_ANCHOR"},
+        "file_id": {"$ref": "#/$defs/hash"},
+        "state": {"enum": ["DISCOVERED", "APPROVED", "DOWNLOADING", "PUBLISHING", "COMPLETED", "CANCELLED", "FAILED"]},
+        "operator_approved": {"type": "boolean"}
+      },
+      "if": {"properties": {"state": {"const": "COMPLETED"}}},
+      "then": {"properties": {"recorded_sha256": {"$ref": "#/$defs/hash"},
+                               "recorded_bytes": {"type": "integer", "minimum": 1, "maximum": 1048576}}},
+      "else": {"properties": {"recorded_sha256": {"type": "null"}, "recorded_bytes": {"type": "null"}}}
+    },
+    "locator": {
+      "type": "object",
+      "required": ["basis", "start_utf16", "end_utf16"],
+      "properties": {
+        "basis": {"enum": ["JSOUP_DOCUMENT_TEXT_UTF16", "SOURCE_TEXT_UTF16"]},
+        "start_utf16": {"type": "integer", "minimum": 0, "maximum": 131072},
+        "end_utf16": {"type": "integer", "minimum": 1, "maximum": 131072}
+      }
+    },
+    "route": {
+      "type": "object",
+      "required": ["job_id", "status", "route_basis", "hop_count", "page_ids", "page_evidence", "path"],
+      "properties": {
+        "job_id": {"$ref": "#/$defs/uuid"},
+        "status": {"enum": ["FOUND", "LIMITED", "ENDPOINT_NOT_OBSERVED", "NO_ROUTE_IN_STORED_GRAPH"]},
+        "route_basis": {"const": "SAME_JOB_ARCHIVE_LINK_OBSERVATIONS"},
+        "hop_count": {"type": ["integer", "null"], "minimum": 0},
+        "page_ids": {"type": "array", "items": {"$ref": "#/$defs/uuid"}},
+        "page_evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["page_id", "snapshot_id", "content_hash", "canonical_url", "source_kind"]
+          }
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "snapshot_id",
+              "ordinal",
+              "source_page_id",
+              "target_page_id",
+              "source_url",
+              "target_url",
+              "disposition",
+              "job_id"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "objective_id",
+    "session_id",
+    "batch_id",
+    "approved_source_id",
+    "page_id",
+    "snapshot_id",
+    "content_hash",
+    "observed_url",
+    "source_kind",
+    "fetched_at",
+    "recorded_at",
+    "text",
+    "locator",
+    "route",
+    "finding_id",
+    "duplicate_of",
+    "truncated",
+    "limitations",
+    "content_trust"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "kind": {"enum": ["EXACT_QUOTE", "EXTRACTIVE_SUMMARY", "PARTIAL"]},
+    "objective_id": {"type": ["string", "null"], "minLength": 1},
+    "finding_id": {"type": "string", "pattern": "^finding-[1-9][0-9]*$"},
+    "duplicate_of": {"type": ["string", "null"], "pattern": "^finding-[1-9][0-9]*$"},
+    "truncated": {"type": "boolean"},
+    "limitations": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "content_trust": {"const": "UNTRUSTED_SOURCE_DATA"},
+    "approved_source_id": {"anyOf": [{"$ref": "#/$defs/uuid"}, {"type": "null"}]},
+    "page_id": {"anyOf": [{"$ref": "#/$defs/uuid"}, {"type": "null"}]},
+    "snapshot_id": {"anyOf": [{"$ref": "#/$defs/uuid"}, {"type": "null"}]},
+    "content_hash": {"anyOf": [{"$ref": "#/$defs/hash"}, {"type": "null"}]},
+    "observed_url": {"type": ["string", "null"], "format": "uri", "maxLength": 2048},
+    "source_kind": {"enum": ["MANUAL_IMPORT", "CRAWLER", null]},
+    "fetched_at": {"anyOf": [{"$ref": "#/$defs/instant"}, {"type": "null"}]},
+    "recorded_at": {"anyOf": [{"$ref": "#/$defs/instant"}, {"type": "null"}]},
+    "text": {"type": ["string", "null"]},
+    "locator": {"anyOf": [{"$ref": "#/$defs/locator"}, {"type": "null"}]},
+    "route": {"anyOf": [{"$ref": "#/$defs/route"}, {"type": "null"}]}
+  },
+  "oneOf": [
+    {"properties": {"session_id": {"$ref": "#/$defs/uuid"}, "batch_id": {"type": "null"}}},
+    {
+      "properties": {
+        "session_id": {"type": "null"},
+        "batch_id": {"$ref": "#/$defs/uuid"},
+        "objective_id": {"type": "string", "minLength": 1}
+      }
+    }
+  ],
+  "allOf": [
+    {
+      "if": {"properties": {"kind": {"enum": ["EXACT_QUOTE", "EXTRACTIVE_SUMMARY"]}}},
+      "then": {
+        "properties": {
+          "approved_source_id": {"$ref": "#/$defs/uuid"},
+          "page_id": {"$ref": "#/$defs/uuid"},
+          "snapshot_id": {"$ref": "#/$defs/uuid"},
+          "content_hash": {"$ref": "#/$defs/hash"},
+          "observed_url": {"type": "string", "format": "uri", "maxLength": 2048},
+          "source_kind": {"enum": ["MANUAL_IMPORT", "CRAWLER"]},
+          "recorded_at": {"$ref": "#/$defs/instant"},
+          "text": {"type": "string", "minLength": 1},
+          "locator": {"$ref": "#/$defs/locator"}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"source_kind": {"const": "CRAWLER"}, "kind": {"enum": ["EXACT_QUOTE", "EXTRACTIVE_SUMMARY"]}}
+      },
+      "then": {"properties": {"fetched_at": {"$ref": "#/$defs/instant"}}}
+    }
+  ]
+}

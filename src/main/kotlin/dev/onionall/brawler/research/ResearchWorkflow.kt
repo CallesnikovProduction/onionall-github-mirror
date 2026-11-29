@@ -147,6 +147,11 @@ class ResearchWorkflow @JvmOverloads constructor(
         @Throws(Exception::class)
         fun page(id: String): Map<String, Any?>
 
+        /** Reads the specified committed version. Backends without history must reject a changed pointer. */
+        @Throws(Exception::class)
+        fun snapshot(page: String, version: String): Map<String, Any?> =
+            page(page).also { require(it["snapshot_id"] == version) { "Historical snapshot unavailable" } }
+
         /** Возвращает наблюдаемые ссылки плана. */
         @Throws(Exception::class)
         fun links(job: String): Map<String, Any?>
@@ -1007,6 +1012,10 @@ class ResearchWorkflow @JvmOverloads constructor(
         runtime: Path?,
         token: Path?
     ): Map<String, Any?> = results(id, runtime, token, null)
+
+    /** Reads only versions belonging to the session's approved child plans. */
+    internal fun evidenceReport(id: String, pins: Path?, quote: String?, output: Path): Map<String, Any?> =
+        ResearchExporter.sessionReport(id, pins, quote, backend, output)
 
     /** Computes export and readable projections from the same verified versions. */
     internal fun exportResults(id: String): Pair<Map<String, Any?>, List<Map<String, Any?>>> {

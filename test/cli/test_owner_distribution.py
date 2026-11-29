@@ -18,11 +18,11 @@ BUNDLE = ROOT / 'target/onionall/bin/onionall'
 URL = 'http://juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion/'
 
 
-def launcher():
+def launcher(bundle=BUNDLE):
     if os.name == 'nt':
         bash = shutil.which('bash') or str(Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Git/bin/bash.exe')
-        return [bash, str(BUNDLE)]
-    return [str(BUNDLE)]
+        return [bash, str(bundle)]
+    return [str(bundle)]
 
 
 def receive(connection, length):

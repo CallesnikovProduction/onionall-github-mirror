@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import dev.onionall.brawler.research.ArchiveTaskOwner
 import dev.onionall.brawler.research.ResearchBatchValidation
+import dev.onionall.brawler.research.ResearchExporter
+import dev.onionall.brawler.research.ResearchWorkflow
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
@@ -69,6 +71,40 @@ object BatchCommands {
     @Command(name = "export", mixinStandardHelpOptions = true)
     class Export : PageControl("batch_export") {
         @Option(names = ["--output"], required = true) lateinit var path: Path
+        @Option(names = ["--format"], defaultValue = "json") lateinit var format: String
+
+        override fun call(): Int {
+            if (format == "json") return super.call()
+            require(format == "evidence" && cursor == 0 && limit in 1..50) { "Evidence reports start at cursor zero" }
+            val rows = mutableListOf<Map<String, Any?>>()
+            var first: Map<String, Any?>? = null
+            var next = 0
+            var reply: Map<String, Any?> = emptyMap()
+            val client = OwnerCommands(Supplier<ArchiveTaskOwner.Backend> { error("Client cannot open an archive") }, Consumer { reply = it })
+            client.port = port
+            client.tokenFile = token
+            do {
+                val code = client.request("batch_export", mapOf("batch_id" to id, "cursor" to next, "limit" to limit))
+                if (code != 0) {
+                    parent.parent.localBackend().print(reply)
+                    return code
+                }
+                @Suppress("UNCHECKED_CAST")
+                val page = reply["value"] as Map<String, Any?>
+                if (first == null) first = page
+                require(page["batch_id"] == id && page["cursor"] == next &&
+                    page["registry_revision"] == first["registry_revision"]) { "Batch changed during export; refresh and retry" }
+                rows += ResearchWorkflow.maps(page["objectives"])
+                val continuation = page["next_cursor"] ?: break
+                require(continuation == rows.size && rows.size in (next + 1)..199) { "Invalid batch continuation" }
+                next = rows.size
+            } while (true)
+            require(rows.size == first?.get("objective_count") && rows.distinctBy { it["id"] }.size == rows.size)
+            val report = ResearchExporter.batchReport(requireNotNull(first), rows, path)
+            parent.parent.localBackend().print(mapOf("ok" to true, "value" to report))
+            return 0
+        }
+
         override fun accept(value: Map<String, Any?>) {
             if (value["ok"] == true) {
                 val output = path.toAbsolutePath().normalize()

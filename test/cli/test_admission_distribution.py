@@ -4,6 +4,10 @@ from pathlib import Path
 import socket
 import subprocess
 import tempfile
+if __package__:
+    from .test_owner_distribution import launcher
+else:
+    from test_owner_distribution import launcher
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,7 +23,7 @@ class AdmissionDistributionTest(unittest.TestCase):
             unavailable.bind(('127.0.0.1', 0))  # Reserved but not listening; no external service.
             archive = root / 'archive'
             def cli(*args):
-                result = subprocess.run([str(BUNDLE), '--json', '--archive-dir', str(archive), *args],
+                result = subprocess.run([*launcher(), '--json', '--archive-dir', str(archive), *args],
                                         capture_output=True, text=True, timeout=20)
                 return result.returncode, json.loads(result.stdout)
             code, plan = cli('crawl', 'plan', '--seed', URL, '--max-pages', '2')

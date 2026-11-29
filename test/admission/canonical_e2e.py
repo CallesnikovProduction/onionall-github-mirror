@@ -6,6 +6,9 @@ no direct scheduler mutations, no public network and no volume deletion.
 @author GPT-6 Astra
 """
 from collections import Counter
+import argparse
+import os
+import time
 import hashlib
 import json
 import re
@@ -16,6 +19,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 STATE = ROOT / '.runtime/local-fixture'
 EVIDENCE = ROOT / '.runtime/canonical-e2e'
+PROJECT = 'onionall-runtime-fixture'
+OPTIONS = ['--fixture']
 
 
 def require(condition, message):
@@ -23,8 +28,94 @@ def require(condition, message):
         raise AssertionError(message)
 
 
+def fixture_paths(instance):
+    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,31}', instance):
+        raise ValueError('Require a lowercase fixture instance of 1..32 characters')
+    return (ROOT / ('.runtime/local-fixture-' + instance),
+            ROOT / '.runtime/canonical-e2e' / instance,
+            'onionall-runtime-fixture-' + instance)
+
+
+def verify_detached_identity(observed, identity, session):
+    require(re.fullmatch(r'[0-9a-f]{64}', identity), 'Invalid detached container identity')
+    require(observed.get('Id') == identity, 'Detached container identity changed')
+    labels = observed.get('Config', {}).get('Labels', {}) or {}
+    require(labels.get('com.docker.compose.project') == PROJECT
+            and labels.get('com.docker.compose.service') == 'crawler'
+            and labels.get('dev.onionall.fixture-session') == session,
+            'Detached container ownership labels mismatch')
+    state = observed.get('State', {})
+    require(state.get('Running') is True and state.get('StartedAt'), 'Owned detached crawler is not running')
+    networks = observed.get('NetworkSettings', {}).get('Networks', {})
+    require(set(networks) == {PROJECT + '_crawler'}, 'Detached crawler has unexpected network access')
+    require(observed.get('HostConfig', {}).get('NetworkMode') == PROJECT + '_crawler',
+            'Detached crawler has unexpected network mode')
+    return state['StartedAt']
+
+
+def verify_stopped_owner(owner):
+    # Evidence only. This does not authorize reuse in another process namespace.
+    require(owner.get('ownership_version') == 1 and owner.get('phase') == 'STOPPED'
+            and owner.get('cleanup_confirmed') is True and owner.get('scope')
+            and owner.get('owner_start') and owner.get('child_created') is True
+            and isinstance(owner.get('owner_pid'), int) and owner['owner_pid'] > 0,
+            'Worker cleanup or process identity is unproven')
+    return True
+
+
+def detached_run(arguments, session):
+    env = dict(os.environ, ONIONALL_RUNTIME_DIR=str(STATE),
+               ONIONALL_RUNTIME_USER=str(os.getuid()) + ':' + str(os.getgid()))
+    invocation = ['docker', 'compose', '-p', PROJECT, '-f', str(ROOT / 'compose.yaml'),
+                  '--profile', 'fixture', 'run', '-d', '--no-deps',
+                  '--name', PROJECT + '-research-' + session,
+                  '--label', 'dev.onionall.fixture-session=' + session, 'crawler',
+                  *arguments, '--runtime', '/state/runtime.json',
+                  '--admission-token-file', '/state/admission-token']
+    submit = subprocess.run(invocation, cwd=ROOT, env=env, capture_output=True, text=True, timeout=40)
+    (EVIDENCE / 'detached-submit.log').write_text(submit.stdout + submit.stderr, encoding='utf-8')
+    require(submit.returncode == 0, 'Detached submitter failed')
+    identity = submit.stdout.strip()
+    require(re.fullmatch(r'[0-9a-f]{64}', identity), 'Submitter did not return one container ID')
+
+    def inspect():
+        raw = subprocess.run(['docker', 'inspect', identity], capture_output=True, text=True,
+                             check=True, timeout=15).stdout
+        values = json.loads(raw)
+        require(len(values) == 1, 'Ambiguous detached container')
+        return values[0]
+
+    started = verify_detached_identity(inspect(), identity, session)
+    network = json.loads(subprocess.run(
+        ['docker', 'network', 'inspect', PROJECT + '_crawler'],
+        capture_output=True, text=True, check=True, timeout=15).stdout)
+    require(len(network) == 1 and network[0]['Internal'] is True, 'Fixture network is not internal')
+    before = len([r for r in request_records() if r['phase'] == 'http'])
+    deadline = time.monotonic() + 110
+    after = before
+    while after <= before and time.monotonic() < deadline:
+        time.sleep(0.25)
+        verify_detached_identity(inspect(), identity, session)
+        after = len([r for r in request_records() if r['phase'] == 'http'])
+    require(after > before, 'No HTTP progress after the submitter exited')
+    waited = subprocess.run(['docker', 'wait', identity], capture_output=True, text=True, timeout=390)
+    require(waited.returncode == 0 and waited.stdout.strip() == '0', 'Detached crawler exited unsuccessfully')
+    final = inspect()
+    require(final['Id'] == identity and final['State']['Running'] is False
+            and final['State']['ExitCode'] == 0 and final['State']['StartedAt'] == started,
+            'Detached crawler final identity or exit mismatch')
+    marker = STATE / 'archive/crawl-worker.lock.owner-v1.json'
+    require(marker.is_file() and not marker.is_symlink() and marker.stat().st_size <= 16384,
+            'Ownership marker is missing or invalid')
+    owner = json.loads(marker.read_text(encoding='utf-8'))
+    verify_stopped_owner(owner)
+    return dict(submitter_exited=True, progress_after_submitter_exit=True,
+                container_id=identity, exit_code=0, worker_cleanup_confirmed=True,
+                service_restart='NOT_RUN', independent_cancel='NOT_RUN', concurrent_status='NOT_RUN')
+
+
 def command(arguments, name, success=True, timeout=60):
-    result = subprocess.run([str(ROOT / 'onionall'), '--fixture', *arguments], cwd=ROOT,
+    result = subprocess.run([str(ROOT / 'onionall'), *OPTIONS, *arguments], cwd=ROOT,
                             capture_output=True, text=True, timeout=timeout)
     # Private raw evidence stays ignored; the CI upload contains only result.json.
     (EVIDENCE / (name + '.log')).write_text(result.stdout + result.stderr, encoding='utf-8')
@@ -37,7 +128,7 @@ def cli(arguments, name, **options):
 
 
 def container_ids(service=None):
-    args = ['docker', 'ps', '-q', '--filter', 'label=com.docker.compose.project=onionall-runtime-fixture']
+    args = ['docker', 'ps', '-q', '--filter', 'label=com.docker.compose.project=' + PROJECT]
     if service is not None:
         args += ['--filter', 'label=com.docker.compose.service=' + service]
     return subprocess.run(args, capture_output=True, text=True, check=True, timeout=15).stdout.split()
@@ -211,10 +302,11 @@ def verify_traffic(records):
     return http
 
 
-def run():
+def run(detached=False):
     EVIDENCE.mkdir(parents=True, exist_ok=False)
     result = dict(passed=False, transport='INTERNAL_SOCKS_HTTP_FIXTURE', real_tor='NOT_RUN',
-                  crawl_completed_verified=False)
+                  crawl_completed_verified=False, fixture_project=PROJECT,
+                  detached_execution='NOT_RUN')
     try:
         require(not (STATE / 'archive').exists() and not (STATE / 'execution').exists(),
                 'Refusing existing archive/execution; use a fresh checkout, never delete user state')
@@ -253,7 +345,10 @@ def run():
         approved = cli(['research', 'approve', session], 'research-approve')
         require(approved['approved'] and approved['approved_at']
                 and cli(['crawl', 'show', job], 'approved-plan')['approved'], 'Explicit approval not persisted')
-        cli(run_session, 'start', timeout=360)
+        if detached:
+            result['detached_execution'] = detached_run(run_session, session)
+        else:
+            cli(run_session, 'start', timeout=360)
         start = json.loads((STATE / 'execution' / job / 'execution.json').read_text())
         require(start['admission'] == 'COMMITTED' and start['worker_exit_code'] == 0,
                 'Admission/worker execution failed')
@@ -318,4 +413,16 @@ def run():
 
 
 if __name__ == '__main__':
-    sys.exit(run())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--instance', help='Unique fixture instance shared with ./onionall')
+    parser.add_argument('--detached', action='store_true', help='Observe owned work after submitter exit')
+    args = parser.parse_args()
+    if args.instance is not None:
+        try:
+            STATE, EVIDENCE, PROJECT = fixture_paths(args.instance)
+        except ValueError as error:
+            parser.error(str(error))
+        OPTIONS += ['--instance', args.instance]
+    if args.detached and args.instance is None:
+        parser.error('--detached requires a fresh named --instance')
+    sys.exit(run(args.detached))
