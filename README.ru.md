@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./GitHub-Assets/header.svg" alt="Onionall Brawler — Discover. Crawl. Index. Research." width="100%" />
+  <img src="./.github-assets/header.svg" alt="Onionall Brawler — Discover. Crawl. Index. Research." width="100%" />
 </p>
 
 <h1 align="center">Onionall Brawler</h1>
@@ -36,7 +36,7 @@ Tor v3 не предоставляет глобального реестра в�
 
 ## Архитектура
 
-<p align="center"><img src="./GitHub-Assets/architecture.svg" alt="Under the surface: CLI, исполнение crawl, URLFrontier, StormCrawler, Tor, Archive и Rust" width="100%" /></p>
+<p align="center"><img src="./.github-assets/architecture.svg" alt="Under the surface: CLI, исполнение crawl, URLFrontier, StormCrawler, Tor, Archive и Rust" width="100%" /></p>
 
 На схеме показаны основные границы ответственности и потоки данных, а не точный граф вызовов.
 
@@ -64,7 +64,7 @@ Tor v3 не предоставляет глобального реестра в�
 
 ## Быстрый запуск
 
-<p align="center"><img src="./GitHub-Assets/terminal.svg" alt="Research starts here — команды сборки, тестирования и запуска в терминале" width="100%" /></p>
+<p align="center"><img src="./.github-assets/terminal.svg" alt="Research starts here — команды сборки, тестирования и запуска в терминале" width="100%" /></p>
 
 SVG-терминал — только визуальное дополнение. Все исполняемые команды ниже представлены обычными копируемыми блоками Markdown.
 
