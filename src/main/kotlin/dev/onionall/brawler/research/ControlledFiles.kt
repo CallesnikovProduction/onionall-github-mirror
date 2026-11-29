@@ -38,6 +38,9 @@ class ControlledFiles @JvmOverloads constructor(
         fun fetch(url: String, consume: (Int, Map<String, List<String>>, InputStream) -> Unit)
     }
     companion object {
+        /** Borrows the existing runtime owner's single archive connection. */
+        @JvmStatic fun borrowing(archive: Path, backend: ArchiveTaskOwner.Backend): ControlledFiles =
+            ControlledFiles(archive, object : ArchiveTaskOwner.Backend by backend { override fun close() {} })
         const val REGISTRY = "6a27b771-8b71-4f34-9149-a2d6fde1702d"
         const val MAX_BYTES = 1048576L
         const val DISK_LIMIT = 64L * 1024 * 1024
@@ -48,6 +51,7 @@ class ControlledFiles @JvmOverloads constructor(
     // One archive-wide permit bounds global, per-session and per-host file I/O.
     // It is not Frontier admission or another URL scheduler.
     private val transferPermit = java.util.concurrent.Semaphore(1, true)
+    private val activeTransfers = java.util.concurrent.ConcurrentHashMap<String, Transport>()
     private val lockChannel: FileChannel
     private val executionLock: FileLock
     private var registry: Map<String, Any?>
@@ -149,11 +153,20 @@ class ControlledFiles @JvmOverloads constructor(
         return envelope(replace(id, entry + mapOf("state" to "APPROVED", "approval" to approval)))
     }
 
-    @Synchronized fun cancel(id: String): Map<String, Any?> {
-        val entry = find(id)
-        require(entry["state"] !in setOf("COMPLETED", "PUBLISHING")) { "Publication already committed; file is immutable" }
-        return envelope(replace(id, entry + mapOf("state" to "CANCELLED", "reason" to "OPERATOR_CANCELLED")))
+    fun cancel(id: String): Map<String, Any?> {
+        val cancelled = synchronized(this) {
+            val entry = find(id)
+            require(entry["state"] !in setOf("COMPLETED", "PUBLISHING")) { "Publication already committed; file is immutable" }
+            envelope(replace(id, entry + mapOf("state" to "CANCELLED", "reason" to "OPERATOR_CANCELLED")))
+        }
+        // Cancel native I/O outside the catalog/state monitor. Only this exact
+        // transfer owns this transport; cancelling a queued file cannot close another.
+        activeTransfers[id]?.close()
+        return cancelled
     }
+
+    /** Owner shutdown aborts owned calls without fabricating completed/cancelled journal states. */
+    fun abortActive() { activeTransfers.values.forEach { it.close() } }
 
     /** Streams at most the approved size. Calls are serialized by the archive owner/catalog. */
     fun download(id: String, runtime: Path?): Map<String, Any?> {
@@ -178,6 +191,7 @@ class ControlledFiles @JvmOverloads constructor(
         try {
             val sender = transport ?: TorFileTransport(requireNotNull(runtime) { "Runtime descriptor required" }, approval["origin"] as String)
             active = sender
+            activeTransfers[id] = sender
             FileChannel.open(temporary, CREATE_NEW, WRITE, NOFOLLOW_LINKS).use { output ->
                 val digest = MessageDigest.getInstance("SHA-256")
                 var size = 0L
@@ -249,15 +263,19 @@ class ControlledFiles @JvmOverloads constructor(
             Files.delete(temporary) // Only our known exclusive temporary link, after durable completion.
             return envelope(entry)
         } catch (failure: Exception) {
-            val current = find(id)
-            if (current["state"] !in setOf("PUBLISHING", "COMPLETED", "CANCELLED")) {
-                replace(id, current + mapOf("state" to "FAILED", "reason" to when (failure.message) {
-                    "FILE_CANCELLED", "FILE_MIME_MISMATCH", "FILE_SIGNATURE_MISMATCH", "FILE_SIZE_LIMIT" -> failure.message
-                    else -> "FILE_TRANSFER_REJECTED"
-                }))
+            synchronized(this) {
+                // Cancellation and failure publication share one state read/commit
+                // boundary; a stale failed callback cannot resurrect a cancelled file.
+                val current = find(id)
+                if (current["state"] !in setOf("PUBLISHING", "COMPLETED", "CANCELLED")) {
+                    replace(id, current + mapOf("state" to "FAILED", "reason" to when (failure.message) {
+                        "FILE_CANCELLED", "FILE_MIME_MISMATCH", "FILE_SIGNATURE_MISMATCH", "FILE_SIZE_LIMIT" -> failure.message
+                        else -> "FILE_TRANSFER_REJECTED"
+                    }))
+                }
             }
             throw failure
-        } finally { if (transport == null) active?.close() }
+        } finally { if (active != null) activeTransfers.remove(id, active); if (transport == null) active?.close() }
     }
     private fun usedBytes(): Long {
         if (!Files.exists(root, NOFOLLOW_LINKS)) return 0

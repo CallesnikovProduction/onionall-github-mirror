@@ -147,6 +147,45 @@ public class DurableResearchBatchTest {
         int totalReads() { return reads.values().stream().mapToInt(AtomicInteger::get).sum(); }
     }
 
+    @Test public void incrementalByteBoundMatchesFullJsonReferenceAndDetachesUnicodeRows() throws Exception {
+        Backend backend = new Backend(); ManualExecutor executor = new ManualExecutor();
+        byte[] manifest = frozen(); var bindings = bindings(manifest, backend);
+        var owner = new DurableResearchBatch(backend, executor);
+        String id = (String) owner.submit("byte-reference", manifest, bindings).get("batch_id");
+        executor.runNext();
+        @SuppressWarnings("unchecked") var batch = (Map<String, Object>) ((List<?>) backend.load(DurableResearchBatch.REGISTRY).get("batches")).get(0);
+        @SuppressWarnings("unchecked") var targets = (List<Map<String, Object>>) batch.get("objectives");
+        for (int i = 0; i < targets.size(); i++) {
+            @SuppressWarnings("unchecked") var evidence = (Map<String, Object>) targets.get(i).get("evidence");
+            evidence.put("excerpt", ("ΩЖ😀\\\"\n\t<>&" + i).repeat(75 + i % 11));
+        }
+        var view = DurableResearchBatch.class.getDeclaredMethod("view", Map.class, int.class, int.class, boolean.class);
+        view.setAccessible(true);
+        for (boolean result : List.of(false, true)) for (int cursor : List.of(0, 17, 150, 199, 200)) for (int limit : List.of(1, 7, 50)) {
+            @SuppressWarnings("unchecked") var actual = (Map<String, Object>) view.invoke(owner, batch, cursor, limit, result);
+            var expected = new ArrayList<Map<String, Object>>();
+            for (int index = cursor; index < Math.min(targets.size(), cursor + limit); index++) {
+                var row = new LinkedHashMap<>(targets.get(index)); row.remove("epoch");
+                if (!result) row.remove("evidence");
+                expected.add(row);
+                var reference = new LinkedHashMap<>(actual);
+                reference.put("objectives", expected);
+                reference.put("next_cursor", cursor + expected.size() < targets.size() ? cursor + expected.size() : null);
+                // Deliberately retain the old full-envelope encoder as the independent oracle.
+                if (JSON.writeValueAsBytes(reference).length > 65536) { expected.remove(expected.size() - 1); break; }
+            }
+            assertEquals(JSON.readTree(JSON.writeValueAsBytes(expected)), tree(actual.get("objectives")));
+            assertEquals(cursor + expected.size() < 200 ? cursor + expected.size() : null, actual.get("next_cursor"));
+            assertEquals(200, ((Number) ((Map<?, ?>) actual.get("counts")).get("COMPLETED")).intValue());
+            assertTrue(JSON.writeValueAsBytes(actual).length <= 65536);
+            if (result && !expected.isEmpty()) {
+                @SuppressWarnings("unchecked") var detached = (Map<String, Object>) ((Map<?, ?>) ((List<?>) actual.get("objectives")).get(0)).get("evidence");
+                detached.put("excerpt", "caller mutation");
+                assertNotEquals("caller mutation", ((Map<?, ?>) targets.get(cursor).get("evidence")).get("excerpt"));
+            }
+        }
+    }
+
     @Test(timeout = 30_000)
     public void frozen200AcceptsBeforeExecutionAndAllExactIdentitiesSurvivePagedReadbackAndReopen() throws Exception {
         Backend backend = new Backend(); ManualExecutor executor = new ManualExecutor();

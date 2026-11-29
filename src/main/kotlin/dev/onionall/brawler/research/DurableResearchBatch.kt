@@ -246,18 +246,25 @@ class DurableResearchBatch(private val backend: ArchiveTaskOwner.Backend, privat
         require(limit in 1..50 && cursor in 0..targets.size) { "Invalid batch page" }
         val rows = mutableListOf<Map<String, Any?>>()
         val fault = executionFaults[batch["batch_id"] as String]
+        val counts = targets.groupingBy { it["state"].toString() }.eachCount()
         fun envelope(): Map<String, Any?> = mapOf("schema_version" to 1, "batch_id" to batch["batch_id"],
             "manifest_id" to batch["manifest_id"], "input_sha256" to batch["payload_sha256"],
             "state" to (if (fault != null) "UNKNOWN" else batch["state"]),
             "persisted_state" to batch["state"], "reason" to (fault ?: batch["reason"]),
             "operation" to "OFFLINE_ARCHIVE_BATCH", "objective_count" to targets.size,
-            "counts" to targets.groupingBy { it["state"].toString() }.eachCount(), "cursor" to cursor,
+            "counts" to counts, "cursor" to cursor,
             "next_cursor" to (cursor + rows.size).takeIf { it < targets.size }, "objectives" to rows,
             "registry_revision" to registry["revision"], "network_requests" to 0, "source_approval" to "NOT_GRANTED",
             "acquisition_verified" to false, "crawl_completed_verified" to false)
+        var rowBytes = 0L
         for (target in targets.drop(cursor).take(limit)) {
             rows += if (result) target - "epoch" else target - "epoch" - "evidence"
-            if (json.writeValueAsBytes(envelope()).size > MAX_RESPONSE_BYTES) { rows.removeAt(rows.lastIndex); break }
+            rowBytes += json.writeValueAsBytes(rows.last()).size
+            // Exact UTF-8 JSON bound: the empty array's two brackets remain in the
+            // envelope; row encodings and commas are additive. Re-encode only the
+            // small envelope as next_cursor changes, not every preceding row again.
+            val envelopeBytes = json.writeValueAsBytes(envelope() + ("objectives" to emptyList<Any>())).size
+            if (envelopeBytes + rowBytes + rows.size - 1 > MAX_RESPONSE_BYTES) { rows.removeAt(rows.lastIndex); break }
         }
         check(rows.isNotEmpty() || cursor == targets.size) { "Batch objective exceeds response bound" }
         return copy(envelope())

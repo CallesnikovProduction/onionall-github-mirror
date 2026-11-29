@@ -20,7 +20,7 @@ import static org.junit.Assert.*;
  * Independent file lifecycle acceptance through real H2, immutable HTML and a
  * non-forwarding SOCKS origin. Hashes are pinned in the fixture, never computed
  * from production manifests. Publication faults affect only disposable catalogs.
- * @author Стефан Колесников
+ * @author РЎС‚РµС„Р°РЅ РљРѕР»РµСЃРЅРёРєРѕРІ
  * @author GPT-6.1 Sol
  */
 public class ControlledFilesTest {
@@ -33,9 +33,28 @@ public class ControlledFilesTest {
         final Path root;
         volatile Fault fault = Fault.NONE;
         Path collision;
+        final java.util.concurrent.atomic.AtomicBoolean failureReadGate = new java.util.concurrent.atomic.AtomicBoolean();
+        final CountDownLatch staleFailureObserved = new CountDownLatch(1), releaseStaleFailure = new CountDownLatch(1);
         Backend(Path root) throws IOException { this.root = root; store = new ArchiveStore(root); }
         public boolean exists(String id) throws IOException { return store.researchSessionExists(id); }
-        public Map<String, Object> load(String id) throws IOException { return store.researchSession(id); }
+        public Map<String, Object> load(String id) throws IOException {
+            var loaded = store.researchSession(id);
+            if (!failureReadGate.get() || !id.equals(ControlledFiles.REGISTRY)) return loaded;
+            var copy = new LinkedHashMap<String, Object>(loaded);
+            copy.put("files", rows(loaded.get("files")).stream().map(row -> new LinkedHashMap<String, Object>(row) {
+                @Override public Object get(Object key) {
+                    Object observed = super.get(key);
+                    if (key.equals("state") && failureReadGate.compareAndSet(true, false)) {
+                        staleFailureObserved.countDown();
+                        try {
+                            if (!releaseStaleFailure.await(5, TimeUnit.SECONDS)) throw new AssertionError("Failure gate release missing");
+                        } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new AssertionError(e); }
+                    }
+                    return observed;
+                }
+            }).toList());
+            return copy;
+        }
         public Map<String, Object> create(Map<String, ? extends Object> value) throws IOException { return store.createResearchSession(value); }
         public Map<String, Object> save(String id, long revision, Map<String, ? extends Object> value) throws IOException {
             String state = rows(value.get("files")).stream().map(row -> row.get("state").toString())
@@ -121,6 +140,59 @@ public class ControlledFilesTest {
             files.close(); backend = new Backend(root); files = new ControlledFiles(root, backend, transport);
         }
         public void close() throws Exception { try { files.close(); } finally { source.close(); } }
+    }
+
+    /** A failed transport must not overwrite a cancellation committed after its stale read. */
+    @Test(timeout = 20_000) public void cancellationCannotBeOverwrittenByStaleTransportFailure() throws Exception {
+        try (var fixture = new Fixture()) {
+            String id = fixture.discover("/pdf");
+            fixture.approve(id, "application/pdf", 4096, 16384, 1);
+            var failureThreadId = new java.util.concurrent.atomic.AtomicLong();
+            fixture.inject(new ControlledFiles.Transport() {
+                @SuppressWarnings("rawtypes") public void fetch(String url, kotlin.jvm.functions.Function3 consume) {
+                    failureThreadId.set(Thread.currentThread().threadId());
+                    fixture.backend.failureReadGate.set(true);
+                    throw new IllegalStateException("Owned synthetic transport failure");
+                }
+                public void close() {}
+            });
+            var executor = Executors.newSingleThreadExecutor();
+            try {
+                var failed = executor.submit(() -> fixture.files.download(id, fixture.runtime));
+                assertTrue("Failure caught after stale state read", fixture.backend.staleFailureObserved.await(5, TimeUnit.SECONDS));
+                var cancellation = new FutureTask<Map<String, Object>>(() -> fixture.files.cancel(id));
+                var cancelThread = new Thread(cancellation, "owned-file-cancel-regression");
+                cancelThread.start();
+                try {
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                    boolean serializedBehindFailure = false;
+                    var threads = java.lang.management.ManagementFactory.getThreadMXBean();
+                    while (!cancellation.isDone() && System.nanoTime() < deadline) {
+                        var info = threads.getThreadInfo(cancelThread.threadId());
+                        if (info != null && info.getThreadState() == Thread.State.BLOCKED && info.getLockOwnerId() == failureThreadId.get()) {
+                            serializedBehindFailure = true;
+                            break;
+                        }
+                        Thread.onSpinWait();
+                    }
+                    assertTrue("Cancel either committed or waits on exact failure monitor", cancellation.isDone() || serializedBehindFailure);
+                    fixture.backend.releaseStaleFailure.countDown();
+                    assertEquals("CANCELLED", file(cancellation.get(5, TimeUnit.SECONDS)).get("state"));
+                    assertThrows(ExecutionException.class, () -> failed.get(5, TimeUnit.SECONDS));
+                } finally {
+                    fixture.backend.releaseStaleFailure.countDown();
+                    cancelThread.join(5000);
+                    assertFalse("Owned cancellation thread stopped", cancelThread.isAlive());
+                }
+                assertEquals("Durable operator cancellation must survive failed callback", "CANCELLED", fixture.state(id).get("state"));
+                assertThrows(Exception.class, () -> fixture.files.download(id, fixture.runtime));
+                assertEquals(0, fixture.source.connections());
+            } finally {
+                fixture.backend.releaseStaleFailure.countDown();
+                executor.shutdownNow();
+                assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+            }
+        }
     }
 
     @Test(timeout = 20_000) public void discoveryNeedsApprovalAndKnownHashSurvivesRestartWithoutRequests() throws Exception {

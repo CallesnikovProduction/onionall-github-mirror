@@ -41,6 +41,7 @@ import picocli.CommandLine.ParentCommand
         ResearchCommands.Document::class,
         ResearchCommands.Route::class,
         ResearchCommands.Batch::class,
+        CampaignCommands::class,
         ResearchQueryCommands.Sources::class,
         ResearchQueryCommands.Intent::class,
         ResearchQueryCommands.Prepare::class,

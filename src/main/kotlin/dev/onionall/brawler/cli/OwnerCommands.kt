@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import dev.onionall.brawler.research.ArchiveTaskOwner
+import dev.onionall.brawler.research.ControlledFiles
 import java.io.DataOutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -27,17 +28,20 @@ import picocli.CommandLine.ScopeType
 /**
  * Authenticated loopback control of one offline archive owner. Length-prefixed JSON,
  * bounded frames/timeouts, no path/command/runtime fields from clients or sources.
+ * Optional operator-scoped file transport serves only separately persisted approvals;
+ * it borrows the same H2 owner and bounded executor. It grants no crawl admission.
  * Foreground serve is explicitly managed separately; clients never own its lifetime.
  *
  * @author Стефан Колесников
  * @author GPT-6.1 Sol
  */
 @Command(name = "owner", mixinStandardHelpOptions = true,
-    description = ["Single owner for bounded pinned archive-document tasks (no crawler execution)."],
+    description = ["Single owner for bounded archive tasks and separately approved files; no crawler execution."],
     subcommands = [OwnerCommands.Serve::class, OwnerCommands.Submit::class, OwnerCommands.Status::class,
         OwnerCommands.Result::class, OwnerCommands.Cancel::class, OwnerCommands.Wait::class,
-        OwnerCommands.Resume::class, OwnerCommands.Stop::class])
-class OwnerCommands(private val factory: Supplier<ArchiveTaskOwner.Backend>, private val output: Consumer<Map<String, Any?>>) {
+        OwnerCommands.Resume::class, OwnerCommands.Stop::class, OwnerCommands.FileSubmit::class, OwnerCommands.Metrics::class])
+class OwnerCommands @JvmOverloads constructor(private val factory: Supplier<ArchiveTaskOwner.Backend>,
+    private val output: Consumer<Map<String, Any?>>, private val fileFactory: java.util.function.Function<ArchiveTaskOwner.Backend, ControlledFiles>? = null) {
     @Option(names = ["--port"], required = true, scope = ScopeType.INHERIT) var port = 0
     @Option(names = ["--token-file"], required = true, scope = ScopeType.INHERIT) lateinit var tokenFile: Path
 
@@ -108,18 +112,24 @@ class OwnerCommands(private val factory: Supplier<ArchiveTaskOwner.Backend>, pri
     class Serve : Callable<Int> {
         @ParentCommand lateinit var owner: OwnerCommands
         @Option(names = ["--lifetime-seconds"], defaultValue = "3600") var lifetime = 3600L
+        @Option(names = ["--workers"], defaultValue = "2", description = ["Bounded archive executor threads, 1..4; not crawler processes."]) var workers = 2
+        @Option(names = ["--file-runtime"], description = ["Operator-scoped SOCKS runtime for separately approved files."]) var fileRuntime: Path? = null
 
         override fun call(): Int {
-            require(owner.port in 0..65535 && lifetime in 1..86400) { "Invalid owner lifetime/port" }
+            require(owner.port in 0..65535 && lifetime in 1..86400 && workers in 1..4) { "Invalid owner lifetime/port/workers" }
             val capability = owner.secret()
             ServerSocket().use { listener ->
                 listener.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), owner.port), 16)
                 listener.soTimeout = 250
                 val backend = owner.factory.get()
-                val service = try { ArchiveTaskOwner(backend) } catch (e: Exception) { backend.close(); throw e }
+                var files: ControlledFiles? = null
+                val service = try {
+                    if (fileRuntime != null) files = requireNotNull(owner.fileFactory) { "File backend unavailable" }.apply(backend)
+                    ArchiveTaskOwner(backend, workers, files, fileRuntime)
+                } catch (e: Exception) { files?.close(); backend.close(); throw e }
                 service.use {
                     owner.output.accept(mapOf("owner_ready" to true, "port" to listener.localPort,
-                        "scope" to "PINNED_ARCHIVE_DOCUMENT_ONLY"))
+                        "scope" to if (files == null) "PINNED_ARCHIVE_DOCUMENT_ONLY" else "OFFLINE_ARCHIVE_AND_PREAPPROVED_FILES"))
                     val until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(lifetime)
                     var stop = false
                     while (!stop && System.nanoTime() < until && !Thread.currentThread().isInterrupted) {
@@ -131,6 +141,8 @@ class OwnerCommands(private val factory: Supplier<ArchiveTaskOwner.Backend>, pri
                                 require(MessageDigest.isEqual(capability.toByteArray(), (request["auth"] as? String ?: "").toByteArray()))
                                 val op = request["op"] as? String ?: error("Missing operation")
                                 val fields = when (op) {
+                                    "file_submit" -> setOf("key", "file_id")
+                                    "metrics" -> emptySet()
                                     "batch_submit" -> setOf("key", "manifest", "bindings")
                                     "batch_status", "batch_result", "batch_export" -> setOf("batch_id", "cursor", "limit")
                                     "batch_cancel" -> setOf("batch_id", "objective_id")
@@ -145,6 +157,8 @@ class OwnerCommands(private val factory: Supplier<ArchiveTaskOwner.Backend>, pri
                                 require(request.keys == fields + setOf("op", "auth"))
                                 fun text(key: String) = request[key] as? String ?: error("Invalid value")
                                 val result = when (op) {
+                                    "file_submit" -> service.submitFile(text("key"), text("file_id"))
+                                    "metrics" -> service.metrics()
                                     "batch_submit" -> {
                                         val manifest = java.util.Base64.getDecoder().decode(text("manifest"))
                                         require(manifest.size <= dev.onionall.brawler.research.ResearchBatchValidation.MAX_BYTES)
@@ -199,6 +213,18 @@ class OwnerCommands(private val factory: Supplier<ArchiveTaskOwner.Backend>, pri
         @Option(names = ["--page"], required = true) lateinit var page: String
         @Option(names = ["--snapshot"], required = true) lateinit var snapshot: String
         override fun call() = owner.request("submit", mapOf("key" to key, "page_id" to page, "snapshot_id" to snapshot))
+    }
+    @Command(name = "file-submit", mixinStandardHelpOptions = true)
+    class FileSubmit : Callable<Int> {
+        @ParentCommand lateinit var owner: OwnerCommands
+        @Option(names = ["--key"], required = true) lateinit var key: String
+        @Option(names = ["--file"], required = true) lateinit var file: String
+        override fun call() = owner.request("file_submit", mapOf("key" to key, "file_id" to file))
+    }
+    @Command(name = "metrics", mixinStandardHelpOptions = true)
+    class Metrics : Callable<Int> {
+        @ParentCommand lateinit var owner: OwnerCommands
+        override fun call() = owner.request("metrics")
     }
     /** Task controls cannot carry executable names, archive paths, epochs or arbitrary PIDs. */
     abstract class TaskControl(private val operation: String) : Callable<Int> {
