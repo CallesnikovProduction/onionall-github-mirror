@@ -13,8 +13,17 @@ import java.util.concurrent.TimeUnit;
  * <b>Дочерний владелец локального execution lease и deadline.</b>
  *
  * <p>Удерживает archive-lock после завершения CLI. Это локальная защита процессов, а не распределённая блокировка или scheduler.
+ *
+ * @author Стефан Колесников
+ * @author GPT-6.1 Sol
  */
 public final class CrawlWorker {
+
+    static final String STOP_REQUEST = "STOP\n";
+
+    static final int CLEANUP_PHASE_SECONDS = 5;
+
+    static final int CLEANUP_BUDGET_SECONDS = 3 * CLEANUP_PHASE_SECONDS;
 
     private CrawlWorker() {
     }
@@ -53,7 +62,8 @@ public final class CrawlWorker {
             }
             Map<String, Object> ownership = WorkerOwnership.claim(lockPath, fresh,
                 System.getenv(WorkerOwnership.HANDOFF));
-            ProcessBuilder launcher = new ProcessBuilder(Arrays.copyOfRange(args, 3, args.length)).inheritIO();
+            ProcessBuilder launcher = new ProcessBuilder(Arrays.copyOfRange(args, 3, args.length))
+                .redirectOutput(ProcessBuilder.Redirect.INHERIT).redirectError(ProcessBuilder.Redirect.INHERIT);
             launcher.environment().remove(WorkerOwnership.HANDOFF);
             Process worker = launcher.start();
             OwnedChild child = new OwnedChild(worker, lockPath, ownership);
@@ -61,17 +71,37 @@ public final class CrawlWorker {
             Runtime.getRuntime().addShutdownHook(shutdown);
             int exit;
             try {
+                // Wrapper alone consumes the private launcher pipe; crawler cannot consume control bytes.
+                worker.getOutputStream().close();
+                WorkerOwnership.publish(lockPath, ownership);
+                Thread control = new Thread(() -> {
+                    try {
+                        byte[] request = System.in.readNBytes(STOP_REQUEST.length());
+                        if (Arrays.equals(request, STOP_REQUEST.getBytes(java.nio.charset.StandardCharsets.US_ASCII))) {
+                            child.finish();
+                        }
+                    } catch (IOException unavailable) {
+                        // Initiator death/EOF is not STOP: the bounded owner must survive it.
+                    }
+                }, "onionall-worker-control");
+                control.setDaemon(true);
+                control.start();
                 // Unique marker is published only after both OS lock and actual child exist.
-                Path partial = Files.createTempFile(ready.getParent(), ".ready-", ".tmp");
-                try {
-                    Map<String, Object> readiness = new LinkedHashMap<>();
-                    readiness.put("owner_pid", ProcessHandle.current().pid());
-                    readiness.put("worker_pid", worker.pid());
-                    readiness.put("worker_start_instant", ownership.get("child_start"));
-                    Files.write(partial, new ObjectMapper().writeValueAsBytes(readiness));
-                    Files.move(partial, ready, StandardCopyOption.ATOMIC_MOVE);
-                } finally {
-                    Files.deleteIfExists(partial);
+                synchronized (child) {
+                    if (child.finished) {
+                        return;
+                    }
+                    Path partial = Files.createTempFile(ready.getParent(), ".ready-", ".tmp");
+                    try {
+                        Map<String, Object> readiness = new LinkedHashMap<>();
+                        readiness.put("owner_pid", ProcessHandle.current().pid());
+                        readiness.put("worker_pid", worker.pid());
+                        readiness.put("worker_start_instant", ownership.get("child_start"));
+                        Files.write(partial, new ObjectMapper().writeValueAsBytes(readiness));
+                        Files.move(partial, ready, StandardCopyOption.ATOMIC_MOVE);
+                    } finally {
+                        Files.deleteIfExists(partial);
+                    }
                 }
                 long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
                 while (worker.isAlive() && System.nanoTime() < until) {
@@ -108,7 +138,10 @@ public final class CrawlWorker {
     /**
      * <b>Владелец дочернего процесса и наблюдённых descendants.</b>
      *
-     * <p>Публикует cleanup только по подтверждённым идентичностям; UNKNOWN блокирует повторный запуск.
+     * <p>Единственный владелец сигналов и exit status прямого crawler. Wrapper собирает
+     * его status через Process.waitFor; grandchildren собирает их фактический OS-родитель.
+     * Публикует cleanup только по подтверждённым идентичностям наблюдённых процессов;
+     * неизвестный cleanup сохраняет UNKNOWN и блокирует повторный запуск.
      */
     private static final class OwnedChild {
 
@@ -124,19 +157,18 @@ public final class CrawlWorker {
 
         private boolean identities = true, finished;
 
-        OwnedChild(Process process, Path lock, Map<String, Object> value) throws IOException {
+        OwnedChild(Process process, Path lock, Map<String, Object> value) {
             this.process = process;
             this.lock = lock;
             this.value = value;
             value.put("phase", "RUNNING");
             value.put("child_created", true);
             value.put("child_pid", process.pid());
-            value.put("child_start", WorkerProcessIdentity.start(process.pid()));
+            value.put("child_start", process.info().startInstant().map(Instant::toString).orElse(null));
             if (value.get("child_start") == null) {
                 identities = false;
             }
             observe();
-            WorkerOwnership.publish(lock, value);
         }
 
         /**
@@ -192,7 +224,8 @@ public final class CrawlWorker {
                 });
             });
             // Process is the object returned by our own ProcessBuilder, never a lookup from metadata.
-            if (process.isAlive()) {
+            if (process.isAlive() && value.get("child_start") instanceof String start &&
+                process.info().startInstant().map(Instant::toString).filter(start::equals).isPresent()) {
                 if (force) {
                     process.destroyForcibly();
                 } else {
@@ -228,17 +261,17 @@ public final class CrawlWorker {
             terminate(false);
             boolean stopped = false;
             try {
-                if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                if (!process.waitFor(CLEANUP_PHASE_SECONDS, TimeUnit.SECONDS)) {
                     terminate(true);
                 }
                 terminate(true);
-                process.waitFor(5, TimeUnit.SECONDS);
-                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                boolean reaped = process.waitFor(CLEANUP_PHASE_SECONDS, TimeUnit.SECONDS);
+                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(CLEANUP_PHASE_SECONDS);
                 while ((unverifiedProcessPresent() || descendants.entrySet().stream()
                     .anyMatch(e -> alive(e.getKey(), e.getValue()))) && System.nanoTime() < until) {
                     Thread.sleep(25);
                 }
-                stopped = identities && !unverifiedProcessPresent() && !process.isAlive() && descendants.entrySet()
+                stopped = reaped && identities && !unverifiedProcessPresent() && !process.isAlive() && descendants.entrySet()
                     .stream().noneMatch(e -> alive(e.getKey(), e.getValue()));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

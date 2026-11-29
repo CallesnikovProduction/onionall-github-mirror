@@ -38,9 +38,6 @@ public class R100BaselineTest {
     private static final URI ORIGIN = URI.create(
         "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/");
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Set<String> UNIMPLEMENTED_DOWNLOAD_CASES =
-        Set.of("H01", "H03", "H04", "H05", "H06", "H07", "H08", "H09", "H10");
-
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
 
     public record Scenario(String scenarioId, String category, String objective, String acceptance) {}
@@ -115,10 +112,9 @@ public class R100BaselineTest {
         for (var scenario : inventory.scenarios()) {
             Verdict verdict = executed.get(scenario.scenarioId());
             if (verdict == null) {
-                boolean missingDownload = UNIMPLEMENTED_DOWNLOAD_CASES.contains(scenario.scenarioId());
-                verdict = missingDownload
-                    ? new Verdict("NOT IMPLEMENTED", "The research approval and download workflow is unavailable.", List.of())
-                    : new Verdict("NOT RUN", "No executable workload for this scenario in Iteration 0.", List.of());
+                // This search-only runner cannot infer implementation status of another
+                // feature (notably the separate controlled-file fixture acceptance).
+                verdict = new Verdict("NOT RUN", "This local-search baseline does not execute this scenario's pipeline.", List.of());
             }
             var row = reportScenarios.addObject();
             row.put("scenarioId", scenario.scenarioId());

@@ -42,7 +42,9 @@ class OwnerCommands(private val factory: Supplier<ArchiveTaskOwner.Backend>, pri
     @Option(names = ["--token-file"], required = true, scope = ScopeType.INHERIT) lateinit var tokenFile: Path
 
     companion object {
-        private const val REQUEST_LIMIT = 16384
+        // 256 KiB raw manifest in base64 plus <=200 pinned bindings. Old task APIs
+        // retain their own field/length validation; this is a bounded framing limit.
+        private const val REQUEST_LIMIT = 384 * 1024
         private const val RESPONSE_LIMIT = 131072
         private val json = ObjectMapper(JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -89,7 +91,7 @@ class OwnerCommands(private val factory: Supplier<ArchiveTaskOwner.Backend>, pri
         } catch (_: Exception) { throw IllegalArgumentException("Owner capability unavailable") }
     }
 
-    private fun request(op: String, fields: Map<String, Any?> = emptyMap()): Int {
+    internal fun request(op: String, fields: Map<String, Any?> = emptyMap()): Int {
         require(port in 1..65535) { "Require owner port 1..65535" }
         val capability = secret()
         val reply = Socket().use { socket ->
@@ -129,6 +131,11 @@ class OwnerCommands(private val factory: Supplier<ArchiveTaskOwner.Backend>, pri
                                 require(MessageDigest.isEqual(capability.toByteArray(), (request["auth"] as? String ?: "").toByteArray()))
                                 val op = request["op"] as? String ?: error("Missing operation")
                                 val fields = when (op) {
+                                    "batch_submit" -> setOf("key", "manifest", "bindings")
+                                    "batch_status", "batch_result", "batch_export" -> setOf("batch_id", "cursor", "limit")
+                                    "batch_cancel" -> setOf("batch_id", "objective_id")
+                                    "batch_resume" -> setOf("batch_id")
+                                    "batch_wait" -> setOf("batch_id", "millis")
                                     "submit" -> setOf("key", "page_id", "snapshot_id")
                                     "status", "result", "cancel", "resume" -> setOf("task_id")
                                     "wait" -> setOf("task_id", "millis")
@@ -138,6 +145,28 @@ class OwnerCommands(private val factory: Supplier<ArchiveTaskOwner.Backend>, pri
                                 require(request.keys == fields + setOf("op", "auth"))
                                 fun text(key: String) = request[key] as? String ?: error("Invalid value")
                                 val result = when (op) {
+                                    "batch_submit" -> {
+                                        val manifest = java.util.Base64.getDecoder().decode(text("manifest"))
+                                        require(manifest.size <= dev.onionall.brawler.research.ResearchBatchValidation.MAX_BYTES)
+                                        val rows = request["bindings"] as? List<*> ?: error("Invalid bindings")
+                                        require(rows.size in 1..200 && rows.all { it is Map<*, *> })
+                                        @Suppress("UNCHECKED_CAST")
+                                        service.batches.submit(text("key"), manifest, rows as List<Map<String, Any?>>)
+                                    }
+                                    "batch_status", "batch_result", "batch_export" -> {
+                                        require(request["cursor"] is Int && request["limit"] is Int)
+                                        if (op == "batch_status") service.batches.status(text("batch_id"), request["cursor"] as Int, request["limit"] as Int)
+                                        else service.batches.result(text("batch_id"), request["cursor"] as Int, request["limit"] as Int)
+                                    }
+                                    "batch_cancel" -> {
+                                        require(request["objective_id"] == null || request["objective_id"] is String)
+                                        service.batches.cancel(text("batch_id"), request["objective_id"] as String?)
+                                    }
+                                    "batch_resume" -> service.batches.resume(text("batch_id"))
+                                    "batch_wait" -> {
+                                        require(request["millis"] is Int || request["millis"] is Long)
+                                        service.batches.await(text("batch_id"), (request["millis"] as Number).toLong())
+                                    }
                                     "submit" -> service.submit(text("key"), text("page_id"), text("snapshot_id"))
                                     "status" -> service.status(text("task_id"))
                                     "result" -> service.result(text("task_id"))

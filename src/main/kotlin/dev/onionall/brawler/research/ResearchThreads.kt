@@ -690,6 +690,11 @@ object ResearchThreads {
             post["author"],
             post["posted_at"],
             post["modified_at"],
+            // Explicit reply evidence is semantic: conflicting captured targets
+            // must survive as separate observations rather than first-reply wins.
+            // Authors: Стефан Колесников and GPT-6.1 Sol.
+            post["reply_to_source_post_id"],
+            post["reply_basis"],
             post["text"],
             post["quoted_text"],
             post["quotes"],

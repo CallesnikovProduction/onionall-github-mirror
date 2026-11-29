@@ -41,6 +41,11 @@ import picocli.CommandLine.ParentCommand
         ResearchCommands.Document::class,
         ResearchCommands.Route::class,
         ResearchCommands.Batch::class,
+        ResearchQueryCommands.Sources::class,
+        ResearchQueryCommands.Intent::class,
+        ResearchQueryCommands.Prepare::class,
+        ResearchQueryCommands.Answer::class,
+        ResearchQueryCommands.ForumRead::class,
         SessionCommands.Discover::class,
         SessionCommands.Import::class,
         SessionCommands.Candidates::class,
@@ -56,6 +61,9 @@ class ResearchCommands @JvmOverloads constructor(
     private val backend: Backend,
     private val workflow: ResearchWorkflow? = null
 ) : Callable<Int> {
+
+    /** Compilation-boundary backend for bounded local research commands. */
+    internal fun localBackend(): Backend = backend
 
     /**
      * **Назначение:** Вернуть подключённый research workflow или отклонить вызов при его отсутствии.
@@ -831,15 +839,17 @@ class ResearchCommands @JvmOverloads constructor(
     @Command(
         name = "batch",
         mixinStandardHelpOptions = true,
-        description = ["Validate bounded research objectives from a local JSON file."],
-        subcommands = [Batch.Validate::class]
+        description = ["Validate research intents or submit bounded pinned-archive projections to the existing owner."],
+        subcommands = [Batch.Validate::class, BatchCommands.Submit::class, BatchCommands.Status::class,
+            BatchCommands.Result::class, BatchCommands.Wait::class, BatchCommands.Cancel::class,
+            BatchCommands.Resume::class, BatchCommands.Export::class]
     )
     class Batch : Callable<Int> {
         @ParentCommand
         lateinit var parent: ResearchCommands
 
         override fun call(): Int {
-            parent.backend.print(mapOf("commands" to listOf("validate")))
+            parent.backend.print(mapOf("commands" to listOf("validate", "submit", "status", "result", "wait", "cancel", "resume", "export")))
             return 0
         }
 

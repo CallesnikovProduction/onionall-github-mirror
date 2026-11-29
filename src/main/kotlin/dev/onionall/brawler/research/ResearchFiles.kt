@@ -74,7 +74,7 @@ object ResearchFiles {
      *
      * Расширение не является подтверждением MIME-типа.
      */
-    private val extensions = setOf("pdf", "epub", "txt", "md", "markdown", "docx", "odt", "rtf")
+    private val extensions = setOf("pdf", "epub", "txt", "md", "markdown", "docx", "odt", "rtf", "csv", "json")
 
     /**
      * MIME-типы, допускаемые в качестве HTML-подсказок
@@ -83,7 +83,7 @@ object ResearchFiles {
      * Значения берутся из объявленного атрибута type,
      * а не из фактического HTTP-ответа целевого файла.
      */
-    private val media = setOf("application/pdf", "application/epub+zip", "text/plain", "text/markdown",
+    private val media = setOf("application/pdf", "application/epub+zip", "text/plain", "text/markdown", "text/csv", "application/json",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.oasis.opendocument.text", "application/rtf", "text/rtf")
 

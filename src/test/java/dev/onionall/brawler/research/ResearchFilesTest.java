@@ -110,6 +110,28 @@ public class ResearchFilesTest {
         assertEquals(CLOCK, file.get("discovered_at"));
     }
 
+    @Test public void csvAndJsonHintsAreObservedWithoutInventingVerifiedTypesOrApproval() throws Exception {
+        var fixture = fixture("<html><body>" +
+            "<a href='/data/observations.csv'>CSV extension only</a>" +
+            "<a href='/data/document.json'>JSON extension only</a>" +
+            "<a href='/download?dataset=1' type='text/csv'>CSV declared hint only</a>" +
+            "<a href='/download?document=2' type='application/json'>JSON declared hint only</a>" +
+            "</body></html>");
+        var found = extract(fixture);
+        assertEquals(4, found.size());
+        assertTrue(found.stream().anyMatch(row -> "csv".equals(row.get("extension"))));
+        assertTrue(found.stream().anyMatch(row -> "json".equals(row.get("extension"))));
+        assertTrue(found.stream().anyMatch(row -> "text/csv".equals(row.get("declared_content_type"))));
+        assertTrue(found.stream().anyMatch(row -> "application/json".equals(row.get("declared_content_type"))));
+        for (var row : found) {
+            assertEquals("CANDIDATE", row.get("status"));
+            assertEquals(false, row.get("downloaded"));
+            assertEquals(false, row.get("content_metadata_verified"));
+            assertNull(row.get("content_type")); assertNull(row.get("content_length"));
+            assertEquals(fixture.page.get("snapshot_id"), ((Map<?, ?>) ((List<?>) row.get("provenance")).getFirst()).get("snapshot_id"));
+        }
+    }
+
     @Test public void actualHtmlBaseIsObservedAndForeignOriginDoesNotBecomeApproved() throws Exception {
         var fixture = fixture("<html><head><base href='http://" + OTHER + "/documents/'></head>" +
             "<body><a href='guide.pdf'>guide</a></body></html>");

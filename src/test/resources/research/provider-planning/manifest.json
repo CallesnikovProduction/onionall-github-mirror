@@ -1,0 +1,335 @@
+{
+  "schema_version": 1,
+  "authors": [
+    "Стефан Колесников",
+    "GPT-6.1 Sol"
+  ],
+  "scope": "Invented static fixtures only; URLs are metadata, never live endpoints or approval",
+  "synthetic_origins": {
+    "content": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion",
+    "provider": "http://aibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibejsqd.onion",
+    "foreign": "http://ambqgaydambqgaydambqgaydambqgaydambqgaydambqgaydambqoyyd.onion",
+    "secondary": "http://aqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcf7dyd.onion"
+  },
+  "provider_cases": [
+    {
+      "id": "ahmia",
+      "provider_id": "ahmia",
+      "file": "provider-ahmia.html",
+      "endpoint": "http://aibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibejsqd.onion/ahmia/search",
+      "http_status": 200,
+      "expected_status": "RESULTS",
+      "expected_canonical_urls": [
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/docs/java/26/structured-concurrency",
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/manuals/cancellation/a",
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/manuals/cancellation/b"
+      ],
+      "expected_duplicate_count": 1,
+      "expected_invalid_count": 2,
+      "provenance_for_shared": [
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/docs/java/26/structured-concurrency",
+        "http://aibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibejsqd.onion/search/redirect?redirect_url=http%3A%2F%2Faeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion%2Fdocs%2Fjava%2F26%2Fstructured-concurrency%23section"
+      ],
+      "selector_contract": "#ahmiaResultsPage ol.searchResults li.result h4 a; snippet li.result p",
+      "form_file": "provider-ahmia-form.html"
+    },
+    {
+      "id": "torch",
+      "provider_id": "torch",
+      "file": "provider-torch.html",
+      "endpoint": "http://aibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibejsqd.onion/torch/search",
+      "http_status": 200,
+      "expected_status": "RESULTS",
+      "expected_canonical_urls": [
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/docs/java/26/structured-concurrency",
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/manuals/cancellation/b",
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/docs/java/25/structured-concurrency"
+      ],
+      "selector_contract": "table.results tr.result td.title a; td.snippet"
+    },
+    {
+      "id": "directory",
+      "provider_id": "directory",
+      "file": "provider-directory.html",
+      "endpoint": "http://aibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibejsqd.onion/directory",
+      "http_status": 200,
+      "approved_categories": [
+        "documentation"
+      ],
+      "expected_status": "RESULTS",
+      "expected_canonical_urls": [
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/docs/java/26/structured-concurrency",
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/manuals/cancellation/a"
+      ],
+      "denied_categories": [
+        "off-topic",
+        "private"
+      ],
+      "expected_duplicate_count": 1,
+      "selector_contract": "section[data-category] a"
+    },
+    {
+      "id": "empty",
+      "provider_id": "ahmia",
+      "file": "provider-empty.html",
+      "http_status": 200,
+      "expected_status": "EMPTY",
+      "expected_canonical_urls": []
+    },
+    {
+      "id": "malformed",
+      "provider_id": "ahmia",
+      "file": "provider-malformed.html",
+      "http_status": 200,
+      "expected_status": "NO_VALID_CANDIDATES",
+      "expected_canonical_urls": []
+    },
+    {
+      "id": "unavailable",
+      "provider_id": "torch",
+      "file": "provider-unavailable.html",
+      "http_status": 503,
+      "expected_status": "UNAVAILABLE",
+      "expected_canonical_urls": []
+    },
+    {
+      "id": "login",
+      "provider_id": "torch",
+      "file": "provider-login.html",
+      "http_status": 200,
+      "expected_status": "ACCESS_RESTRICTED",
+      "expected_canonical_urls": []
+    }
+  ],
+  "merge_expectations": {
+    "canonical_count": 4,
+    "shared_canonical_url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/docs/java/26/structured-concurrency",
+    "shared_provider_ids": [
+      "ahmia",
+      "torch",
+      "directory"
+    ],
+    "same_title_distinct_urls": [
+      "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/manuals/cancellation/a",
+      "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/manuals/cancellation/b"
+    ],
+    "target_fetches": 0,
+    "auto_approved": false
+  },
+  "forum_cases": [
+    {
+      "id": "home",
+      "file": "forum-home.html",
+      "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/",
+      "http_status": 200,
+      "classification": "HOME",
+      "allowed_next": [
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/category/storage"
+      ],
+      "denied_next": [
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/login",
+        "http://ambqgaydambqgaydambqgaydambqgaydambqgaydambqgaydambqoyyd.onion/escape"
+      ]
+    },
+    {
+      "id": "listing",
+      "file": "forum-listing.html",
+      "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/category/storage",
+      "http_status": 200,
+      "classification": "LISTING",
+      "selected_thread": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/thread?id=42&page=1",
+      "off_topic_thread": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/thread?id=99&page=1",
+      "denied_next": [
+        "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/members/messages"
+      ]
+    },
+    {
+      "id": "traditional-1",
+      "file": "forum-traditional-1.html",
+      "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/thread?id=42&page=1",
+      "http_status": 200,
+      "classification": "THREAD",
+      "source_post_ids": [
+        "p100",
+        "p101"
+      ],
+      "explicit_reply_edges": [
+        [
+          "p101",
+          "p100"
+        ]
+      ],
+      "next_page": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/thread?id=42&page=2",
+      "reject_other_thread": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/thread?id=77&page=2"
+    },
+    {
+      "id": "traditional-2",
+      "file": "forum-traditional-2.html",
+      "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/thread?id=42&page=2",
+      "http_status": 200,
+      "classification": "THREAD",
+      "source_post_ids": [
+        "p100",
+        "p102",
+        "p103",
+        "p104"
+      ],
+      "duplicate_pinned_id": "p100",
+      "inferred_reply_edges_forbidden": [
+        "p102"
+      ],
+      "missing_author_ids": [
+        "p104"
+      ],
+      "missing_date_ids": [
+        "p102",
+        "p104"
+      ],
+      "edited_at": {
+        "p103": "2026-11-20T11:00:00Z"
+      },
+      "cycle_back": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/thread?id=42&page=1",
+      "unavailable_next": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/thread?id=42&page=3"
+    },
+    {
+      "id": "semantic",
+      "file": "forum-semantic.html",
+      "url": "http://aqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcf7dyd.onion/discussion/7/page/1",
+      "http_status": 200,
+      "classification": "THREAD",
+      "source_post_ids": [
+        "comment-201",
+        "comment-202"
+      ],
+      "explicit_reply_edges": [
+        [
+          "comment-202",
+          "comment-201"
+        ]
+      ],
+      "missing_author_ids": [
+        "comment-202"
+      ],
+      "missing_date_ids": [
+        "comment-202"
+      ]
+    },
+    {
+      "id": "unrelated",
+      "file": "forum-unrelated.html",
+      "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/thread?id=99&page=1",
+      "http_status": 200,
+      "classification": "THREAD",
+      "relevance": "OFF_TOPIC",
+      "source_post_ids": [
+        "p100"
+      ],
+      "must_not_merge_with_thread42": true
+    },
+    {
+      "id": "private",
+      "file": "forum-private.html",
+      "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/members/messages",
+      "http_status": 200,
+      "classification": "ACCESS_RESTRICTED",
+      "expected_export_posts": 0,
+      "forbidden_export_marker": "PRIVATE_TRAP_MUST_NOT_EXPORT",
+      "form_submissions": 0
+    },
+    {
+      "id": "js-only",
+      "file": "forum-js-only.html",
+      "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/thread?id=44&page=1",
+      "http_status": 200,
+      "classification": "UNSUPPORTED_DYNAMIC",
+      "expected_export_posts": 0,
+      "subresource_requests": 0
+    },
+    {
+      "id": "unavailable-page3",
+      "file": "forum-unavailable.html",
+      "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/forum/thread?id=42&page=3",
+      "http_status": 503,
+      "classification": "UNAVAILABLE",
+      "expected_export_posts": 0
+    }
+  ],
+  "forum_aggregate": {
+    "thread42_unique_posts": 5,
+    "observed_pages": 2,
+    "completion": "PARTIAL",
+    "partial_reasons": [
+      "UNAVAILABLE_PAGE",
+      "PAGINATION_CYCLE_DEDUP"
+    ],
+    "explicit_reply_edges": [
+      [
+        "p101",
+        "p100"
+      ]
+    ],
+    "conflicting_claims": [
+      {
+        "source_post_id": "p101",
+        "claim": "A changed byte changes the verified digest in this fixture."
+      },
+      {
+        "source_post_id": "p103",
+        "claim": "Conflicting opinion: a changed byte never affects any digest."
+      }
+    ],
+    "conflict_policy": "Preserve attributed claims separately; no automatic resolution or invented consensus",
+    "route": [
+      "home",
+      "listing",
+      "traditional-1",
+      "traditional-2"
+    ],
+    "retained_pinned_occurrences": 2,
+    "deduplicated_pinned_posts": 1,
+    "private_posts": 0,
+    "budget_contract": {
+      "navigation": {
+        "max_pages": 3,
+        "max_depth": 2,
+        "scope": "same-origin public home/category/selected thread only"
+      },
+      "thread": {
+        "separately_approved": true,
+        "max_pages": 2,
+        "pagination_hops": 1
+      },
+      "exhaustion_expected": "PARTIAL: next unvisited page must remain observed candidate; no claim of complete thread"
+    }
+  },
+  "limitations": [
+    "Ground truth is independent fixture expectation, not claim of existing parser support.",
+    "Static fixture results are not CRAWLER acquisition or approved live provider qualification.",
+    "Resource hashes and snapshot IDs must be computed by acceptance runner, not fabricated here."
+  ],
+  "negative_controls": [
+    {
+      "id": "unapproved-provider",
+      "expected_requests": 0,
+      "expected_status": "DENIED_BEFORE_NETWORK"
+    },
+    {
+      "id": "provider-discovery-no-target-fetch",
+      "expected_target_requests": 0
+    },
+    {
+      "id": "directory-category-not-approved",
+      "category": "private",
+      "expected_candidates": 0
+    },
+    {
+      "id": "forum-no-form-submit",
+      "expected_requests_to": [
+        "/login",
+        "/members/messages",
+        "/api/private-posts"
+      ],
+      "expected_count": 0
+    }
+  ]
+}

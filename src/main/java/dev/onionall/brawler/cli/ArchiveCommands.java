@@ -176,7 +176,7 @@ public final class ArchiveCommands {
                 if (raw.length() > 2048) {
                     throw new IllegalArgumentException("Link too long");
                 }
-                target = policy.normalize(URI.create(canonical).resolve(raw).toString());
+                target = policy.normalize(dev.onionall.brawler.tor.UriReferences.resolve(canonical, raw).toString());
                 disposition = "MANUAL_UNSCHEDULED";
             } catch (Exception ignored) {
                 /* A rejected link is never admitted. */

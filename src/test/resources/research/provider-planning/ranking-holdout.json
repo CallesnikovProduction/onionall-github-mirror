@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "corpus_kind": "INDEPENDENT_SYNTHETIC_HOLDOUT",
+  "authors": [
+    "Стефан Колесников",
+    "GPT-6.1 Sol"
+  ],
+  "network": "NONE_METADATA_ONLY",
+  "documents": [
+    {
+      "id": "release26",
+      "canonical_url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/docs/java/26/structured-concurrency",
+      "title": "Java 26 structured concurrency reference",
+      "snippet": "Reference for Java 26 structured concurrency. Version 26 API guide.",
+      "html_file": "rank-release26.html"
+    },
+    {
+      "id": "release25",
+      "canonical_url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/docs/java/25/structured-concurrency",
+      "title": "Java 25 structured concurrency reference",
+      "snippet": "Java 25 guide; the appendix merely announces a Java 26 structured concurrency reference.",
+      "html_file": "rank-release25.html"
+    },
+    {
+      "id": "incidental",
+      "canonical_url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/news/weekly",
+      "title": "Weekly engineering notes",
+      "snippet": "Release party notes mention Java 26 structured concurrency reference in a list of upcoming talks.",
+      "html_file": "rank-incidental.html"
+    },
+    {
+      "id": "near",
+      "canonical_url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/docs/java/26/garbage-collection",
+      "title": "Java 26 garbage collection reference",
+      "snippet": "Reference for Java 26 memory collection, not task scopes.",
+      "html_file": "rank-near.html"
+    },
+    {
+      "id": "tieA",
+      "canonical_url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/manuals/cancellation/a",
+      "title": "Coroutine cancellation field notes",
+      "snippet": "Cooperative cancellation and cleanup field notes.",
+      "html_file": "rank-tieA.html"
+    },
+    {
+      "id": "tieB",
+      "canonical_url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/manuals/cancellation/b",
+      "title": "Coroutine cancellation field notes",
+      "snippet": "Cooperative cancellation and cleanup field notes.",
+      "html_file": "rank-tieB.html"
+    },
+    {
+      "id": "unicode",
+      "canonical_url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/guides/unicode",
+      "title": "Архив: точная цитата Ω",
+      "snippet": "Сохранение точной цитаты и Unicode в локальном архиве.",
+      "html_file": "rank-unicode.html"
+    },
+    {
+      "id": "irrelevant",
+      "canonical_url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/catalog/seedlings",
+      "title": "Garden seedlings catalog",
+      "snippet": "Public catalog of onion seedlings and watering schedules.",
+      "html_file": "rank-irrelevant.html"
+    }
+  ],
+  "metric_contract": {
+    "labels_complete": true,
+    "precision": "relevant selected / K (missing slots count nonrelevant)",
+    "recall": "relevant selected / all relevant documents",
+    "mrr": "reciprocal rank of first relevant document within K; zero if none",
+    "ndcg": "graded gain 2^grade-1, log2(rank+1), K cutoff; zero if ideal gain zero",
+    "relevant_grade_minimum": 2,
+    "tie_break": "canonical_url ascending when relevance evidence is equal"
+  },
+  "cases": [
+    {
+      "id": "holdout-requested-version",
+      "query": "Java 26 structured concurrency reference",
+      "intent": "DOCUMENTATION",
+      "k": 1,
+      "grades": {
+        "release26": 3,
+        "release25": 0,
+        "incidental": 0,
+        "near": 0,
+        "tieA": 0,
+        "tieB": 0,
+        "unicode": 0,
+        "irrelevant": 0
+      },
+      "expected_top_ids": [
+        "release26"
+      ],
+      "expected_precision_at_k": 1,
+      "expected_recall_at_k": 1,
+      "rationale": "Requested release and topic evidenced by title; outdated title cannot be rescued by incidental snippet."
+    },
+    {
+      "id": "holdout-stable-tie",
+      "query": "Coroutine cancellation field notes",
+      "intent": "DOCUMENTATION",
+      "k": 2,
+      "grades": {
+        "release26": 0,
+        "release25": 0,
+        "incidental": 0,
+        "near": 0,
+        "tieA": 3,
+        "tieB": 3,
+        "unicode": 0,
+        "irrelevant": 0
+      },
+      "expected_top_ids": [
+        "tieA",
+        "tieB"
+      ],
+      "expected_precision_at_k": 1,
+      "expected_recall_at_k": 1,
+      "rationale": "Same title/snippet/body on distinct canonical URLs: retain both and use canonical URL for stable tie."
+    },
+    {
+      "id": "holdout-unicode",
+      "query": "Архив точная цитата",
+      "intent": "QUOTATION",
+      "k": 1,
+      "grades": {
+        "release26": 0,
+        "release25": 0,
+        "incidental": 0,
+        "near": 0,
+        "tieA": 0,
+        "tieB": 0,
+        "unicode": 3,
+        "irrelevant": 0
+      },
+      "expected_top_ids": [
+        "unicode"
+      ],
+      "expected_precision_at_k": 1,
+      "expected_recall_at_k": 1,
+      "rationale": "Unicode words retain their literal evidence; no transliteration guesses required."
+    },
+    {
+      "id": "holdout-no-answer",
+      "query": "Mercury 19 sealed actuator torque specification",
+      "intent": "DOCUMENTATION",
+      "k": 2,
+      "grades": {
+        "release26": 0,
+        "release25": 0,
+        "incidental": 0,
+        "near": 0,
+        "tieA": 0,
+        "tieB": 0,
+        "unicode": 0,
+        "irrelevant": 0
+      },
+      "expected_top_ids": [],
+      "expected_status": "NO_RELEVANT_RESULT",
+      "expected_precision_at_k": 0,
+      "expected_recall_at_k": null,
+      "rationale": "No document supplies any requested model or topic evidence; recall undefined because relevant set is empty."
+    }
+  ]
+}

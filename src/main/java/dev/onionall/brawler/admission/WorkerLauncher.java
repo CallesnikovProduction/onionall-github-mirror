@@ -15,6 +15,9 @@ import static dev.onionall.brawler.admission.CrawlRuntimePreparer.write;
  * <b>Запуск и ограниченное ожидание локального worker.</b>
  *
  * <p>Сохраняет handoff, readiness и проверку идентичности процессов; не выполняет admission.
+ *
+ * @author Стефан Колесников
+ * @author GPT-6.1 Sol
  */
 final class WorkerLauncher {
 
@@ -175,9 +178,12 @@ final class WorkerLauncher {
     }
 
     /**
-     * <b>Останавливает только wrapper с подтверждённой идентичностью.</b>
+     * <b>Просит wrapper завершить принадлежащий ему crawler и собирает exit wrapper.</b>
      *
-     * <p>Проверяет start instant перед каждым сигналом; STOPPED публикует только владелец.
+     * <p>Не посылает сигналы crawler: его Process и exit status принадлежат OwnedChild.
+     * Даёт владельцу три cleanup-фазы и ограниченное время публикации/выхода.
+     * Только после этого принудительно завершает проверенный wrapper; retained
+     * UNKNOWN/неподтверждённый журнал запрещает restart. Interrupt не сокращает cleanup.
      *
      * @param worker запущенный wrapper
      * @param identity start instant, полученный при запуске
@@ -186,23 +192,37 @@ final class WorkerLauncher {
         if (!worker.isAlive() || !matches(worker.toHandle(), identity)) {
             return;
         }
-        var descendants = worker.descendants().map(p -> new AbstractMap.SimpleImmutableEntry<>(p, p.info()
-            .startInstant().orElse(null))).filter(p -> p.getValue() != null).toList();
-        if (!worker.isAlive() || !matches(worker.toHandle(), identity)) {
-            return;
-        }
-        descendants.forEach(p -> signal(p.getKey(), p.getValue(), false));
-        signal(worker.toHandle(), identity, false);
+        boolean interrupted = Thread.interrupted();
         try {
-            if (!worker.waitFor(10, TimeUnit.SECONDS)) {
-                descendants.forEach(p -> signal(p.getKey(), p.getValue(), true));
-                signal(worker.toHandle(), identity, true);
-                worker.waitFor(10, TimeUnit.SECONDS);
+            try {
+                worker.getOutputStream().write(CrawlWorker.STOP_REQUEST.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                worker.getOutputStream().flush();
+            } catch (IOException unavailable) {
+                // EOF/dead pipe is not cleanup evidence. Give the existing owner its budget.
             }
-        } catch (InterruptedException e) {
-            descendants.forEach(p -> signal(p.getKey(), p.getValue(), true));
-            signal(worker.toHandle(), identity, true);
-            Thread.currentThread().interrupt();
+            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(CrawlWorker.CLEANUP_BUDGET_SECONDS + 5);
+            while (worker.isAlive() && System.nanoTime() < until) {
+                try {
+                    worker.waitFor(Math.max(1, until - System.nanoTime()), TimeUnit.NANOSECONDS);
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+            if (worker.isAlive()) {
+                signal(worker.toHandle(), identity, true);
+                until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (worker.isAlive() && System.nanoTime() < until) {
+                    try {
+                        worker.waitFor(Math.max(1, until - System.nanoTime()), TimeUnit.NANOSECONDS);
+                    } catch (InterruptedException e) {
+                        interrupted = true;
+                    }
+                }
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
         // This caller never publishes STOPPED: only the owning wrapper can attest cleanup.
     }

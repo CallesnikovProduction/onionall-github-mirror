@@ -272,6 +272,30 @@ object ForumExtractor {
             }
         }
 
+        // Only an explicit attribute on an extracted post establishes a reply. Quotes,
+        // capture order and IDs on another page never supply missing reply authority.
+        // Authors: Стефан Колесников and GPT-6.1 Sol.
+        val extractedIds = posts.mapNotNull { it["source_post_id"] as? String }.toSet()
+        val containersByOrdinal = pending.associate { it.ordinal to it.container }
+        for (index in posts.indices) {
+            val post = posts[index]
+            val container = containersByOrdinal.getValue(post["ordinal"] as Int)
+            val explicit = container.hasAttr("data-reply-to")
+            val target = container.attr("data-reply-to")
+            val sourceId = post["source_post_id"] as? String
+            val valid = explicit && target.isNotEmpty() && target.length <= 128 &&
+                    target.none { it.isWhitespace() || Character.isISOControl(it) } &&
+                    sourceId != null && sourceId != target && idCounts[sourceId] == 1 &&
+                    target in extractedIds && idCounts[target] == 1
+            posts[index] = post + mapOf(
+                "reply_to_source_post_id" to target.takeIf { valid },
+                "reply_basis" to "EXPLICIT_CONTAINER_DATA_REPLY_TO_SAME_PAGE".takeIf { valid }
+            )
+            if (explicit && !valid) {
+                limitations += "REPLY_TARGET_NOT_UNAMBIGUOUS_ON_CAPTURED_PAGE"
+            }
+        }
+
         // Фиксируем ограничения без подмены фактических данных.
         if (unsupported > 0) {
             limitations += "UNSUPPORTED_OR_EMPTY_POST_CONTAINERS"
@@ -487,7 +511,9 @@ object ForumExtractor {
                                 node.hasAttr("datetime")
                     }
                 },
-                ":scope > div.postbody > p.author > time[datetime]"
+                ":scope > div.postbody > p.author > time[datetime]",
+                // Explicit edit marker belonging to this post, never a quoted time.
+                content.children().filter { it.tagName() == "time" && it.hasClass("edited") && it.hasAttr("datetime") }
             )
         }
 
@@ -533,9 +559,9 @@ object ForumExtractor {
                     }
                 },
                 ":scope > header > time[itemprop=datePublished][datetime]",
-                headers.flatMap {
-                    it.children().filter { node ->
-                        node.tagName() == "time" && item(node, "dateModified") && node.hasAttr("datetime")
+                headers.flatMap { header ->
+                    header.select("time[datetime]").filter { node ->
+                        item(node, "dateModified") && node.parents().none { it.tagName() == "blockquote" }
                     }
                 }
             )
@@ -649,8 +675,8 @@ object ForumExtractor {
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
 
-        // Schema.org dateModified describes the current captured version. Keep
-        // the declared offset and never infer an edit from body or quote text.
+        // Only explicit dateModified/controlled time.edited metadata describes the
+        // current capture. Preserve the offset; do not infer a revision history.
         val modifiedNodes = layout.modifiedNodes.filterNot(::hidden)
         val modified = modifiedNodes.singleOrNull()?.attr("datetime")?.trim()
             ?.takeIf { it.length in 1..128 }

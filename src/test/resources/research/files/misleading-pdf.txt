@@ -1,0 +1,2 @@
+MZ synthetic executable-signature negative fixture.
+This is deliberately not a PDF despite application/pdf metadata.

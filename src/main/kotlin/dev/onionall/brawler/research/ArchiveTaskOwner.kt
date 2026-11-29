@@ -45,6 +45,9 @@ class ArchiveTaskOwner(private val backend: Backend) : Closeable {
     private var closed = false
     private var registry: Map<String, Any?>
 
+    /** Batch projections borrow this same owner, backend and bounded executor; no crawler dispatch. */
+    val batches: DurableResearchBatch by lazy { DurableResearchBatch(backend, executor) }
+
     init {
         registry = if (backend.exists(REGISTRY)) backend.load(REGISTRY) else backend.create(
             mapOf("schema_version" to 1, "session_id" to REGISTRY, "kind" to KIND, "tasks" to emptyList<Any>()))

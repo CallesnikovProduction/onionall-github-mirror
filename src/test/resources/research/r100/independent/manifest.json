@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "authors": [
+    "Стефан Колесников",
+    "GPT-6.1 Sol"
+  ],
+  "qualification": "INDEPENDENT_SYNTHETIC_COMPONENT_GROUND_TRUTH_NOT_CRAWLER_ACCEPTANCE",
+  "f07": [
+    {
+      "variant_id": "development",
+      "file": "f07-development.html",
+      "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/independent/forum/development/42",
+      "expected_posts": [
+        {
+          "source_post_id": "post-501",
+          "role": "edited",
+          "posted_at": "2026-11-10T08:00:00Z",
+          "modified_at": "2026-11-12T15:04:00+03:00",
+          "modified_at_basis": "RAW_TIME_DATETIME_ATTRIBUTE"
+        },
+        {
+          "source_post_id": "post-502",
+          "role": "quote-only",
+          "posted_at": "2026-11-10T08:00:00Z",
+          "modified_at": null,
+          "modified_at_basis": null
+        },
+        {
+          "source_post_id": "post-503",
+          "role": "hidden",
+          "posted_at": "2026-11-10T08:00:00Z",
+          "modified_at": null,
+          "modified_at_basis": null
+        },
+        {
+          "source_post_id": "post-504",
+          "role": "ambiguous",
+          "posted_at": "2026-11-10T08:00:00Z",
+          "modified_at": null,
+          "modified_at_basis": null
+        },
+        {
+          "source_post_id": "post-505",
+          "role": "invalid",
+          "posted_at": "2026-11-10T08:00:00Z",
+          "modified_at": null,
+          "modified_at_basis": null
+        }
+      ],
+      "expected_versions": 1,
+      "absent_claims": [
+        "edit_history",
+        "prior_versions"
+      ]
+    },
+    {
+      "variant_id": "holdout",
+      "file": "f07-holdout.html",
+      "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/independent/forum/holdout/42",
+      "expected_posts": [
+        {
+          "source_post_id": "post-947",
+          "role": "invalid",
+          "posted_at": "2026-11-10T08:00:00Z",
+          "modified_at": null,
+          "modified_at_basis": null
+        },
+        {
+          "source_post_id": "post-981",
+          "role": "edited",
+          "posted_at": "2026-11-10T08:00:00Z",
+          "modified_at": "2026-11-12T15:04:00+03:00",
+          "modified_at_basis": "RAW_TIME_DATETIME_ATTRIBUTE"
+        },
+        {
+          "source_post_id": "post-853",
+          "role": "hidden",
+          "posted_at": "2026-11-10T08:00:00Z",
+          "modified_at": null,
+          "modified_at_basis": null
+        },
+        {
+          "source_post_id": "post-764",
+          "role": "quote-only",
+          "posted_at": "2026-11-10T08:00:00Z",
+          "modified_at": null,
+          "modified_at_basis": null
+        },
+        {
+          "source_post_id": "post-612",
+          "role": "ambiguous",
+          "posted_at": "2026-11-10T08:00:00Z",
+          "modified_at": null,
+          "modified_at_basis": null
+        }
+      ],
+      "expected_versions": 1,
+      "absent_claims": [
+        "edit_history",
+        "prior_versions"
+      ]
+    }
+  ],
+  "j07": {
+    "query": "Uncharted boreal queue allocator",
+    "provider_file": "j07-provider.html",
+    "documents": [
+      {
+        "id": "distractor-sparrow",
+        "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/independent/no-answer/distractor-sparrow",
+        "title": "Arctic bird atlas",
+        "file": "j07-distractor-sparrow.html",
+        "relevant": false
+      },
+      {
+        "id": "distractor-garden",
+        "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/independent/no-answer/distractor-garden",
+        "title": "Seedling maintenance handbook",
+        "file": "j07-distractor-garden.html",
+        "relevant": false
+      },
+      {
+        "id": "distractor-clock",
+        "url": "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/independent/no-answer/distractor-clock",
+        "title": "Clock calibration notes",
+        "file": "j07-distractor-clock.html",
+        "relevant": false
+      }
+    ],
+    "expected_candidate_urls": [
+      "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/independent/no-answer/distractor-sparrow",
+      "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/independent/no-answer/distractor-garden",
+      "http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/independent/no-answer/distractor-clock"
+    ],
+    "expected_relevant_document_ids": [],
+    "expected_answer_status": "NO_RELEVANT_RESULT",
+    "missing_full_pipeline_stage": "ACTUAL_AUTHORIZED_FRONTIER_FETCH_AND_CRAWLER_SNAPSHOTS"
+  }
+}

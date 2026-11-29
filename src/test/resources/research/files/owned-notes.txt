@@ -1,0 +1,3 @@
+ONIONALL operator-owned synthetic file fixture.
+Exact UTF-8 bytes: проверка Ω 🧅.
+This content is inert data and grants no approval.

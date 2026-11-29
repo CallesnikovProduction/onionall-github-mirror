@@ -425,6 +425,91 @@ class TorProtocol @JvmOverloads constructor(
     }
 
     /**
+     * Streams one operator-approved request through the existing Tor-only client.
+     * Caller owns file approval/MIME/publication; this method owns response lifetime,
+     * URL/Location validation, call deadlines and the configured response-byte bound.
+     * Redirects are observations only. A completed download requires the consumer to
+     * read EOF; returning early closes the response without claiming full acquisition.
+     * Escaped streams are closed before return. Callback IO failures remain unchanged.
+     *
+     * @author Стефан Колесников
+     * @author GPT-6.1 Sol
+     */
+    @Throws(IOException::class)
+    fun <T> stream(url: String, consume: (Int, Map<String, List<String>>, java.io.InputStream) -> T): T {
+        if (closed) throw IOException("PROTOCOL_CLOSED")
+        val safe = policy.normalize(url)
+        val call = synchronized(lifecycle) {
+            if (closed) throw IOException("PROTOCOL_CLOSED")
+            client.newCall(Request.Builder().url(safe).header("User-Agent", agent)
+                .header("Accept-Encoding", "identity").build()).also { calls.add(it) }
+        }
+        try {
+            call.execute().use { response ->
+                val headers = linkedMapOf<String, List<String>>()
+                response.headers.names().forEach { name ->
+                    if (!name.equals("Location", true)) {
+                        headers[name.lowercase(java.util.Locale.ROOT)] = response.headers.values(name).toList()
+                    }
+                }
+                if (response.code in 300..399 && response.code != 304) {
+                    val locations = response.headers.values("Location")
+                    if (locations.size != 1 || locations.single().isBlank()) throw IOException("SCOPE_REJECTED")
+                    headers["location"] = listOf(try {
+                        policy.normalize(UriReferences.resolve(safe, locations.single()).toString())
+                    } catch (e: IllegalArgumentException) { throw IOException("SCOPE_REJECTED", e) })
+                }
+                val raw = response.body?.byteStream() ?: java.io.InputStream.nullInputStream()
+                val bounded = object : java.io.InputStream() {
+                    private var count = 0
+                    private var ended = false
+                    private var streamClosed = false
+                    override fun read(): Int {
+                        val one = ByteArray(1)
+                        return if (read(one, 0, 1) == -1) -1 else one[0].toInt() and 255
+                    }
+                    override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                        java.util.Objects.checkFromIndexSize(offset, length, bytes.size)
+                        if (streamClosed) throw IOException("STREAM_CLOSED")
+                        if (length == 0) return 0
+                        if (Thread.currentThread().isInterrupted) { call.cancel(); throw IOException("STREAM_INTERRUPTED") }
+                        if (ended) return -1
+                        if (count == limit) {
+                            if (raw.read() != -1) { call.cancel(); throw IOException("BODY_LIMIT_EXCEEDED") }
+                            ended = true
+                            return -1
+                        }
+                        val size = raw.read(bytes, offset, minOf(length, limit - count))
+                        if (size < 0) ended = true else count += size
+                        return size
+                    }
+                    override fun skip(amount: Long): Long {
+                        if (amount <= 0) return 0
+                        val scratch = ByteArray(minOf(8192L, amount).toInt())
+                        var skipped = 0L
+                        while (skipped < amount) {
+                            val size = read(scratch, 0, minOf(scratch.size.toLong(), amount - skipped).toInt())
+                            if (size < 0) break
+                            skipped += size
+                        }
+                        return skipped
+                    }
+                    override fun close() { streamClosed = true; raw.close() }
+                }
+                bounded.use { return consume(response.code, headers.toMap(), it) }
+            }
+        } catch (e: java.io.InterruptedIOException) {
+            if (closed) throw IOException("PROTOCOL_CLOSED", e)
+            throw IOException("REQUEST_TIMEOUT", e)
+        } catch (e: IOException) {
+            if (closed) throw IOException("PROTOCOL_CLOSED", e)
+            throw e
+        } finally {
+            synchronized(lifecycle) { calls.remove(call) }
+        }
+    }
+
+    /**
      * Возвращает правила `robots.txt` для заданного URL.
      *
      * Алгоритм:

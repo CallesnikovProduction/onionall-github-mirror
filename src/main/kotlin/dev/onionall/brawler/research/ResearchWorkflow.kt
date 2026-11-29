@@ -334,6 +334,14 @@ class ResearchWorkflow @JvmOverloads constructor(
         )
     }
 
+    /** Persist offline provider evidence as unselected M6 candidates, without an Ahmia/live grant.
+     * @author Стефан Колесников
+     * @author GPT-6.1 Sol
+     */
+    fun importProviderFixture(query: String, batch: ProviderCatalog.Response, intentPlan: Map<String, Any?>): Map<String, Any?> =
+        backend.create(base(query, "offline-provider-fixtures") + batch.toMap() + mapOf(
+            "intent_plan" to intentPlan, "discovery_state" to "OFFLINE_FIXTURE", "actual_result_count" to batch.candidates.size))
+
     /**
      * Изменяет выбор кандидатов до планирования.
      *
@@ -441,6 +449,13 @@ class ResearchWorkflow @JvmOverloads constructor(
     ): Map<String, Any?> {
 
         var doc = session(id)
+
+        (doc["intent_plan"] as? Map<*, *>)?.get("budget")?.let { value ->
+            val budget = value as Map<*, *>
+            require(globalPages <= (budget["max_pages"] as Number).toInt() && depth <= (budget["max_depth"] as Number).toInt()) {
+                "Child allocation exceeds immutable parent intent budget"
+            }
+        }
 
         require(
             depth in 0..(
@@ -768,6 +783,13 @@ class ResearchWorkflow @JvmOverloads constructor(
                     ).use {
 
                     var doc = session(id)
+
+                    (doc["intent_plan"] as? Map<*, *>)?.get("budget")?.let { value ->
+                        val budget = value as Map<*, *>
+                        require(totalSeconds <= (budget["max_total_seconds"] as Number).toInt()) {
+                            "Run exceeds immutable parent total time budget"
+                        }
+                    }
 
                     require(
                         doc["approved"] == true &&

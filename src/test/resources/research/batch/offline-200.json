@@ -1,0 +1,3806 @@
+{
+  "batchId": "independent-offline-200",
+  "executionProfile": "bounded-research",
+  "objectives": [
+    {
+      "id": "OFFLINE-001",
+      "query": "Pinned local evidence objective 001",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-002",
+      "query": "Pinned local evidence objective 002",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-003",
+      "query": "Pinned local evidence objective 003",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-004",
+      "query": "Pinned local evidence objective 004",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-005",
+      "query": "Pinned local evidence objective 005",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-006",
+      "query": "Pinned local evidence objective 006",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-007",
+      "query": "Pinned local evidence objective 007",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-008",
+      "query": "Pinned local evidence objective 008",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-009",
+      "query": "Pinned local evidence objective 009",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-010",
+      "query": "Pinned local evidence objective 010",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-011",
+      "query": "Pinned local evidence objective 011",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-012",
+      "query": "Pinned local evidence objective 012",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-013",
+      "query": "Pinned local evidence objective 013",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-014",
+      "query": "Pinned local evidence objective 014",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-015",
+      "query": "Pinned local evidence objective 015",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-016",
+      "query": "Pinned local evidence objective 016",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-017",
+      "query": "Pinned local evidence objective 017",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-018",
+      "query": "Pinned local evidence objective 018",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-019",
+      "query": "Pinned local evidence objective 019",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-020",
+      "query": "Pinned local evidence objective 020",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-021",
+      "query": "Pinned local evidence objective 021",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-022",
+      "query": "Pinned local evidence objective 022",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-023",
+      "query": "Pinned local evidence objective 023",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-024",
+      "query": "Pinned local evidence objective 024",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-025",
+      "query": "Pinned local evidence objective 025",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-026",
+      "query": "Pinned local evidence objective 026",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-027",
+      "query": "Pinned local evidence objective 027",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-028",
+      "query": "Pinned local evidence objective 028",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-029",
+      "query": "Pinned local evidence objective 029",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-030",
+      "query": "Pinned local evidence objective 030",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-031",
+      "query": "Pinned local evidence objective 031",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-032",
+      "query": "Pinned local evidence objective 032",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-033",
+      "query": "Pinned local evidence objective 033",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-034",
+      "query": "Pinned local evidence objective 034",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-035",
+      "query": "Pinned local evidence objective 035",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-036",
+      "query": "Pinned local evidence objective 036",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-037",
+      "query": "Pinned local evidence objective 037",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-038",
+      "query": "Pinned local evidence objective 038",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-039",
+      "query": "Pinned local evidence objective 039",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-040",
+      "query": "Pinned local evidence objective 040",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-041",
+      "query": "Pinned local evidence objective 041",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-042",
+      "query": "Pinned local evidence objective 042",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-043",
+      "query": "Pinned local evidence objective 043",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-044",
+      "query": "Pinned local evidence objective 044",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-045",
+      "query": "Pinned local evidence objective 045",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-046",
+      "query": "Pinned local evidence objective 046",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-047",
+      "query": "Pinned local evidence objective 047",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-048",
+      "query": "Pinned local evidence objective 048",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-049",
+      "query": "Pinned local evidence objective 049",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-050",
+      "query": "Pinned local evidence objective 050",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-051",
+      "query": "Pinned local evidence objective 051",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-052",
+      "query": "Pinned local evidence objective 052",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-053",
+      "query": "Pinned local evidence objective 053",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-054",
+      "query": "Pinned local evidence objective 054",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-055",
+      "query": "Pinned local evidence objective 055",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-056",
+      "query": "Pinned local evidence objective 056",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-057",
+      "query": "Pinned local evidence objective 057",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-058",
+      "query": "Pinned local evidence objective 058",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-059",
+      "query": "Pinned local evidence objective 059",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-060",
+      "query": "Pinned local evidence objective 060",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-061",
+      "query": "Pinned local evidence objective 061",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-062",
+      "query": "Pinned local evidence objective 062",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-063",
+      "query": "Pinned local evidence objective 063",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-064",
+      "query": "Pinned local evidence objective 064",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-065",
+      "query": "Pinned local evidence objective 065",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-066",
+      "query": "Pinned local evidence objective 066",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-067",
+      "query": "Pinned local evidence objective 067",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-068",
+      "query": "Pinned local evidence objective 068",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-069",
+      "query": "Pinned local evidence objective 069",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-070",
+      "query": "Pinned local evidence objective 070",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-071",
+      "query": "Pinned local evidence objective 071",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-072",
+      "query": "Pinned local evidence objective 072",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-073",
+      "query": "Pinned local evidence objective 073",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-074",
+      "query": "Pinned local evidence objective 074",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-075",
+      "query": "Pinned local evidence objective 075",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-076",
+      "query": "Pinned local evidence objective 076",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-077",
+      "query": "Pinned local evidence objective 077",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-078",
+      "query": "Pinned local evidence objective 078",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-079",
+      "query": "Pinned local evidence objective 079",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-080",
+      "query": "Pinned local evidence objective 080",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-081",
+      "query": "Pinned local evidence objective 081",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-082",
+      "query": "Pinned local evidence objective 082",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-083",
+      "query": "Pinned local evidence objective 083",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-084",
+      "query": "Pinned local evidence objective 084",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-085",
+      "query": "Pinned local evidence objective 085",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-086",
+      "query": "Pinned local evidence objective 086",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-087",
+      "query": "Pinned local evidence objective 087",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-088",
+      "query": "Pinned local evidence objective 088",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-089",
+      "query": "Pinned local evidence objective 089",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-090",
+      "query": "Pinned local evidence objective 090",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-091",
+      "query": "Pinned local evidence objective 091",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-092",
+      "query": "Pinned local evidence objective 092",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-093",
+      "query": "Pinned local evidence objective 093",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-094",
+      "query": "Pinned local evidence objective 094",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-095",
+      "query": "Pinned local evidence objective 095",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-096",
+      "query": "Pinned local evidence objective 096",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-097",
+      "query": "Pinned local evidence objective 097",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-098",
+      "query": "Pinned local evidence objective 098",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-099",
+      "query": "Pinned local evidence objective 099",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-100",
+      "query": "Pinned local evidence objective 100",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-101",
+      "query": "Pinned local evidence objective 101",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-102",
+      "query": "Pinned local evidence objective 102",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-103",
+      "query": "Pinned local evidence objective 103",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-104",
+      "query": "Pinned local evidence objective 104",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-105",
+      "query": "Pinned local evidence objective 105",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-106",
+      "query": "Pinned local evidence objective 106",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-107",
+      "query": "Pinned local evidence objective 107",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-108",
+      "query": "Pinned local evidence objective 108",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-109",
+      "query": "Pinned local evidence objective 109",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-110",
+      "query": "Pinned local evidence objective 110",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-111",
+      "query": "Pinned local evidence objective 111",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-112",
+      "query": "Pinned local evidence objective 112",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-113",
+      "query": "Pinned local evidence objective 113",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-114",
+      "query": "Pinned local evidence objective 114",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-115",
+      "query": "Pinned local evidence objective 115",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-116",
+      "query": "Pinned local evidence objective 116",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-117",
+      "query": "Pinned local evidence objective 117",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-118",
+      "query": "Pinned local evidence objective 118",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-119",
+      "query": "Pinned local evidence objective 119",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-120",
+      "query": "Pinned local evidence objective 120",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-121",
+      "query": "Pinned local evidence objective 121",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-122",
+      "query": "Pinned local evidence objective 122",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-123",
+      "query": "Pinned local evidence objective 123",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-124",
+      "query": "Pinned local evidence objective 124",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-125",
+      "query": "Pinned local evidence objective 125",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-126",
+      "query": "Pinned local evidence objective 126",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-127",
+      "query": "Pinned local evidence objective 127",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-128",
+      "query": "Pinned local evidence objective 128",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-129",
+      "query": "Pinned local evidence objective 129",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-130",
+      "query": "Pinned local evidence objective 130",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-131",
+      "query": "Pinned local evidence objective 131",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-132",
+      "query": "Pinned local evidence objective 132",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-133",
+      "query": "Pinned local evidence objective 133",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-134",
+      "query": "Pinned local evidence objective 134",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-135",
+      "query": "Pinned local evidence objective 135",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-136",
+      "query": "Pinned local evidence objective 136",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-137",
+      "query": "Pinned local evidence objective 137",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-138",
+      "query": "Pinned local evidence objective 138",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-139",
+      "query": "Pinned local evidence objective 139",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-140",
+      "query": "Pinned local evidence objective 140",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-141",
+      "query": "Pinned local evidence objective 141",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-142",
+      "query": "Pinned local evidence objective 142",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-143",
+      "query": "Pinned local evidence objective 143",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-144",
+      "query": "Pinned local evidence objective 144",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-145",
+      "query": "Pinned local evidence objective 145",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-146",
+      "query": "Pinned local evidence objective 146",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-147",
+      "query": "Pinned local evidence objective 147",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-148",
+      "query": "Pinned local evidence objective 148",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-149",
+      "query": "Pinned local evidence objective 149",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-150",
+      "query": "Pinned local evidence objective 150",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-151",
+      "query": "Pinned local evidence objective 151",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-152",
+      "query": "Pinned local evidence objective 152",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-153",
+      "query": "Pinned local evidence objective 153",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-154",
+      "query": "Pinned local evidence objective 154",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-155",
+      "query": "Pinned local evidence objective 155",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-156",
+      "query": "Pinned local evidence objective 156",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-157",
+      "query": "Pinned local evidence objective 157",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-158",
+      "query": "Pinned local evidence objective 158",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-159",
+      "query": "Pinned local evidence objective 159",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-160",
+      "query": "Pinned local evidence objective 160",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-161",
+      "query": "Pinned local evidence objective 161",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-162",
+      "query": "Pinned local evidence objective 162",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-163",
+      "query": "Pinned local evidence objective 163",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-164",
+      "query": "Pinned local evidence objective 164",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-165",
+      "query": "Pinned local evidence objective 165",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-166",
+      "query": "Pinned local evidence objective 166",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-167",
+      "query": "Pinned local evidence objective 167",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-168",
+      "query": "Pinned local evidence objective 168",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-169",
+      "query": "Pinned local evidence objective 169",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-170",
+      "query": "Pinned local evidence objective 170",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-171",
+      "query": "Pinned local evidence objective 171",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-172",
+      "query": "Pinned local evidence objective 172",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-173",
+      "query": "Pinned local evidence objective 173",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-174",
+      "query": "Pinned local evidence objective 174",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-175",
+      "query": "Pinned local evidence objective 175",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-176",
+      "query": "Pinned local evidence objective 176",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-177",
+      "query": "Pinned local evidence objective 177",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-178",
+      "query": "Pinned local evidence objective 178",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-179",
+      "query": "Pinned local evidence objective 179",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-180",
+      "query": "Pinned local evidence objective 180",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-181",
+      "query": "Pinned local evidence objective 181",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-182",
+      "query": "Pinned local evidence objective 182",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-183",
+      "query": "Pinned local evidence objective 183",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-184",
+      "query": "Pinned local evidence objective 184",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-185",
+      "query": "Pinned local evidence objective 185",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-186",
+      "query": "Pinned local evidence objective 186",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-187",
+      "query": "Pinned local evidence objective 187",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-188",
+      "query": "Pinned local evidence objective 188",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-189",
+      "query": "Pinned local evidence objective 189",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-190",
+      "query": "Pinned local evidence objective 190",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-191",
+      "query": "Pinned local evidence objective 191",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-192",
+      "query": "Pinned local evidence objective 192",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-193",
+      "query": "Pinned local evidence objective 193",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-194",
+      "query": "Pinned local evidence objective 194",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-195",
+      "query": "Pinned local evidence objective 195",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-196",
+      "query": "Pinned local evidence objective 196",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-197",
+      "query": "Pinned local evidence objective 197",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-198",
+      "query": "Pinned local evidence objective 198",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-199",
+      "query": "Pinned local evidence objective 199",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    },
+    {
+      "id": "OFFLINE-200",
+      "query": "Pinned local evidence objective 200",
+      "intent": "DOCUMENTATION_RESEARCH",
+      "requirements": {
+        "sourceTypes": [
+          "DOCUMENTATION"
+        ],
+        "extract": [
+          "TEXT"
+        ]
+      },
+      "sourcePolicy": "approved-sources",
+      "downloadPolicy": "DISCOVER_ONLY",
+      "budget": {
+        "pagesPerSeed": 1,
+        "globalPages": 1
+      }
+    }
+  ]
+}
