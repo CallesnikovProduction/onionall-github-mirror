@@ -1,18 +1,22 @@
 """Actual local Storm/frontier diagnostic. Internal-only HTTP; never Tor acceptance."""
-import base64,hashlib,json,os,shutil,subprocess,sys,uuid,signal
+import base64,hashlib,json,os,shutil,subprocess,sys,uuid,signal,tempfile
 from pathlib import Path
 from prepare import prepare,ROOT
+import importlib.util
+_spec=importlib.util.spec_from_file_location('controlled_deployment', ROOT/'test/controlled/deployment.py')
+_deployment=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(_deployment)
 
 def main():
-    project='onionall-brawler-m1-m3-'+uuid.uuid4().hex[:10]
+    project='onionall-discovery-'+uuid.uuid4().hex[:10]
     path=ROOT/'.runtime/m3'/project
     hosts=[]
     for n in (1,2,3):
         key=bytes([n])*32;v=b'\3';digest=hashlib.sha3_256(b'.onion checksum'+key+v).digest()[:2]
         hosts.append(base64.b32encode(key+digest+v).decode().lower()+'.onion')
     prepare(path,hosts)
-    env=os.environ.copy();env.update(M1_RUN_DIR=str(path),M1_RUN_REL=str(path.relative_to(ROOT)))
-    compose=['docker','compose','-p',project,'-f','compose.m1.yaml','-f',str(path/'override.json')]
+    env=os.environ.copy();env.update(ONIONALL_RUNTIME_DIR=str(path),ONIONALL_RUN_DIR=str(path),ONIONALL_RUN_REL=str(path.relative_to(ROOT)),ONIONALL_RUNTIME_USER='1000:1000' if os.name=='nt' else f'{os.getuid()}:{os.getgid()}')
+    (path/'deployment.json').write_text(json.dumps({'services':_deployment.stock_services(ROOT,path,environment=env)}))
+    compose=['docker','compose','-p',project,'-f','compose.yaml','-f',str(path/'deployment.json'),'-f',str(path/'override.json')]
     def interrupted(signum,frame):
         signal.signal(signum,signal.SIG_IGN)
         raise KeyboardInterrupt()
@@ -27,27 +31,35 @@ def main():
         config=json.loads((path/'crawler-conf.yaml').read_text())
         c=config['config'];c.update({'http.protocol.implementation':'org.apache.stormcrawler.protocol.okhttp.HttpProtocol',
             'https.protocol.implementation':'org.apache.stormcrawler.protocol.okhttp.HttpProtocol',
-            'http.filter.ipaddress.include':'172.30.71.10','fetcher.threads.number':1,
+            'http.filter.ipaddress.include':'127.0.0.1','fetcher.threads.number':1,
             'fetchInterval.fetch.error':1,'fetcher.threads.start.delay':0,'urlfrontier.max.messages.in.flight':10})
         (path/'crawler-conf.yaml').write_text(json.dumps(config))
-        overrides={'services':{'fixture':{'volumes':['./test/m3:/tests:ro'],
+        overrides={'services':{'fixture':{'volumes':['./test/m3:/tests:ro'],'networks':{'crawler':{'aliases':hosts}},
             'command':['python','-u','/tests/fixture.py',*hosts,'--extended','--port','80','--log','/evidence/requests.jsonl'],
             'healthcheck':{'test':['CMD','python','-c',"import socket;socket.create_connection(('localhost',80),2).close()"]}},
-            'crawler':{'extra_hosts':{h:'172.30.71.10' for h in hosts},
-                'entrypoint':['storm','local',(path.relative_to(ROOT)/'crawler-m1.jar').as_posix(),'org.apache.storm.flux.Flux',(path.relative_to(ROOT)/'topology.flux').as_posix(),'--local-ttl','100']},
-            'probe':{'entrypoint':['java','-cp','/apache-storm/lib/*:/apache-storm/lib-common/*:/evidence/crawler-m1.jar','dev.onionall.brawler.m2.FrontierProbe']}}}
-        if env.get('M3_STORM_IMAGE'):
+            'crawler':{
+                'entrypoint':['storm','local','-c','storm.log.dir=/tmp/storm-logs','-c','storm.local.dir=/tmp/storm-local','-c','dev.zookeeper.path=/tmp/storm-zookeeper',(path.relative_to(ROOT)/'crawler-controlled.jar').as_posix(),'org.apache.storm.flux.Flux',(path.relative_to(ROOT)/'topology.flux').as_posix(),'--local-ttl','100']},
+            'probe':{'entrypoint':['java','-cp','/apache-storm/lib/*:/apache-storm/lib-common/*:/evidence/crawler-controlled.jar','dev.onionall.brawler.transport.FrontierProbe']}}}
+        if env.get('ONIONALL_STORM_IMAGE'):
             for service in ('crawler','probe'):
-                overrides['services'][service]['image']=env['M3_STORM_IMAGE']
-            result['storm_image']=env['M3_STORM_IMAGE']
+                overrides['services'][service]['image']=env['ONIONALL_STORM_IMAGE']
+            result['storm_image']=env['ONIONALL_STORM_IMAGE']
         (path/'override.json').write_text(json.dumps(overrides))
-        shutil.copy2(ROOT/'target/onionall-brawler-0.1.0-SNAPSHOT.jar',path/'crawler-m1.jar')
-        source=(ROOT/'test/m2/FrontierProbe.java').read_text().replace('"m2"','"m3"')
+        source=(ROOT/'test/transport/FrontierProbe.java').read_text().replace('"transport"','"m3"')
         (path/'FrontierProbe.java').write_text(source);(path/'classes').mkdir()
-        cmd(['javac','--release','25','-cp',str(path/'crawler-m1.jar'),'-d',str(path/'classes'),str(path/'FrontierProbe.java')],'compile')
-        cmd(['jar','--update','--file',str(path/'crawler-m1.jar'),'-C',str(path/'classes'),'.','-C',str(path),'m3-parsefilters.json','-C',str(path),'m3-urlfilters.json'],'package')
+        cmd(['javac','--release','25','-cp',str(ROOT/'target/onionall-brawler.jar'),'-d',str(path/'classes'),str(path/'FrontierProbe.java')],'compile')
+        # Rewrite the large ZIP on local storage; Windows bind random I/O can exceed the bounded tool call.
+        with tempfile.TemporaryDirectory(prefix='onionall-discovery-package-') as temporary:
+            staged=Path(temporary)/'crawler-controlled.jar'
+            shutil.copy2(ROOT/'target/onionall-brawler.jar',staged)
+            cmd(['jar','--update','--file',str(staged),'-C',str(path/'classes'),'.','-C',str(path),'m3-parsefilters.json','-C',str(path),'m3-urlfilters.json'],'package')
+            shutil.copy2(staged,path/'crawler-controlled.jar')
         (path/'onion-hostname.txt').write_text(hosts[0])
         dc(['config','--quiet'],'config');dc(['up','-d','--no-build','--pull','never','--wait','--wait-timeout','60','fixture','frontier'],'startup',90)
+        fixture_id=subprocess.check_output(compose+['ps','-q','fixture'],cwd=ROOT,env=env,text=True).strip()
+        inspected=json.loads(subprocess.check_output(['docker','inspect',fixture_id],text=True))
+        c['http.filter.ipaddress.include']=next(iter(inspected[0]['NetworkSettings']['Networks'].values()))['IPAddress']
+        (path/'crawler-conf.yaml').write_text(json.dumps(config))
         dc(['run','--rm','--no-deps','probe','seed','root'],'seed')
         dc(['run','--rm','--no-deps','--name',project+'-crawler','crawler'],'crawl',190)
         dc(['run','--rm','--no-deps','probe','snapshot','final.json'],'snapshot')

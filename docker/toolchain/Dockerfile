@@ -9,7 +9,7 @@ RUN cargo build --locked --release --manifest-path scripts/recovery/Cargo.toml
 
 FROM recovery-build AS recovery-test
 RUN rustup component add rustfmt clippy
-COPY test/m2/onionall_runtime.rs test/m2/onionall_runtime.rs
+COPY test/transport/onionall_runtime.rs test/transport/onionall_runtime.rs
 RUN cargo fmt --manifest-path scripts/recovery/Cargo.toml --check \
     && cargo clippy --locked --manifest-path scripts/recovery/Cargo.toml --all-targets -- -D warnings \
     && cargo test --locked --manifest-path scripts/recovery/Cargo.toml

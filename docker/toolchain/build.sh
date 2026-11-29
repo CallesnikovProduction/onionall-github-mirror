@@ -22,7 +22,7 @@ java frontier-server/build-support/FrontierBuild.java prepare "$URLFRONTIER_BASE
 if [[ $mode == test ]]; then
     python3 -B -m unittest discover -s test/security -v
     python3 -B test/scripts/check_runtime_cli.py /usr/local/bin/onionall-tooling
-    python3 -B test/m2/diff_onionall_runtime.py /usr/local/bin/onionall-recovery
+    python3 -B test/transport/diff_onionall_runtime.py /usr/local/bin/onionall-recovery
     bash frontier-server/build.sh --test
     python3 -B -m unittest discover -s test/scripts -v
 fi

@@ -1,7 +1,7 @@
 """Real CLI → durable admission → Storm/TorProtocol → archive, internal fixture only.
 
 Run after application package and frontier-server/build.sh, using existing cached
-M2_STORM_IMAGE=...cleanup2. Never starts Tor, publishes ports or migrates an old DB.
+ONIONALL_STORM_IMAGE=...cleanup2. Never starts Tor, publishes ports or migrates an old DB.
 Fresh uniquely named Frontier volume is retained. No acceptance flag is inferred
 from worker exit0: quota/readback, traffic, archive and restart are checked below.
 """
@@ -38,15 +38,15 @@ def frontier_initializer(image, runtime_user):
     require(isinstance(runtime_user, str) and re.fullmatch(r'[0-9]+:[0-9]+', runtime_user),
             'Fixture runtime owner must be numeric UID:GID')
     return dict(image=image, user='0:0', network_mode='none',
-                environment={'M2_RUNTIME_USER': runtime_user},
+                environment={'ONIONALL_RUNTIME_USER': runtime_user},
                 entrypoint=['/bin/sh', '-ec',
-                            'mkdir -p /crawldir/rocksdb; chown "$$M2_RUNTIME_USER" /crawldir /crawldir/rocksdb'])
+                            'mkdir -p /crawldir/rocksdb; chown "$$ONIONALL_RUNTIME_USER" /crawldir /crawldir/rocksdb'])
 
 
 def runtime(seconds):
     return dict(frontier_host='frontier', frontier_port=7071,
                 socks_host='socks-fixture', socks_port=9050,
-                storm_executable='/apache-storm/bin/storm', crawler_jar='/evidence/crawler-m2.jar',
+                storm_executable='/apache-storm/bin/storm', crawler_jar='/evidence/crawler-transport.jar',
                 work_directory='/evidence/execution', seconds=seconds,
                 http_timeout_ms=2000, retry_minutes=1)
 
@@ -133,7 +133,7 @@ def verify_storm_owner_crash(r, subject, job, cli, snapshot, result):
             result['storm_spout_prepared']=True
             run_id=marker['run_id']
             def probe(action,name,timeout=30):
-                r.command(['docker','exec',subject,'java','-cp','/apache-storm/lib/*:/apache-storm/lib-common/*:/evidence/crawler-m2.jar',
+                r.command(['docker','exec',subject,'java','-cp','/apache-storm/lib/*:/apache-storm/lib-common/*:/evidence/crawler-transport.jar',
                            'dev.onionall.brawler.admission.WorkerOwnershipProbe',action,job,run_id,name+'.json'],name+'.log',timeout=timeout)
                 return json.loads((p/(name+'.json')).read_text())
             live=probe('inspect','crash-before')
@@ -179,8 +179,9 @@ def main(argv=None):
     parser.add_argument('--result-file', type=Path, help='New structured verification result; no overwrite')
     args=parser.parse_args(argv)
     r = Runner()
+    r.compose += ['--profile', 'fixture']
     p = r.path
-    result = dict(result_version=1,passed=False, durable_admission_verified=False, m2_verified=False, m3_verified=False,
+    result = dict(result_version=1,passed=False, durable_admission_verified=False, transport_verified=False, m3_verified=False,
                   worker_crash_test_executed=False,worker_crash_verified=False,
                   transport='internal controlled SOCKS, production TorProtocol',
                   scheduling_owner='URLFrontier', admission_owner='server-owned RocksDB transaction')
@@ -213,7 +214,7 @@ def main(argv=None):
         return value
     def readback(action, job, url, name):
         r.command(['docker', 'exec', subject, 'java', '-cp',
-                   '/apache-storm/lib/*:/apache-storm/lib-common/*:/evidence/crawler-m2.jar',
+                   '/apache-storm/lib/*:/apache-storm/lib-common/*:/evidence/crawler-transport.jar',
                    'dev.onionall.brawler.admission.AdmissionProbe', action, job, url, name + '.json'],
                   name + '.log', timeout=20)
         return json.loads((p / (name + '.json')).read_text())
@@ -237,37 +238,38 @@ def main(argv=None):
                     '--max-pages', '4', '--provider', 'controlled-admission-fixture'], 'plan')
         job = plan['plan_id']
         (p / 'runtime.json').write_text(json.dumps(runtime(20)))
-        artifact = ROOT / 'target/onionall-brawler-0.1.0-SNAPSHOT.jar'
+        artifact = ROOT / 'target/onionall-brawler.jar'
         candidate = ROOT / 'frontier-server/target/urlfrontier-admission.jar'
         require(artifact.is_file() and candidate.is_file(), 'Build application and candidate server first')
-        shutil.copy2(artifact, p / 'crawler-m2.jar')
+        shutil.copy2(artifact, p / 'crawler-transport.jar')
         shutil.copy2(candidate, p / 'frontier-admission.jar')
         r.save('artifact.json', dict(application_sha256=hashlib.sha256(artifact.read_bytes()).hexdigest(),
                                      server_sha256=hashlib.sha256(candidate.read_bytes()).hexdigest(), plan_id=job))
         # Read-only stock protocol probe; admission is performed only by the real CLI.
-        probe = (ROOT / 'test/m2/FrontierProbe.java').read_text().replace(
-            'private static final String CRAWL = "m2";', 'private static final String CRAWL = ' + json.dumps(job) + ';')
+        probe = (ROOT / 'test/transport/FrontierProbe.java').read_text().replace(
+            'private static final String CRAWL = "transport";', 'private static final String CRAWL = ' + json.dumps(job) + ';')
         (p / 'FrontierProbe.java').write_text(probe)
         r.command([r.tool('javac'), '--release', '25', '-cp', artifact, '-d', p / 'classes', p / 'FrontierProbe.java', ROOT / 'test/admission/AdmissionProbe.java', ROOT / 'test/admission/WorkerOwnershipProbe.java'],
                   'compile-probe.log', timeout=30)
-        r.command([r.tool('jar'), '--update', '--file', p / 'crawler-m2.jar', '-C', p / 'classes', '.'],
+        r.command([r.tool('jar'), '--update', '--file', p / 'crawler-transport.jar', '-C', p / 'classes', '.'],
                   'package-probe.log', timeout=20)
         # Read the capability inside the container. Resolved Compose evidence never contains it.
         launcher = 'export ONIONALL_ADMISSION_TOKEN="$(cat /evidence/admission-token)"; exec java -cp /evidence/frontier-admission.jar crawlercommons.urlfrontier.service.URLFrontierServer "$@"'
-        owning_image=r.environment.get('M2_STORM_IMAGE', 'storm:3.1.0-jre25')
+        owning_image=r.environment.get('ONIONALL_STORM_IMAGE', 'storm:3.1.0-jre25')
         overlay = {'services': {'crawler': {'volumes': [str(ROOT / 'target/onionall') + ':/cli:ro']},
-            'frontier-init': frontier_initializer(owning_image, r.environment['M2_RUNTIME_USER']),
+            'frontier-init': frontier_initializer(owning_image, r.environment['ONIONALL_RUNTIME_USER']),
             'frontier': {'image': owning_image,
-                         'user': r.environment['M2_RUNTIME_USER'],
+                         'user': r.environment['ONIONALL_RUNTIME_USER'],
                          'entrypoint': ['/bin/sh', '-ec', launcher, 'frontier-entrypoint'],
                          'command': ['rocksdb.path=/crawldir/rocksdb'],
                          'volumes': [str(p) + ':/evidence'], 'read_only': True,
-                         'tmpfs': ['/tmp:rw,exec,nosuid,nodev,mode=1777']},
-            'socks-fixture': {'image': 'python:3.12-slim', 'user': r.environment['M2_RUNTIME_USER'],
+                         'healthcheck': {'test': ['CMD', 'java', '-cp', '/cli/lib/*',
+                             'dev.onionall.brawler.tools.RuntimeProbe', 'frontier', 'localhost', '7071', '/evidence/admission-token'],
+                             'interval': '2s', 'timeout': '15s', 'retries': 20}},
+            'socks-fixture': {'image': 'python:3.12-slim', 'user': r.environment['ONIONALL_RUNTIME_USER'],
                               'entrypoint': ['python3', '-B', '/fixture.py'],
                               'volumes': [str(ROOT / 'test/archive/socks_fixture.py') + ':/fixture.py:ro', str(p) + ':/evidence'],
-                              'networks': ['crawler'], 'read_only': True, 'cap_drop': ['ALL'],
-                              'security_opt': ['no-new-privileges:true'], 'tmpfs': ['/tmp']}}}
+                              'networks': ['crawler']}}}
         override = p / 'admission-compose.json'
         override.write_text(json.dumps(overlay))
         r.compose += ['-f', str(override)]

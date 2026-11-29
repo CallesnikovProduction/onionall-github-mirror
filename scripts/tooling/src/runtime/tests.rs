@@ -76,7 +76,7 @@ fn setup(root: &Path, mode: Mode, docker: FakeDocker) -> Runtime<'_, FakeDocker>
 fn fake_build_artifacts(root: &Path) -> io::Result<()> {
     for name in [
         "target/onionall/bin/onionall",
-        "target/onionall-brawler-0.1.0-SNAPSHOT.jar",
+        "target/onionall-brawler.jar",
         "frontier-server/target/urlfrontier-admission.jar",
     ] {
         let path = root.join(name);

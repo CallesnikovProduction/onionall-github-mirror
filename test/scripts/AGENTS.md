@@ -16,7 +16,7 @@ Python unit tests inspect/invoke script surfaces and generated fixture configura
 
 ## KEY COMPONENTS
 
-`test_wrapper.py`, `test_verification.py`, `test_cli_build.py`, `test_install_shell.py`, `test_milestone_shell.py`, `test_product_fixture.py`.
+`test_wrapper.py`, `test_verification.py`, `test_cli_build.py`, `test_install_shell.py`, `test_infrastructure_shell.py`, `test_product_fixture.py`.
 
 ## DATA FLOW
 

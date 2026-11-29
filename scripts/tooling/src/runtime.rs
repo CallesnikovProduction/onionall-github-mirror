@@ -146,7 +146,7 @@ pub fn run(args: &[OsString]) -> i32 {
     };
 
     let root = match std::env::current_dir() {
-        Ok(root) if root.join("compose.runtime.yaml").is_file() => root,
+        Ok(root) if root.join("compose.yaml").is_file() => root,
         _ => {
             eprintln!("Use ./onionall from the project checkout.");
             return 1;
@@ -305,7 +305,7 @@ impl<'a, D: Docker> Runtime<'a, D> {
             "-p".into(),
             self.mode.project().into(),
             "-f".into(),
-            self.root.join("compose.runtime.yaml").into_os_string(),
+            self.root.join("compose.yaml").into_os_string(),
             "--profile".into(),
             self.mode.profile().into(),
         ];
@@ -337,7 +337,7 @@ impl<'a, D: Docker> Runtime<'a, D> {
     fn prepare(&self) -> Result<()> {
         for artifact in [
             "target/onionall/bin/onionall",
-            "target/onionall-brawler-0.1.0-SNAPSHOT.jar",
+            "target/onionall-brawler.jar",
             "frontier-server/target/urlfrontier-admission.jar",
         ] {
             if !self.root.join(artifact).is_file() {
@@ -445,9 +445,9 @@ impl<'a, D: Docker> Runtime<'a, D> {
             Mode::Tor => {
                 let bridge = std::env::var_os("ONIONALL_BRIDGES_FILE")
                     .map(PathBuf::from)
-                    .unwrap_or_else(|| self.root.join(".secrets/m2/bridges.conf"));
+                    .unwrap_or_else(|| self.root.join(".secrets/tor/bridges.conf"));
                 let bridge = self.root.join(bridge).canonicalize().ok().filter(|path| path.is_file())
-                    .ok_or(Failure::Message("Set ONIONALL_BRIDGES_FILE to your private obfs4 bridge file; see docker/m2/bridges.example.conf. No direct Tor fallback."))?;
+                    .ok_or(Failure::Message("Set ONIONALL_BRIDGES_FILE to your private obfs4 bridge file; see docker/tor/bridges.example.conf. No direct Tor fallback."))?;
                 self.env
                     .push(("ONIONALL_BRIDGES_FILE", bridge.into_os_string()));
                 "tor"

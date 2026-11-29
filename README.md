@@ -44,7 +44,7 @@ and Tor identity. Fixture mode uses separate `.runtime/local-fixture/` and
 
 Troubleshooting: check `docker info` if the engine is unavailable; use
 `./onionall build --images` for missing runtime images. `up` requires a private
-[obfs4 bridge file](docker/m2/bridges.example.conf) and waits for Tor bootstrap;
+[obfs4 bridge file](docker/tor/bridges.example.conf) and waits for Tor bootstrap;
 `status` checks authenticated Frontier, Tor/SOCKS, packaged CLI and Storm.
 The lifecycle controller uses the local Unix Docker socket with the caller's
 UID/groups; remote TCP Docker contexts are unsupported. On Linux, set DOCKER_HOST
@@ -53,7 +53,7 @@ Keep the checkout on the Docker host so bind mounts resolve to the same path.
 No real Tor connection is needed for build/test or ordinary PR checks.
 See [runtime details](docs/local-runtime.md) for approval and crawl commands.
 
-## Canonical local runtime (M4.2-LITE)
+## Canonical local runtime
 
 Use `./onionall` for product operation. It builds the existing crawler and custom
 admission-aware Frontier independently. Requires Bash, Docker Engine and Compose. Internal services have no published ports.
@@ -82,7 +82,7 @@ The existing single-host graph fetches sequentially: effective concurrency 1,
 within global ceiling 4 and per-host ceiling 1. H2, HTML objects and execution
 data live in `.runtime/local/`; RocksDB and Tor identity use retained named
 volumes. [Runtime guide, controlled fixture, readiness, storage and current
-verification limits](docs/local-runtime.md). Historical recipes below are separate.
+verification limits](docs/local-runtime.md). Historical results below retain their original scope.
 
 ## Historical milestone status
 
@@ -108,10 +108,8 @@ remain BLOCKED. Earlier Java17 results below are historical. See the
 Recovery recheck (2026-11-02): **M2/M3 remain BLOCKED**. Targeted gateway
 restart restores the canary and JVM series, but resumed Storm robots still times
 out before HTTP. A fresh M1 regression preserves/reuses six records but fails
-the unchanged no-ERROR gate on Nimbus blob submission/cleanup. Cached M1 runs
-are available via `M1_CACHED_IMAGES=1 bash scripts/runners/run-controlled-crawl.sh`; M2 `--cached-images`
-propagates that policy and records deterministic child evidence and real exit
-codes. See [recovery evidence and boundaries](docs/m2-hardening.md).
+the unchanged no-ERROR gate on Nimbus blob submission/cleanup. The current controlled runner uses `ONIONALL_HTTP_CACHED_IMAGES=1`; the
+transport runner retains `--cached-images` for the same explicit cache policy. See [recovery evidence and boundaries](docs/m2-hardening.md).
 
 ## Terminal CLI
 
@@ -142,7 +140,7 @@ crawl is enabled. See [discovery contracts](docs/SUMMARIZIED-CLI-REPORT.md). Sta
 a TCP-only local check, with Tor/onion connectivity explicitly NOT_TESTED.
 
 No Maven is used by the installed launcher. Default installation:
-`~/.local/bin/onionall` → `~/.local/share/onionall/cli/bin/onionall`.
+`~/.local/bin/onionall` в†’ `~/.local/share/onionall/cli/bin/onionall`.
 `XDG_DATA_HOME` and optional `XDG_BIN_HOME` select absolute installation paths.
 The installer reports if its bin directory is absent from PATH; it never edits
 shell configuration. Update by rerunning the installer. Remove with
@@ -227,78 +225,45 @@ PowerShell:
 The helper builds only the crawler, preserving its previous dependency boundary.
 It finds `mvn` on PATH or Maven bundled with IntelliJ under `$env:ProgramFiles/JetBrains`. For other installations, pass `-Maven` with the path to `mvn.cmd`. `-Repository <path>` selects a writable dependency cache; `-Offline` requires a complete cache. Environment changes are restored afterwards. Log: `.runtime/build.log`.
 
-Output: `target/onionall-brawler-0.1.0-SNAPSHOT.jar`. Storm supplies the provided runtime classes; `java -jar` alone is not the launch command.
+Output: `target/onionall-brawler.jar`. Storm supplies the provided runtime classes; `java -jar` alone is not the launch command.
 
-## M0: empty-frontier runtime baseline
+## Local startup and controlled crawl checks
 
-Requires Docker Engine with Linux containers and Docker Compose. Start Docker Desktop on Windows first. The original host-verified recipe used `crawlercommons/url-frontier:2.4` and `storm:2.8.9-jre17`. Current Compose selects `storm:3.1.0-jre25` on the migration branch. Image tags are versioned but not locked by digest. The historical runtime was Eclipse Adoptium17.0.20; the current candidate image was checked as Temurin25.0.5+8.
+All active deployments use [`compose.yaml`](compose.yaml). `tor` enables the
+managed Tor client, `fixture` enables the internal SOCKS fixture, and `tools`
+exposes on-demand crawler CLI and diagnostic services. The launcher selects the
+required profile and starts infrastructure explicitly; crawler is an on-demand
+CLI invoked with `docker compose run`.
+
+```sh
+bash scripts/runners/run-startup-check.sh
+ONIONALL_HTTP_CACHED_IMAGES=1 bash scripts/runners/run-controlled-crawl.sh
+```
 
 ```powershell
 ./scripts/runners/run-startup-check.ps1
-```
-
-The helper checks prerequisites, pulls images, runs the topology, captures `.runtime/m0-console.log` and `.runtime/m0-services.log`, and tears down the baseline containers. Linux wrapper: `bash scripts/runners/run-startup-check.sh`. Equivalent manual commands:
-
-```sh
-docker info
-docker compose -f compose.m0.yaml config --quiet
-docker compose -f compose.m0.yaml pull
-docker compose -f compose.m0.yaml up --abort-on-container-exit --exit-code-from crawler
-docker compose -f compose.m0.yaml logs --no-color
-docker compose -f compose.m0.yaml down --timeout 60
-```
-
-Always run the final `down`, including after failure or interruption.
-
-The recipe uses unchanged `crawler.flux` and `crawler-conf.yaml`. RocksDB lives in temporary tmpfs: no seeds, no reused records, and no persistence after the frontier container stops. Sharing the frontier network namespace preserves `localhost:7071`. No ports are published. The Compose network is internal; its outbound-isolation behavior has not been tested adversarially and it does not establish a Tor transport boundary.
-
-The runner waits up to 60 seconds for the frontier TCP listener, then invokes `storm local ... --local-ttl 30`. TCP readiness does not prove gRPC readiness. Storm local mode needs no separate Nimbus, Supervisor, ZooKeeper or UI services.
-
-When repeating M0, inspect logs for all components initializing, successful empty-frontier gRPC interactions and clean shutdown. A zero exit code alone is insufficient. Confirm no containers remain:
-
-```sh
-docker compose -f compose.m0.yaml ps -a
-```
-
-## Following milestones
-
-M1 introduces a deliberately permitted test target, conservative limits and a persistent backend with a restart/recovery check. M2 establishes official Tor integration and fail-closed transport. M3 adds onion v3 validation/discovery; M4 adds a real search index.
-
-M1 now has a separate controlled test harness: `compose.m1.yaml`, a synthetic site, a named RocksDB volume, gRPC snapshots, two bounded crawler runs and assertions for links, robots, HTTP outcomes, request spacing and graceful container-recreation recovery. **M1 passed full user-run Docker tests on Windows and Omarchy Linux on 2026-10-31.** Reviewed evidence confirms six records, robots denial, deduplication, HTTP 404 as FETCH_ERROR, resumed pending work and preserved state across graceful container recreation. Minimum observed document gap: 2.00265402 seconds on Windows and 2.003614258 seconds on Linux. Both crawler exits and cleanup passed; the synthetic RocksDB volume is retained. This does not prove crash recovery. Tor, OpenSearch and distributed Storm remain unprovisioned/unverified.
-
-Linux / Omarchy (from the repository root, after building):
-
-```sh
-bash scripts/runners/run-controlled-crawl.sh
-```
-
-Requires Bash, Python 3.12+, JDK 25+ (`javac` and `jar`), and Docker Engine / Compose.
-`JAVA_HOME` optionally selects the JDK; `PYTHON` optionally selects Python.
-The runner uses the same assertions and evidence layout as Windows, retains the
-RocksDB volume, and checks cleanup even on failure or interruption.
-
-Linux checks on 2026-10-31: both Compose configurations validated; Maven offline
-`clean verify` passed using a writable copy of the local cache (JDK 21.0.13,
-Maven 3.10.0); 31 standalone Python tests passed, one optional HTTP smoke skipped.
-Maven reports no Maven-managed tests. Full Linux Docker evidence from host run
-`e55203e97536` was independently rechecked offline: assertions_passed=true,
-crawl_evidence_passed=true, runtime_verified=true, six frontier records, persisted
-state across recreation and resumed pending work. Both crawler exits and
-container/network cleanup passed; the RocksDB volume is retained.
-
-Windows PowerShell:
-
-```powershell
 ./scripts/runners/run-controlled-crawl.ps1 -JdkHome "$env:ProgramFiles/Java/jdk-25"
 ```
 
-The helper uses only hard-coded fixture URLs and saves evidence under `.runtime/m1/<project>/`. It removes its containers/network and retains its uniquely named synthetic volume for inspection. The M0 graph/configuration and original JAR are unchanged. See [M1 commands, checks, limits and retention](docs/SUMMARIZIED-M0-M1-REPORT.md). Local regression tests pass. Docker evidence comes from user host runs `df35366e0994` (Windows) and `e55203e97536` (Omarchy Linux), rechecked offline by the agent. The agent cannot directly access Docker Engine. No blocking log defects were found; unavailable cgroup metrics and resolved shutdown warnings are documented.
+The startup smoke uses a fresh isolated project and empty protected Frontier;
+it checks authenticated readiness, packaged CLI startup and shutdown. It does
+not reuse production data or share another service's network namespace.
+The controlled HTTP harness uses generated test-only overrides over the same
+Compose file, a synthetic site, stock Frontier probes and two bounded crawler
+runs. It asserts robots, outcomes, deduplication, document spacing and persistence
+across container recreation. This stock-client compatibility fixture does not
+establish Admission or Tor guarantees. Python 3.12+, a matching JDK 25 and Docker
+are required for the controlled runner. `JAVA_HOME` selects the JDK and `PYTHON`
+selects Python for Bash. Evidence lives under `.runtime/controlled/<project>/`;
+owned containers/networks are removed and volumes are retained.
 
-No `seeds.txt` is supplied or needed for M0. Future local seeds belong in ignored `seeds.local.txt`. Do not commit datasets or credentials. Define content handling, retention and deletion policy before persisting crawled documents.
+Historical startup and controlled-crawl evidence is preserved in the
+[original report](docs/SUMMARIZIED-M0-M1-REPORT.md). Its old filenames, commands
+and measured results describe those runs and are not current launch instructions.
+No new runtime PASS follows from that history. The root Flux graph remains a
+stock-client fixture; production operation uses the generated application graph.
 
-Architecture, limitations and acceptance criteria: [AGENTS.md](AGENTS.md).
-
-## M2: bridge-enabled Tor transport, acceptance blocked
+## Historical Tor acceptance boundary
 
 The separate M2 stack now bundles Tor and obfs4 and mounts private bridge lines
 read-only at runtime. Container bootstrap, SOCKS forwarding and a real HTTPS
@@ -318,7 +283,8 @@ system-wide absence of DNS leaks. Details and evidence are in the hardening doc.
 See [private bridge setup and Linux/Windows commands](docs/m2-bridges.md),
 [hardening audit results](docs/m2-hardening.md), and
 [the transport decision](docs/adr/0001-tor-only-transport.md).
-M0/M1 runners remain supported. Native Windows M2 execution is not yet verified.
+Current startup and controlled runners use canonical Compose as described above.
+The historical Tor findings do not establish current native Windows acceptance.
 
 ## Upstream references
 
@@ -340,15 +306,15 @@ and the [current Astra checkpoint](docs/engineering/astra-checkpoint.md).
 `config proxy show/set` updates the existing runtime descriptor; `system doctor`
 checks SOCKS5 negotiation in the current network namespace, not real Tor HTTP.
 
-Configured M4.1 supports approved plan → durable Frontier admission → bounded
-Storm/TorProtocol crawl → archive → local search. The versioned server must run
+Configured M4.1 supports approved plan в†’ durable Frontier admission в†’ bounded
+Storm/TorProtocol crawl в†’ archive в†’ local search. The versioned server must run
 on an isolated fresh volume; stock Frontier is not a fallback. See
 [CLI/runtime setup](docs/m41-durable-admission.md),
 [server contract and rollback](frontier-server/README.md), and
 [executed verification](docs/engineering/m41-execution-ledger.md).
 Real-Tor M2/M3 qualification remains separate from the controlled local fixture.
 
-## M5 verification entry point
+## Verification entry point
 
 Run `python -B scripts/runners/verify.py --offline` with JDK25 and the pinned
 Frontier base JAR. See [verification commands](scripts/README.md) and the

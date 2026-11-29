@@ -4,7 +4,7 @@ Inherited repository and ancestor AGENTS.md constraints remain in force.
 
 ## MODULE PURPOSE
 
-Bounded supervision and fail-closed recovery of an explicitly owned local M2 runtime.
+Bounded supervision and fail-closed recovery of an explicitly owned local transport runtime.
 
 ## RESPONSIBILITIES
 
@@ -28,8 +28,8 @@ Owned project/evidence identity -> qualifying detection -> consumer quarantine -
 
 ## DEPENDENCIES
 
-Pinned Rust in `../../docker/toolchain/Dockerfile`, Compose M2 service names,
-Docker ownership labels, structured probes under `test/m2` and prebuilt runtime
+Pinned Rust in `../../docker/toolchain/Dockerfile`, Compose transport service names,
+Docker ownership labels, structured probes under `test/transport` and prebuilt runtime
 artifacts.
 
 ## INVARIANTS
@@ -42,7 +42,7 @@ Test detection rejection, partial quarantine, health failure, restart attributio
 
 ## RELATED MODULES
 
-[Runtime](../../docker/m2/AGENTS.md); [Recovery fixtures](../../test/m2/AGENTS.md); [Archive worker ownership](../../src/main/java/dev/onionall/brawler/admission/AGENTS.md).
+[Runtime](../../docker/tor/AGENTS.md); [Recovery fixtures](../../test/transport/AGENTS.md); [Archive worker ownership](../../src/main/java/dev/onionall/brawler/admission/AGENTS.md).
 
 ## KNOWN LIMITATIONS
 

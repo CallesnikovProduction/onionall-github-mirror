@@ -1,4 +1,4 @@
-//! Host-side M2 controller. The Compose health probe and JVM protocol remain
+//! Host-side transport controller. The Compose health probe and JVM protocol remain
 //! the authorities for Tor observations and Frontier remains the scheduler.
 //! Authors: Стефан Колесников and GPT-6.1 Sol.
 
@@ -8,7 +8,7 @@ mod recover;
 mod supervise;
 
 #[cfg(test)]
-#[path = "../../../test/m2/onionall_runtime.rs"]
+#[path = "../../../test/transport/onionall_runtime.rs"]
 mod tests;
 
 use crate::docker::{Context, Process};
@@ -67,7 +67,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Classify one bounded observation from the M2 fixtures without contacting Docker.
+/// Classify one bounded observation from the transport fixtures without contacting Docker.
 fn check_connect_failure() -> io::Result<bool> {
     let mut data = Vec::new();
     io::stdin()
@@ -87,7 +87,7 @@ fn arguments(args: &[OsString]) -> Option<(&str, &str, &OsStr, &str, bool)> {
     };
     let command = command.to_str()?;
     let project = project.to_str()?;
-    let mut diagnostics = std::env::var("M2_TOR_DIAGNOSTICS").is_ok_and(|value| value == "1");
+    let mut diagnostics = std::env::var("ONIONALL_TOR_DIAGNOSTICS").is_ok_and(|value| value == "1");
     let mut detection = evidence::DETECTION;
     match command {
         "supervise" if flags.is_empty() => {}
@@ -123,11 +123,12 @@ fn execute(
     let root = cwd
         .ancestors()
         .find(|path| {
-            path.join("compose.m2.yaml").is_file()
-                && path.join("test/m2/network_probe.py").is_file()
+            path.join("compose.yaml").is_file()
+                && path.join("test/transport/network_probe.py").is_file()
         })
         .ok_or_else(|| io::Error::other("Run from the Onionall Brawler checkout"))?;
     let dir = evidence::owned_dir(root, project, directory)?;
+    evidence::read(&dir.join("deployment.json"))?;
     let cancelled = Arc::new(AtomicBool::new(false));
     let signal = Arc::clone(&cancelled);
     ctrlc::set_handler(move || signal.store(true, Ordering::Relaxed)).map_err(io::Error::other)?;
@@ -142,11 +143,12 @@ fn execute(
         docker: &process,
         dir: dir.clone(),
         project,
+        deployment: format!(".runtime/transport/{project}/deployment.json"),
         diagnostics,
     };
     match command {
         "supervise" => supervise::run(&context),
         "recover" => recover::run(&context, detection, true),
-        _ => Err(io::Error::other("Unknown M2 command")),
+        _ => Err(io::Error::other("Unknown transport command")),
     }
 }

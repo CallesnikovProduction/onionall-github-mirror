@@ -1,6 +1,6 @@
 """Controlled local crawl→archive vertical, explicitly NOT durable admission/Tor acceptance.
 
-Run after scripts/cli/build-cli.sh with JDK25 and M2_STORM_IMAGE=...cleanup2.
+Run after scripts/cli/build-cli.sh with JDK25 and ONIONALL_STORM_IMAGE=...cleanup2.
 Uses actual CLI approval, StormCrawler/TorProtocol/Frontier and an internal SOCKS
 fixture. Only local-test discovery is enabled; no external Tor or host ports.
 """
@@ -29,7 +29,8 @@ def require(condition,message):
 
 def main():
     r=Runner(); p=r.path
-    result=dict(passed=False,m2_verified=False,m3_verified=False,
+    r.compose += ['--profile', 'fixture']
+    result=dict(passed=False,transport_verified=False,m3_verified=False,
                 transport='internal controlled SOCKS with production TorProtocol',
                 admission='local-test diagnostic only',durable_admission_verified=False)
     before=host_state();r.save('host-before.json',before)
@@ -60,11 +61,11 @@ def main():
         approved=cli(['crawl','approve',job],'approve')
         require(approved['approved'] is True,'Plan not explicitly approved')
         cli(['crawl','start','--plan',job],'production-start-blocked',expected=7)
-        r.command([sys.executable,'-B','test/m2/prepare.py',p],'prepare.log',timeout=20)
+        r.command([sys.executable,'-B','test/transport/prepare.py',p],'prepare.log',timeout=20)
         config=(p/'crawler-conf.yaml').read_text()
         config=config.replace('http.timeout: 20000','http.timeout: 2000').replace('tor.socks.host: "tor"','tor.socks.host: "socks-fixture"')
         config=config.replace('fetchInterval.fetch.error: 120','fetchInterval.fetch.error: 1')
-        config=config.replace('urlfilters.config.file: "m2-urlfilters.json"','urlfilters.config.file: "archive-urlfilters.json"')
+        config=config.replace('urlfilters.config.file: "transport-urlfilters.json"','urlfilters.config.file: "archive-urlfilters.json"')
         config=config.replace('    - fetch.exception','    - fetch.exception\n    - discovery.*')
         config+='\n'+ '\n'.join([
             '  parsefilters.config.file: "archive-parsefilters.json"',
@@ -82,20 +83,19 @@ def main():
             {'class':'dev.onionall.brawler.discovery.DiscoveryScopeFilter','name':'Scope','params':{}}]}
         (p/'resources/archive-parsefilters.json').write_text(json.dumps(parse))
         (p/'resources/archive-urlfilters.json').write_text(json.dumps(filters))
-        artifact=ROOT/'target/onionall-brawler-0.1.0-SNAPSHOT.jar'
-        shutil.copy2(artifact,p/'crawler-m2.jar')
+        artifact=ROOT/'target/onionall-brawler.jar'
+        shutil.copy2(artifact,p/'crawler-transport.jar')
         r.save('artifact.json',dict(sha256=hashlib.sha256(artifact.read_bytes()).hexdigest(),plan_id=job))
         # Diagnostic-only seed probe: exact approved /a, no arbitrary target input.
-        probe=(ROOT/'test/m2/FrontierProbe.java').read_text().replace('"pending"','"a"')
+        probe=(ROOT/'test/transport/FrontierProbe.java').read_text().replace('"pending"','"a"')
         (p/'FrontierProbe.java').write_text(probe)
         r.command([r.tool('javac'),'--release','25','-cp',artifact,'-d',p/'classes',p/'FrontierProbe.java'],'compile.log',timeout=30)
-        r.command([r.tool('jar'),'--update','--file',p/'crawler-m2.jar','-C',p/'classes','.','-C',p/'resources','.'],'package.log',timeout=20)
+        r.command([r.tool('jar'),'--update','--file',p/'crawler-transport.jar','-C',p/'classes','.','-C',p/'resources','.'],'package.log',timeout=20)
         overrides={'services':{'socks-fixture':{
-            'image':'python:3.12-slim','user':r.environment['M2_RUNTIME_USER'],
+            'image':'python:3.12-slim','user':r.environment['ONIONALL_RUNTIME_USER'],
             'entrypoint':['python3','-B','/fixture.py'],
             'volumes':[str(ROOT/'test/archive/socks_fixture.py')+':/fixture.py:ro',str(p)+':/evidence'],
-            'networks':['crawler'],'read_only':True,'cap_drop':['ALL'],
-            'security_opt':['no-new-privileges:true'],'tmpfs':['/tmp']}}}
+            'networks':['crawler']}}}
         override=p/'archive-compose.json';override.write_text(json.dumps(overrides));r.compose+=['-f',str(override)]
         composed=json.loads(dc(['--profile','tools','config','--format','json'],'config',capture=True).stdout)
         r.save('compose.json',composed)
@@ -108,7 +108,7 @@ def main():
         dc(['run','--rm','--no-deps','probe','seed','a'],'approved-seed')
         initial=snapshot('seeded')
         require([row['url'] for row in initial['entries']]==[seed],'Approved seed mismatch')
-        dc(['run','--rm','--no-deps','--name',r.project+'-archive-worker','-e','M2_CRAWL_TTL=100','crawler'],'crawl',timeout=190)
+        dc(['run','--rm','--no-deps','--name',r.project+'-archive-worker','-e','ONIONALL_CRAWL_TTL=100','crawler'],'crawl',timeout=190)
         final=snapshot('frontier-final')
         by_url={row['url']:row for row in final['entries']}
         require(set(by_url)=={'http://'+host+path for path in ('/a','/b','/c','/blocked')},'Wrong discovery scope/count')

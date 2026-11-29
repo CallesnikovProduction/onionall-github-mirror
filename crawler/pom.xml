@@ -41,6 +41,7 @@ under the License.
 
     <!-- Keep the public root target/ paths used by the CLI and runtime harnesses. -->
     <build>
+        <finalName>onionall-brawler</finalName>
         <sourceDirectory>${project.basedir}/../src/main/java</sourceDirectory>
         <testSourceDirectory>${project.basedir}/../src/test/java</testSourceDirectory>
         <directory>${project.basedir}/../target</directory>
