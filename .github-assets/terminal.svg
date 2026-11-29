@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 368" width="1200" height="368" role="img" aria-labelledby="title desc">
+<title id="title">Research starts here — terminal</title><desc id="desc">Illustrative terminal window with build, test, up and status commands; configure bridges before starting. Copy commands from the README text.</desc>
+<defs><linearGradient id="titlebar" x2="1" y2="0"><stop stop-color="#282033"/><stop offset="1" stop-color="#1c1928"/></linearGradient><style>@media (prefers-reduced-motion: reduce){.motion{display:none}}</style></defs>
+<rect x="1" y="1" width="1198" height="366" rx="23" fill="#101019" stroke="#483650" stroke-width="2"/>
+<rect x="2" y="2" width="1196" height="62" rx="21" fill="url(#titlebar)"/><path d="M2 45H1198V64H2Z" fill="url(#titlebar)"/><path d="M2 64H1198" stroke="#4b3959"/>
+<circle cx="32" cy="32" r="7" fill="#f07780"/>
+<circle cx="56" cy="32" r="7" fill="#e8bc68"/>
+<circle cx="80" cy="32" r="7" fill="#81c89c"/>
+<text x="600" y="39" fill="#c6b2db" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="18" font-weight="500" text-anchor="middle">onionall — bash</text>
+<text x="1166" y="39" fill="#ac91c8" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="13" font-weight="400" text-anchor="end">COMMAND PREVIEW</text>
+<text x="32" y="105" fill="#eee8fa" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="29" font-weight="650" text-anchor="start">Research starts here.</text>
+<text x="33" y="140" fill="#a398b3" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="18" font-weight="400" text-anchor="start"># Prepare the runtime</text>
+<text x="33" y="171" fill="#bf85ef" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="22" font-weight="650" text-anchor="start">›</text>
+<text x="59" y="171" fill="#e3cdf9" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="21" font-weight="400" text-anchor="start">./onionall build --images</text>
+<text x="33" y="202" fill="#bf85ef" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="22" font-weight="650" text-anchor="start">›</text>
+<text x="59" y="202" fill="#e3cdf9" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="21" font-weight="400" text-anchor="start">./onionall test</text>
+<text x="33" y="233" fill="#a398b3" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="18" font-weight="400" text-anchor="start"># Configure a private bridge file before up</text>
+<text x="33" y="264" fill="#bf85ef" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="22" font-weight="650" text-anchor="start">›</text>
+<text x="59" y="264" fill="#e3cdf9" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="21" font-weight="400" text-anchor="start">./onionall up</text>
+<text x="33" y="295" fill="#bf85ef" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="22" font-weight="650" text-anchor="start">›</text>
+<text x="59" y="295" fill="#e3cdf9" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="21" font-weight="400" text-anchor="start">./onionall status</text>
+<rect class="motion" x="34" y="326" width="12" height="21" rx="2" fill="#c58cf2"><animate attributeName="opacity" values="1;.22;1" dur="1.8s" repeatCount="indefinite"/></rect>
+<text x="1166" y="342" fill="#9d8aaf" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="12" font-weight="400" text-anchor="end">ILLUSTRATIVE / NO LIVE OUTPUT</text>
+</svg>

@@ -1,331 +1,371 @@
-# Onionall Brawler
+<p align="center">
+  <img src="./.github-assets/header.svg" alt="Onionall Brawler — Discover. Crawl. Index. Research." width="100%" />
+</p>
 
-A JVM-first foundation for an independent search engine over publicly discoverable onion services that permit indexing. Planned capabilities include seed discovery, recurring crawling, keyword search, source metadata and service relationships. The core search system must work without AI.
+<h1 align="center">Onionall Brawler</h1>
 
-Tor v3 has no global registry. Measure coverage of known, permitted sources rather than claiming complete enumeration.
+<p align="center"><strong>A local-first, Tor-native research platform.</strong></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.ru.md">Русский</a></p>
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#under-the-surface">Architecture</a> · <a href="#research-workflows">Research</a> · <a href="#documentation">Documentation</a> · <a href="#roadmap">Roadmap</a></p>
 
+## Overview
 
-## Development without installing Java
+Onionall Brawler is a personal search and research system for discovering, exploring and preserving information on publicly accessible, permitted onion services. It combines a JVM crawler, durable URL admission, a local archive and tools for working with captured documents and discussions.
 
-Prerequisites: Git, Docker Engine/Desktop with Compose, and Bash with standard
-Unix utilities (Linux or WSL2). No host Java, Maven, Python or JAVA_HOME is needed.
-The pinned runtime baseline targets **linux/amd64**; ARM hosts need Docker's
-amd64 emulation. Native ARM runtime is not qualified.
+The long-term goal is an independent searchable corpus: less manual browsing and more time spent studying sources, connecting ideas and turning information into knowledge. The system is designed to work without AI; intelligent research tools can be added on top of the reliable acquisition and storage foundation later.
 
-```sh
-./onionall build --images   # first build: application, custom Frontier, Storm and Tor
-./onionall build            # incremental JVM build; persistent Maven cache
-./onionall build --clean    # clean generated build outputs only
-./onionall test             # JVM tests, Frontier conformance, script contracts
-export ONIONALL_BRIDGES_FILE=/absolute/path/to/private-bridges.conf
-./onionall up
-./onionall status
-./onionall down             # retains volumes and archive
+Tor v3 has no global directory of all onion services. The project measures coverage of known, permitted resources rather than claiming to enumerate the entire network. It is not a Tor Browser replacement, a general proxy, or a tool for bypassing authentication.
+
+**Current workflow:** Discover → Select → Approve → Crawl → Archive → Explore.
+
+## Current capabilities
+
+| Capability | Current state |
+| --- | --- |
+| Discovery | Offline HTML link analysis, manual seed import and permission-scoped Ahmia candidate discovery. |
+| Durable crawling | Approved immutable plans, server-side URL reservation and quota, bounded Storm execution, robots and retry handling. |
+| Tor transport | Explicit SOCKS5, onion-v3 validation, remote destination resolution and fail-closed policy; no direct fallback. |
+| Research archive | H2 metadata, immutable content-addressed snapshots, provenance, local search and failure observations. |
+| Research sessions | Explicit candidate selection, separate child plans, bounded sequential execution and resume. |
+| Forum research | Controlled post extraction, observed pagination, replies, quotes and code; generic page fallback. |
+| Reading and export | Local document readback, route evidence, JSON/JSONL/Markdown/text exports and file-candidate metadata. |
+| Local search | URL, title and text search, with a specialized Java/JDK release query mode. No independent full-text search index yet. |
+| CLI and deployment | Picocli terminal interface, Docker-based launcher, native content renderer and operational tools written in Rust. |
+
+The implementation is under active development. Controlled fixtures and selected real Tor research runs have demonstrated acquisition, persistence and export; complete real-Tor recovery, exhaustive terminal-outcome reporting and distributed parallel execution are not established. See [Verification and limits](#verification-and-limits).
+
+---
+
+<p align="center"><img src="./.github-assets/architecture.svg" alt="Architecture: CLI, crawl execution, URLFrontier, StormCrawler, Tor, Archive and Rust" width="100%" /></p>
+
+The diagram is a simplified ownership and data-flow map, not a literal call graph.
+
+- **CLI and Research:** expose plans, explicit approval, local queries, exports and bounded research workflows. The canonical launcher supplies runtime configuration, not approval.
+- **Crawl execution:** reserves seeds before launching a worker. The generated Storm topology uses `CapabilitySpout`, `URLPartitionerBolt`, `SimpleFetcherBolt`, `JSoupParserBolt` and `StdOutIndexer`; the capability-aware status updater writes results to Frontier. Discovery reserves eligible child URLs through the durable admission contract before further processing.
+- **URLFrontier:** the only authority for reservations, quota, queue, leases and scheduling. A server-owned RocksDB batch commits the reservation, quota count and queue entry atomically. Idempotent replay does not spend a second reservation; this is not exactly-once fetching.
+- **Tor transport:** validates policy and uses a fixed numeric SOCKS endpoint with unresolved onion destinations. Automatic redirects and direct fallback are disabled; inaccessible robots rules deny crawler fetches. The Docker runtime isolates crawler and Frontier from outbound networking.
+- **Archive and Research:** store original bytes separately from H2 metadata. Archive commits and Frontier status writes are separate durability boundaries, not a distributed transaction. Local extraction and export preserve source identity and expose unknown or incomplete evidence.
+- **Rust:** handles text normalization and Markdown rendering through Java 25 FFM and a versioned C ABI. JVM code retains DOM, policy, storage and provenance ownership. Rust also implements operational runtime/recovery tooling.
+
+### Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Application | Java 25, Kotlin, Picocli, JSoup |
+| Crawl engine | Apache Storm 3.1.0, StormCrawler 3.7.0 |
+| Scheduling and admission | Custom URLFrontier 2.4, RocksDB, gRPC / Protobuf |
+| Transport | Tor, obfs4, SOCKS5, OkHttp, crawler-commons |
+| Local persistence | H2, SHA-256 content-addressed object storage |
+| Native code | Rust, Java Foreign Function & Memory API (FFM) |
+| Build and delivery | Maven Wrapper, Docker, Docker Compose |
+| Verification | JVM tests, Rust tests, Frontier conformance, Python and shell harnesses |
+
+The product topology currently writes to `StdOutIndexer`, not an OpenSearch index. A local web application and dedicated search index remain future work.
+
+## Quick start
+
+<p align="center"><img src="./.github-assets/terminal.svg" alt="Research starts here — example terminal commands for build, test and startup" width="100%" /></p>
+
+The terminal illustration is decorative; all executable commands are provided below as ordinary copyable code blocks.
+
+### 1. Prerequisites
+
+- Git, Bash and standard Unix utilities.
+- A working local Docker Engine or Docker Desktop with Compose and Linux containers.
+- Linux or WSL2; Git Bash with Docker Desktop's Linux engine is also documented for Windows. Native Windows runtime and ARM are not fully qualified.
+- A private, valid obfs4 bridge configuration for managed Tor mode.
+
+The Docker toolchain targets `linux/amd64`. Host Java, Maven and Rust are not required for the canonical container build. An initial build needs access to the pinned images and dependencies. Commands below assume a shell in the repository root.
+
+### 2. Build and verify
+
+```bash
+./onionall build --images
+./onionall test
 ```
 
-Build/test run in the Temurin JDK 25 toolchain container using the checksum-pinned
-Maven Wrapper. Both root and crawler POMs are verified sequentially; Frontier's
-independent Maven project uses its exact SHA256-checked upstream dependency.
-The baseline is extracted automatically from the pinned upstream image; only
-the custom Admission server is launched. Storm packaging reuses the existing
-Nimbus patches and lock/drain probes in a multi-stage build. Runtime images do
-not include the build toolchain. No registry login or image publication required.
+The launcher builds the JVM application, native content library and independent custom Frontier server, plus the runtime images. It uses a JDK 25 toolchain, the checksum-pinned Maven Wrapper and pinned Rust compiler. Maven and wrapper caches persist under `.runtime/`.
 
-Maven dependencies persist in `.runtime/maven-linux-repository/`, wrapper files
-in `.runtime/toolchain-home/`; build outputs retain the invoking UID/GID.
-Use `ONIONALL_OFFLINE=1 ./onionall build` only after dependencies and image layers
-are cached (image builds may still require registry access).
+For later builds:
 
-Runtime data: `.runtime/local/` holds the private Admission token, H2 archive
-catalog, HTML `archive/objects/`, execution configs/logs. Named volumes
-`onionall-runtime_frontier-data` and `onionall-runtime_tor-state` retain Frontier
-and Tor identity. Fixture mode uses separate `.runtime/local-fixture/` and
-`onionall-runtime-fixture_frontier-data`. Clean/build/down never remove these.
+```bash
+./onionall build
+./onionall build --clean
+```
 
-Troubleshooting: check `docker info` if the engine is unavailable; use
-`./onionall build --images` for missing runtime images. `up` requires a private
-[obfs4 bridge file](docker/tor/bridges.example.conf) and waits for Tor bootstrap;
-`status` checks authenticated Frontier, Tor/SOCKS, packaged CLI and Storm.
-The lifecycle controller uses the local Unix Docker socket with the caller's
-UID/groups; remote TCP Docker contexts are unsupported. On Linux, set DOCKER_HOST
-to the local Unix socket if Docker uses a non-default context/rootless engine.
-Keep the checkout on the Docker host so bind mounts resolve to the same path.
-No real Tor connection is needed for build/test or ordinary PR checks.
-See [runtime details](docs/local-runtime.md) for approval and crawl commands.
+`--clean` removes generated build outputs only, not runtime data. Use `ONIONALL_OFFLINE=1 ./onionall build` only with a complete dependency cache; image builds may still need registry access. No live Tor traffic is required for ordinary build/test work.
 
-## Canonical local runtime
+### 3. Configure Tor privately
 
-Use `./onionall` for product operation. It builds the existing crawler and custom
-admission-aware Frontier independently. Requires Bash, Docker Engine and Compose. Internal services have no published ports.
+Obtain bridge lines through official Tor channels. The committed [bridge template](docker/tor/bridges.example.conf) contains placeholders, not usable credentials. Create a private file containing only `Bridge obfs4 ...` lines and comments, or point the launcher to an existing one:
 
-```sh
-./onionall build --images
+```bash
 export ONIONALL_BRIDGES_FILE=/absolute/path/to/private-bridges.conf
+```
+
+Keep the file outside version control, restrict access (mode `600` on Linux or an appropriate Windows ACL), and never pass actual bridge lines or admission tokens as command arguments. The file is mounted read-only at runtime. See the [runtime guide](docs/usage/runtime-README.md) for detailed setup.
+
+### 4. Start and inspect the runtime
+
+```bash
 ./onionall up
 ./onionall status
+./onionall cli --help
+```
 
-# Replace with your explicitly approved, permitted onion seed.
+Use the launcher rather than a bare `docker compose up`. It selects the appropriate profiles in [`compose.yaml`](compose.yaml), starts infrastructure and checks readiness. `crawler` and `probe` are on-demand services. Only managed Tor joins the outbound network; application services remain internal without published ports.
+
+`status` checks the managed runtime; an open port or successful SOCKS negotiation alone does not prove that an onion target is reachable. A configured Frontier readback is also not proof that a crawl has completed.
+
+To stop:
+
+```bash
+./onionall down
+```
+
+The launcher stops owned crawler containers and services without deleting the archive or named volumes. Do not use `down -v` as normal cleanup.
+
+### Controlled fixture (no external Tor)
+
+Use a separate internal SOCKS fixture to exercise the product topology with synthetic content. Do not run it concurrently with canonical Tor mode.
+
+```bash
+./onionall --fixture up
+./onionall --fixture status
+./onionall --fixture cli --help
+```
+
+For the documented synthetic fixture, create a small isolated plan, then use the returned ID:
+
+```bash
+FIXTURE_SEED='http://aeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaea37ead.onion/a'
+./onionall --fixture cli --json crawl plan --seed "$FIXTURE_SEED" --scope same-host --depth 2 --max-pages 20
+FIXTURE_PLAN='REPLACE_WITH_RETURNED_PLAN_ID'
+./onionall --fixture cli crawl show "$FIXTURE_PLAN"
+./onionall --fixture cli crawl approve "$FIXTURE_PLAN"
+./onionall --fixture cli crawl start --plan "$FIXTURE_PLAN"
+./onionall --fixture cli pages --job "$FIXTURE_PLAN"
+./onionall --fixture down
+```
+
+This synthetic address is meaningful only within the fixture. The fixture does not forward requests externally and does not establish real Tor availability. The [runtime guide](docs/usage/runtime-README.md) explains its storage and operating boundaries.
+
+## Research workflows
+
+All examples use placeholders for IDs and permitted URLs. Replace them with values returned by the preceding command; inspect candidates and scope before granting approval. The canonical container launcher provides the runtime descriptor and admission capability for commands that require them.
+
+### Bounded crawl
+
+Create a plan for an explicitly permitted onion seed. Planning is offline and does not start a worker.
+
+```bash
 SEED_URL='YOUR_EXPLICITLY_APPROVED_ONION_URL'
-PLAN_ID=$(./onionall cli crawl plan --seed "$SEED_URL" --scope same-host --depth 2 --max-pages 20 | python3 -c 'import json,sys; print(json.load(sys.stdin)["plan_id"])')
+./onionall cli --json crawl plan --seed "$SEED_URL" --scope same-host --depth 2 --max-pages 20
+```
+
+Set `PLAN_ID` to the returned `plan_id`. Inspect the immutable plan before approving it:
+
+```bash
+PLAN_ID='REPLACE_WITH_RETURNED_PLAN_ID'
 ./onionall cli crawl show "$PLAN_ID"
 ./onionall cli crawl approve "$PLAN_ID"
 ./onionall cli crawl start --plan "$PLAN_ID"
 ./onionall cli crawl status "$PLAN_ID"
+```
+
+Read the resulting local evidence:
+
+```bash
 ./onionall cli pages --job "$PLAN_ID"
-./onionall cli crawl errors "$PLAN_ID"
-./onionall down
+./onionall cli crawl errors "$PLAN_ID" --limit 20
+./onionall cli search-local keyword --job "$PLAN_ID"
+# Replace PAGE_ID with an identifier returned by pages.
+./onionall cli page show PAGE_ID
 ```
 
-Start is foreground and bounded to 180 seconds; restarting the same approved
-plan resumes durable reservations. Worker exit zero is not proof of completion.
-The existing single-host graph fetches sequentially: effective concurrency 1,
-within global ceiling 4 and per-host ceiling 1. H2, HTML objects and execution
-data live in `.runtime/local/`; RocksDB and Tor identity use retained named
-volumes. [Runtime guide, controlled fixture, readiness, storage and current
-verification limits](docs/local-runtime.md). Historical results below retain their original scope.
+The canonical foreground run is bounded (default 180 seconds). Seed depth is zero; depth 2 permits children and grandchildren. The page cap counts unique reservations, including seeds and robots-denied URLs, rather than only successful documents. Current execution fetches sequentially, with effective concurrency one.
 
-## Historical milestone status
+A bounded run can leave pending or future-due work. `PAUSED` / `INCOMPLETE` is a valid outcome with acquired data. Resume using the same approved plan after its next due date and confirmed worker stop; do not create a fresh plan merely to reset quota. Frontier remains the scheduling authority.
 
-Bootstrap stage, based on Apache StormCrawler 3.7.0. The repository contains a Flux topology and filters, not an implemented onion search engine. Output goes to `StdOutIndexer`; there is no searchable index or application API.
+### Discover and select sources
 
-Verified on Windows 11 on 2026-10-30:
+Use the configured, authorized Ahmia discovery operation to obtain candidate links, not to automatically crawl their destinations. Operator authorization and source policy must be respected. Manual imports are available when external provider access is not appropriate.
 
-- JDK 17.0.12 / Maven 3.9.16: `clean package` succeeded using an offline copy of the existing dependency cache. No project tests existed at the M0 build; the standalone M1 harness below was added afterwards.
-- Flux `--dry-run crawler.flux` succeeded: one spout, nine bolts, 15 streams. This constructs the graph without opening/preparing components.
-- The shaded JAR contains the dependency-supplied `tika-config.xml`.
-- `docker compose -f compose.m0.yaml config --quiet` succeeded.
-- The user ran `scripts/runners/run-startup-check.ps1` on the host (now `scripts/runners/run-startup-check.ps1`). Reviewed service and console logs confirm all nine bolts prepared, the spout opened/activated, Tika initialized, 14 empty-frontier RPCs completed and LocalCluster shut down with crawler exit 0. URLFrontier closed RocksDB on SIGTERM (exit 143). The user reports Compose removed the containers and network.
-
-**M0 is complete for the empty-frontier local baseline.** The agent still cannot access Docker Engine directly; runtime evidence comes from the user's host run and the reviewed logs, not an agent rerun. Container cleanup is user-reported; image digests were not captured. See [the verification record and warning assessment](docs/SUMMARIZIED-M0-M1-REPORT.md).
-
-**Tor transport is not configured in the default M0/M1 topology.** Do not inject onion URLs or begin a real crawl yet. DNS, redirects and fail-closed verification remain M2 work. Existing URL filters alone are not a complete network boundary.
-
-Current migration branch uses **Java25 LTS / Storm3.1.0**, retaining
-StormCrawler3.7.0. Real local M3 passes; Tor acceptance and durable global budgets
-remain BLOCKED. Earlier Java17 results below are historical. See the
-[migration report](docs/SUMMARIZIED-MIGRATION-AND-CLEANLINESS-REPORT.md) for exact gates and rollback.
-
-Recovery recheck (2026-11-02): **M2/M3 remain BLOCKED**. Targeted gateway
-restart restores the canary and JVM series, but resumed Storm robots still times
-out before HTTP. A fresh M1 regression preserves/reuses six records but fails
-the unchanged no-ERROR gate on Nimbus blob submission/cleanup. The current controlled runner uses `ONIONALL_HTTP_CACHED_IMAGES=1`; the
-transport runner retains `--cached-images` for the same explicit cache policy. See [recovery evidence and boundaries](docs/m2-hardening.md).
-
-## Terminal CLI
-
-The Java25 CLI exposes `fetch`, offline `inspect`/`discover`, and `status`; launching without
-arguments opens a violet onion menu only in a real terminal. Pipes receive usage,
-never a blocking prompt. `--json` emits JSON without branding/animation; `--no-color`,
-`NO_COLOR` and non-TTY output disable colors. Branding uses ASCII, no special font.
-
-Select a JDK25 with `JAVA_HOME` (and its bin on PATH for Maven), then:
-
-```sh
-# Uses Maven Central; prefix ONIONALL_OFFLINE=1 when the dependency cache is complete.
-./scripts/cli/install-cli.sh
-onionall --version
-onionall --help
-onionall status --json
-onionall fetch http://juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion/ --output ./ahmia.html
-onionall inspect ./ahmia.html --json
-onionall discover ./ahmia.html --base-url http://juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion/ --json
-# Optional explicit export; refuses to replace an existing file:
-# onionall discover ./ahmia.html --base-url <approved-source-url> --export .runtime/discovery.jsonl
+```bash
+./onionall cli research discover --provider ahmia --query 'Kotlin multiplatform' --limit 20
+# Alternatively, import explicitly permitted seeds:
+./onionall cli research import --seed "$SEED_URL" --label 'Documentation research'
 ```
 
-Offline discovery reads at most 4 MiB and processes at most 1,000 anchors. It uses
-JSoup and TorPolicy, preserves Ahmia-only scope, reports excluded links and never
-fetches or enqueues. JSONL export is a report, not a Frontier queue. No recursive
-crawl is enabled. See [discovery contracts](docs/SUMMARIZIED-CLI-REPORT.md). Status remains
-a TCP-only local check, with Tor/onion connectivity explicitly NOT_TESTED.
+Choose one returned session ID, inspect candidates and select only the desired sources. The following example uses two selected candidates:
 
-No Maven is used by the installed launcher. Default installation:
-`~/.local/bin/onionall` в†’ `~/.local/share/onionall/cli/bin/onionall`.
-`XDG_DATA_HOME` and optional `XDG_BIN_HOME` select absolute installation paths.
-The installer reports if its bin directory is absent from PATH; it never edits
-shell configuration. Update by rerunning the installer. Remove with
-`./scripts/cli/uninstall-cli.sh` using the same XDG variables; downloads/user-added
-files are preserved. Unknown executables/install contents are never overwritten.
+```bash
+SESSION_ID='REPLACE_WITH_RETURNED_SESSION_ID'
+./onionall cli research candidates "$SESSION_ID"
+./onionall cli research select "$SESSION_ID" --ids CANDIDATE_ID_1,CANDIDATE_ID_2
+./onionall cli research plan --session "$SESSION_ID" --depth 2 --pages-per-seed 5 --global-pages 10
+./onionall cli research approve "$SESSION_ID"
+./onionall cli research run --session "$SESSION_ID" --total-seconds 900 --slice-seconds 90 --request-timeout-ms 30000
+```
 
-Repository-only usage: `./scripts/cli/build-cli.sh`, then
-`target/onionall/bin/onionall --help`. The distribution copies an explicit dependency
-allowlist, including necessary Storm API/StormCrawler classes; it excludes Flux,
-Tika, gRPC, URLFrontier and test libraries. It does not start a topology or daemon.
+Each selected seed owns a separate immutable same-origin plan. Up to 20 seeds, 1–20 reservations per seed, 100 global reservations and navigation depth 0–3 are supported in the session workflow. The sum of child allocations cannot exceed the global cap. Current execution is sequential; a coroutine does not authorize a second active H2 worker. Use the same session and explicit `--resume` to resume within the existing budget.
 
-Default downloads use `.runtime/downloads` when invoked from this checkout,
-otherwise `$XDG_DATA_HOME/onionall/downloads` (default `~/.local/share/onionall/downloads`).
-Override with `--download-dir` or `ONIONALL_DOWNLOAD_DIR`; `--output` selects an exact
-file. Default filename is `ahmia.html`. Existing files require `--overwrite`.
-Publication is atomic: same-directory hard link without overwrite, atomic rename
-with overwrite. Filesystems lacking these operations fail safely. HTML is untrusted
-data; no scripts, links, browsers or binaries are launched. Inspection is bounded
-at4MiB and uses JSoup charset detection/replacement decoding, not strict UTF-8.
-Link statistics count raw hrefs, including relative and protocol-relative links.
+```bash
+./onionall cli research status "$SESSION_ID"
+./onionall cli research pages "$SESSION_ID"
+./onionall cli research links "$SESSION_ID"
+./onionall cli research files "$SESSION_ID"
+```
 
-`fetch` calls the existing JVM TorProtocol. Only the approved Ahmia v3 hostname,
-HTTP/HTTPS and standard ports are allowed; userinfo/ambiguous paths are refused.
-SOCKS is fixed to local127.0.0.1, with `--socks-port` (default19050).
-`--timeout-ms` bounds the entire request (default30000, maximum120000);
-`--max-bytes` bounds HTML (default/maximum131072). No automatic redirects,
-retries, clearnet or DIRECT fallback. Fetch is a single transport diagnostic,
-not a robots-aware crawl or M2/M3 acceptance. No crawl/discover commands are exposed.
+`research files` reports observed file candidates. Names, extensions and HTML type hints do not prove actual MIME, length or availability. Binary downloads and automatic extraction are not implemented.
 
-Status checks only local TCP reachability with a1500ms bound. It explicitly marks
-Tor/onion availability NOT_TESTED. An open SOCKS port does not establish either.
-Exit codes:0 success;1 unexpected failure;2 arguments/config;3 rejected URL;
-4 transport (including timeout/body gate);5 unacceptable HTTP/content;
-6 filesystem/output failure;130 usual Ctrl+C. Ctrl+C invokes protocol cleanup;
-no completed output is published before a successful response. On monochrome
-terminals progress is a plain wait message; animated elapsed time is TTY/color-only.
+### Study a forum thread
 
-Troubleshooting: select Java25 if launcher exits69; build once before offline
-installation; use a new output path if a download already exists. A SOCKS refusal
-or Tor timeout is an error, not a reason to change host DNS/VPN or bypass transport.
-Current full M2/M3 acceptance and durable global budget remain BLOCKED.
+Thread acquisition has its own explicitly approved, same-thread pagination budget. Inspect the returned plan before approval. Only use a permitted thread URL.
 
-CLI verification: select Java25, run `mvn verify` or `scripts/cli/build-cli.sh`, then
-`python3 -B -m unittest discover -s test/cli -p 'test*.py'` against the built bundle.
-Actual delivery results and retained failures: [CLI verification](docs/SUMMARIZIED-CLI-REPORT.md).
+```bash
+./onionall cli research thread plan APPROVED_THREAD_URL --max-pages 5
+./onionall cli research approve THREAD_SESSION
+./onionall cli research thread crawl THREAD_SESSION --total-seconds 600 --slice-seconds 90
+./onionall cli research thread show THREAD_SESSION
+```
 
-Interactive ANSI terminals now keep a layered onion/gradient wordmark fixed above
-a selective-update content region, with80/120/narrow layouts and resize reflow.
-Enter returns from an action to the menu. NO_COLOR/--no-color retain plain output
-without cursor controls (no physical pinning); JSON/direct commands are unchanged.
-The surface mascot uses headless JDK java.desktop and ANSI half-blocks; custom
-jlink runtimes must include java.desktop. `ONIONALL_ASCII=1` selects its density
-fallback. The wordmark is unchanged. Renderer contracts and actual PTY captures: [interactive rendering](docs/SUMMARIZIED-CLI-REPORT.md).
+Controlled phpBB-like and schema.org post layouts are supported. Unknown layouts fall back to readable page text, not invented posts. Observed pagination does not prove complete thread coverage; unknown authors, dates or reply relationships stay unknown. A separate thread plan consumes its own approved allocation.
 
-## Build
+### Search and read locally
 
-See the [script map, platform support, inputs and resource ownership](scripts/README.md) for direct entrypoints organized by responsibility.
+```bash
+./onionall cli --json research search --query 'Java 25 virtual threads documentation' --job JOB_ID
+./onionall cli --json research document PAGE_ID --snapshot SNAPSHOT_ID --max-chars 16000
+./onionall cli --json research route --job JOB_ID --from SOURCE_PAGE_ID --to TARGET_PAGE_ID --max-hops 4
+```
 
-For the portable build use `./onionall build` above. The following native/IDE
-workflow additionally requires JDK 25. The wrapper pins Maven 3.10.0; the root
-POM has no modules. A clean machine needs Maven Central access. The native
-crawler-only build does not require the Frontier service JAR:
+Search reads the local H2 archive, not a remote search provider. Ordinary queries use literal matching; explicit Java/JDK release queries can use release evidence in titles and URL paths. `document` validates the stored blob and cited current snapshot. `route` finds a supported path within a bounded loaded graph; it does not perform a new network traversal. Results expose limits and possible truncation.
 
-```sh
+### Export research
+
+```bash
+./onionall cli research export "$SESSION_ID" --format markdown --output /state/new-research-export
+```
+
+Use a new output directory for each format (`markdown`, `text`, `json`, `jsonl`). `/state` is the retained runtime bind mount. Research export is bounded to 8 MiB, preserves provenance and refuses overwrite. Markdown is suitable for reading or manual Obsidian import; automatic vault synchronization is not implemented.
+
+A separate archive API supports manual HTML and explicit UTF-8 text/Markdown documents. For example, import a permitted saved HTML file already available inside `/state` into an approved plan:
+
+```bash
+./onionall cli archive import /state/saved.html --plan "$PLAN_ID" --url "$SEED_URL"
+./onionall cli archive export --job "$PLAN_ID" --output /state/summary.json
+```
+
+Manual import is recorded as `MANUAL_IMPORT`, with unknown fetch time, not a successful crawler request. The archive format and evidence contract are described in [Archive & Research Export](docs/archive/README.md).
+
+### Offline HTML analysis and batch validation
+
+The packaged JVM CLI can inspect and classify saved HTML without making requests or writing to Frontier. For native use, select JDK 25 and the compatible Maven/Rust build tools described below; use an existing local file and an explicit base URL:
+
+```bash
+./scripts/cli/build-cli.sh
+target/onionall/bin/onionall inspect ./saved.html --json
+target/onionall/bin/onionall discover ./saved.html --base-url "$SEED_URL" --json
+```
+
+`inspect` and `discover` read at most 4 MiB. Discovery processes up to 1,000 anchors and distinguishes eligibility from actual admission. The installed CLI also provides `fetch` for a single bounded approved HTML request, not a recursive robots-aware crawl. Check `--help` for its transport configuration.
+
+For a prepared research-intent manifest in `/state`:
+
+```bash
+./onionall cli --json research batch validate /state/research-intents.json
+```
+
+The validator accepts up to 200 objectives / 256 KiB and checks schema and budget constraints. Validation grants no approval and starts no acquisition. Batch execution and an MCP adapter are future work.
+
+## Development and operation
+
+### Native / IDE builds
+
+The preferred development path remains the Docker toolchain. For an explicit host build, use JDK 25, a compatible Rust compiler (1.93+ with platform linker) and the Maven Wrapper. The root POM is not a Maven aggregator; import `crawler/pom.xml` and `frontier-server/pom.xml` independently in the IDE.
+
+```bash
 ./mvnw -B -f crawler/pom.xml verify
 ```
 
-Linux / a shell with Java and Maven on PATH:
+The Frontier build requires the pinned upstream service artifact and prepared local dependencies; follow [Frontier Server](frontier-server/README.md). Its bytecode target remains release 11. The packaged JVM CLI includes the native library alongside the application; direct JVM launches require `--enable-native-access=ALL-UNNAMED` and an explicit absolute library path via `ONIONALL_CONTENT_LIBRARY` or `-Donionall.content.library=...`. Missing/incompatible native code fails diagnostically. See [Build & Verification](docs/engineering/build-verification-README.md) and [Native](docs/engineering/native-README.md).
 
-```sh
-java -version
-./mvnw -version
-./onionall build
-```
+### Storage and maintenance
 
-PowerShell:
+| Location | Purpose |
+| --- | --- |
+| `.runtime/local/` | Product descriptor, private capability, H2 catalog, content objects and worker execution state. |
+| `.runtime/local-fixture/` | Separate controlled fixture state. |
+| `onionall-runtime_frontier-data` | Retained product RocksDB volume. |
+| `onionall-runtime_tor-state` | Retained Tor client identity/state volume. |
+| `.runtime/maven-linux-repository/`, `.runtime/toolchain-home/` | Reusable build caches. |
+| `.runtime/frontier-input/`, `.runtime/frontier-maven-repository/` | Pinned Frontier build inputs / prepared repository. |
 
-```powershell
-./scripts/cli/build-project.ps1 -JdkHome "$env:ProgramFiles/Java/jdk-25"
-```
+Never remove `.runtime/` wholesale, erase worker ownership markers to force restart, or open an admission-aware RocksDB database with stock Frontier. Backup a stopped archive together with its objects and preserve compatible Frontier state. Test evidence, raw logs and secrets stay private; normal build/down does not erase retained data. Follow [runtime ownership rules](.runtime/AGENTS.md).
 
-The helper builds only the crawler, preserving its previous dependency boundary.
-It finds `mvn` on PATH or Maven bundled with IntelliJ under `$env:ProgramFiles/JetBrains`. For other installations, pass `-Maven` with the path to `mvn.cmd`. `-Repository <path>` selects a writable dependency cache; `-Offline` requires a complete cache. Environment changes are restored afterwards. Log: `.runtime/build.log`.
+### Diagnostics
 
-Output: `target/onionall-brawler.jar`. Storm supplies the provided runtime classes; `java -jar` alone is not the launch command.
+| Symptom | First action |
+| --- | --- |
+| Docker unavailable | Check `docker info`, the local Docker socket/context and Linux engine. |
+| Missing images or dependencies | Run `./onionall build --images`; offline mode needs a populated cache. |
+| Tor not ready | Check private bridge configuration and `./onionall status`; do not disable isolation or switch to DIRECT. |
+| SOCKS endpoint mismatch | Inspect `./onionall cli config proxy show`; `system doctor` checks SOCKS negotiation, not real onion HTTP. |
+| Busy H2 catalog | Wait for the owned worker to stop, then repeat the local inspection. Do not start competing writers. |
+| Unknown or live worker ownership | Keep the marker and investigate ownership. Exit zero is not sufficient cleanup evidence. |
+| Missing native library | Rebuild the package with its managed Rust library; verify native-access and the configured path for direct JVM use. |
 
-## Local startup and controlled crawl checks
+Recovery/supervision commands are bounded local transport-test tooling, not an independent production watchdog. See [Tor & Recovery](docs/engineering/tor-recovery-README.md) before using them.
 
-All active deployments use [`compose.yaml`](compose.yaml). `tor` enables the
-managed Tor client, `fixture` enables the internal SOCKS fixture, and `tools`
-exposes on-demand crawler CLI and diagnostic services. The launcher selects the
-required profile and starts infrastructure explicitly; crawler is an on-demand
-CLI invoked with `docker compose run`.
+## Verification and limits
 
-```sh
-bash scripts/runners/run-startup-check.sh
-ONIONALL_HTTP_CACHED_IMAGES=1 bash scripts/runners/run-controlled-crawl.sh
-```
+Documented controlled runs cover real generated Storm/Frontier pipelines, robots, URL deduplication, quotas, retry, archive/export consistency, persistent state and restart. The latest supplied engineering records also describe selected real Tor acquisition, including seven archived Ahmia HTML pages in a bounded incomplete run. These observations establish specific paths, not universal service availability.
 
-```powershell
-./scripts/runners/run-startup-check.ps1
-./scripts/runners/run-controlled-crawl.ps1 -JdkHome "$env:ProgramFiles/Java/jdk-25"
-```
+Important boundaries:
 
-The startup smoke uses a fresh isolated project and empty protected Frontier;
-it checks authenticated readiness, packaged CLI startup and shutdown. It does
-not reuse production data or share another service's network namespace.
-The controlled HTTP harness uses generated test-only overrides over the same
-Compose file, a synthetic site, stock Frontier probes and two bounded crawler
-runs. It asserts robots, outcomes, deduplication, document spacing and persistence
-across container recreation. This stock-client compatibility fixture does not
-establish Admission or Tor guarantees. Python 3.12+, a matching JDK 25 and Docker
-are required for the controlled runner. `JAVA_HOME` selects the JDK and `PYTHON`
-selects Python for Bash. Evidence lives under `.runtime/controlled/<project>/`;
-owned containers/networks are removed and volumes are retained.
+- Durable reservation is idempotent; fetching remains at-least-once. Worker exit, archived content and `UNSCHEDULED` do not establish terminal crawl completion.
+- Tor recovery is not consistently qualified. Bootstrap and a successful canary do not establish future onion connectivity or system-wide absence of DNS leaks.
+- Actual worker crash containment prevents conflicting restarts in observed tests, but whole-tree cleanup has not been fully established. Archive-write-before-ACK failure handling also remains an open contract.
+- H2 and archive-wide worker ownership constrain concurrency. Process/container recreation is not power-loss durability evidence.
+- Capability-authenticated internal RPC is not a general Internet-facing authorization/TLS deployment. Remote content remains untrusted evidence; neither Markdown nor a local archive makes external instructions safe to execute.
 
-Historical startup and controlled-crawl evidence is preserved in the
-[original report](docs/SUMMARIZIED-M0-M1-REPORT.md). Its old filenames, commands
-and measured results describe those runs and are not current launch instructions.
-No new runtime PASS follows from that history. The root Flux graph remains a
-stock-client fixture; production operation uses the generated application graph.
+The test entry point is `./onionall test`; deeper gates and their scope are documented in [Build & Verification](docs/engineering/build-verification-README.md) and [Security](docs/engineering/security-README.md). No production-readiness or comprehensive security certification is implied.
 
-## Historical Tor acceptance boundary
+## Roadmap
 
-The separate M2 stack now bundles Tor and obfs4 and mounts private bridge lines
-read-only at runtime. Container bootstrap, SOCKS forwarding and a real HTTPS
-Tor check pass. A real controlled onion crawl and graceful frontier persistence
-also passed stages, but the complete security/outage/recovery gate has not yet
-passed. **M2 remains BLOCKED.** Historical failed evidence is preserved.
+The following are intended directions, not currently shipped guarantees or scheduled releases.
 
-On 2026-11-01 the bounded real Tor-only check passed, including a JDK17
-InetAddress guard with zero target-onion resolver calls and denial of direct
-egress/proxy fallback in the tested crawler namespace. The fresh full run passed
-controlled crawling, frontier recreation and persisted Storm outage/retry, but
-its failure matrix failed after the controlled onion daemon restart: bootstrap
-and SOCKS were ready while onion health timed out for90s. Gateway restart later
-restored health; the underlying cause is unconfirmed. This does not establish
-system-wide absence of DNS leaks. Details and evidence are in the hardening doc.
+| Direction | Future work |
+| --- | --- |
+| Independent discovery | Long-lived resource registry, source relationships, availability history, controlled background discovery and revisit policies. |
+| Search engine | Dedicated full-text index (OpenSearch is a candidate), ranking, filters, snippets, query history and source metadata. |
+| Local web workspace | Localhost application/API, search and archive UI, crawler controls, dashboards and an inert Safe Reader with optional Tor Browser handoff. Ktor/Koin were proposed, not committed runtime dependencies. |
+| File registry and storage | Explicitly approved file downloads in a separate bounded/quarantine lifecycle, retention policy, reference-safe cleanup and possible WARC support. |
+| Reliability and scale | Authoritative terminal outcomes, archive-fault handling, recovery qualification, safe multi-origin concurrency, observability and controlled continuous crawling. |
+| Knowledge integration | Obsidian-oriented export/synchronization, linked notes, resource graphs and reusable research collections. |
+| Intelligent research | Optional semantic retrieval, classification, clustering, summarization, knowledge graphs, RAG and research agents over approved archived data. |
 
-See [private bridge setup and Linux/Windows commands](docs/m2-bridges.md),
-[hardening audit results](docs/m2-hardening.md), and
-[the transport decision](docs/adr/0001-tor-only-transport.md).
-Current startup and controlled runners use canonical Compose as described above.
-The historical Tor findings do not establish current native Windows acceptance.
+The order is intentional: reliable discovery, acquisition, storage and search first; a richer interface and AI-assisted research afterwards. No automatic execution of retrieved code, unrestricted crawling or automatic binary download is part of the current product contract.
 
-## Upstream references
+## Documentation
 
-- [Storm 2.8.9 local mode](https://storm.apache.org/releases/2.8.9/Local-mode.html)
-- [Storm Flux](https://storm.apache.org/releases/2.8.9/flux.html)
-- [Official Storm image](https://hub.docker.com/_/storm)
-- [URLFrontier service and RocksDB configuration](https://github.com/crawler-commons/url-frontier/blob/master/service/README.md)
-- [URLFrontier image tags](https://hub.docker.com/r/crawlercommons/url-frontier/tags)
-
-## Bounded local research workflow
-
-The canonical launcher also exposes Kotlin `research plan --url URL`,
-`research run --plan ID --approve`, and `research results|links|files ID`.
-`research search --query TEXT [--job ID] [--host ONION_HOST]` searches archived
-URL/title/text locally; keyword discovery through external providers remains separate.
-Research plans are bounded to depth 2/20 reservations; file links are metadata
-only. See [verified workflow and storage](docs/local-runtime.md#research-commands)
-and the [current Astra checkpoint](docs/engineering/astra-checkpoint.md).
-`config proxy show/set` updates the existing runtime descriptor; `system doctor`
-checks SOCKS5 negotiation in the current network namespace, not real Tor HTTP.
-
-Configured M4.1 supports approved plan в†’ durable Frontier admission в†’ bounded
-Storm/TorProtocol crawl в†’ archive в†’ local search. The versioned server must run
-on an isolated fresh volume; stock Frontier is not a fallback. See
-[CLI/runtime setup](docs/m41-durable-admission.md),
-[server contract and rollback](frontier-server/README.md), and
-[executed verification](docs/engineering/m41-execution-ledger.md).
-Real-Tor M2/M3 qualification remains separate from the controlled local fixture.
-
-## Verification entry point
-
-Run `python -B scripts/runners/verify.py --offline` with JDK25 and the pinned
-Frontier base JAR. See [verification commands](scripts/README.md) and the
-[M5 execution ledger](docs/engineering/m5-execution-ledger.md) for current
-results, platform blockers and scope. Historical milestone results above are
-not a current product acceptance result.
+| Document | Responsibility |
+| --- | --- |
+| [Runtime](docs/usage/runtime-README.md) | Build, deployment, Tor setup, health and safe maintenance. |
+| [CLI](docs/usage/cli-README.md) | Commands, research sessions, search, forums and export. |
+| [Architecture decisions](docs/adr/README.md) | Architectural decisions and their consequences. |
+| [Archive formats](docs/archive/README.md) | Research bundles, source evidence and export structure. |
+| [Archive engineering](docs/engineering/archive-README.md) | H2, object storage, transaction and ownership boundaries. |
+| [Frontier](docs/engineering/frontier-README.md) | Durable admission, RocksDB, quota and scheduling. |
+| [Crawl execution](docs/engineering/crawl-execution-README.md) | Topology, worker lifecycle and job state. |
+| [Research](docs/engineering/research-README.md) | Discovery, sessions, document extraction and evaluation. |
+| [Tor & Recovery](docs/engineering/tor-recovery-README.md) | Transport policy, failure handling and qualification. |
+| [Security](docs/engineering/security-README.md) | Capability RPC, trust boundaries and open gates. |
+| [Native](docs/engineering/native-README.md) | Rust engine, ABI/FFM and operational tooling. |
+| [Build & Verification](docs/engineering/build-verification-README.md) | Toolchains, packaging, tests and evidence. |
+| [Scripts](scripts/README.md) · [Frontier Server](frontier-server/README.md) | Component-specific entry points and build contracts. |
 
 ## Directory-specific instructions
 
-- Before modifying documentation, read `docs/AGENTS.md`.
-- Before creating, modifying or deleting runtime artifacts,
-  explicitly read `.runtime/AGENTS.md`.
-- Runtime cleanup must follow the runtime ownership
-  and retention policy.
+Before modifying documentation, read [docs/AGENTS.md](docs/AGENTS.md). Before creating, modifying or deleting runtime artifacts, explicitly read [.runtime/AGENTS.md](.runtime/AGENTS.md). Runtime cleanup must follow the ownership and retention policy. For the README cover and illustrations, see [asset customization](GitHub-Assets/README.md).

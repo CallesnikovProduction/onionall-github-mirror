@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 528" width="1200" height="528" role="img" aria-labelledby="title desc">
+<title id="title">Under the surface — architecture</title><desc id="desc">CLI controls approved crawl execution, which reserves with Frontier and launches StormCrawler. Storm exchanges leases and statuses with Frontier, fetches via Tor, and archives snapshots. Archive and Research use Rust rendering.</desc>
+<defs><linearGradient id="node" x2="0" y2="1"><stop stop-color="#2a2039"/><stop offset="1" stop-color="#191723"/></linearGradient>
+<pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".8" fill="#4b3a5b"/></pattern>
+<marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse"><path d="M0 0L6 3L0 6Z" fill="#b59bd1"/></marker>
+<style>@media (prefers-reduced-motion: reduce){.motion{display:none}}</style></defs>
+<rect x="1" y="1" width="1198" height="526" rx="23" fill="#101019" stroke="#483650" stroke-width="2"/>
+<rect x="15" y="15" width="1170" height="498" rx="17" fill="url(#grid)" opacity=".5"/>
+<text x="34" y="33" fill="#a68ac9" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="13" font-weight="500" text-anchor="start">02 / SYSTEM DESIGN</text>
+<text x="34" y="69" fill="#eee8fa" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="32" font-weight="700" text-anchor="start">Under the surface.</text>
+<text x="1166" y="33" fill="#a68ac9" font-family="ui-monospace,SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="13" font-weight="500" text-anchor="end">LOCAL RUNTIME</text>
+<path d="M600 112 L600 160" fill="none" stroke="#9273b4" stroke-width="2" marker-end="url(#arrow)"/>
+<path class="motion" d="M600 112 L600 160" pathLength="100" fill="none" stroke="#e3c5ff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="18 82"><animate attributeName="stroke-dashoffset" from="100" to="0" dur="3.6s" repeatCount="indefinite"/></path>
+<text x="676" y="140" fill="#c3a9db" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">plan / approve</text>
+<path d="M735 199 L878 199" fill="none" stroke="#9273b4" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<path class="motion" d="M735 199 L878 199" pathLength="100" fill="none" stroke="#e3c5ff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="18 82"><animate attributeName="stroke-dashoffset" from="100" to="0" dur="3.6s" repeatCount="indefinite"/></path>
+<text x="806" y="188" fill="#c3a9db" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">reserve / read</text>
+<path d="M600 238 L600 310" fill="none" stroke="#9273b4" stroke-width="2" marker-end="url(#arrow)"/>
+<path class="motion" d="M600 238 L600 310" pathLength="100" fill="none" stroke="#e3c5ff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="18 82"><animate attributeName="stroke-dashoffset" from="100" to="0" dur="3.6s" repeatCount="indefinite"/></path>
+<text x="555" y="278" fill="#c3a9db" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">launch</text>
+<path d="M1017 238 L1017 270 L712 270 L712 310" fill="none" stroke="#9273b4" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<path class="motion" d="M1017 238 L1017 270 L712 270 L712 310" pathLength="100" fill="none" stroke="#e3c5ff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="18 82"><animate attributeName="stroke-dashoffset" from="100" to="0" dur="3.6s" repeatCount="indefinite"/></path>
+<text x="859" y="260" fill="#c3a9db" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">lease / status</text>
+<path d="M465 349 L322 349" fill="none" stroke="#9273b4" stroke-width="2" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<path class="motion" d="M465 349 L322 349" pathLength="100" fill="none" stroke="#e3c5ff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="18 82"><animate attributeName="stroke-dashoffset" from="100" to="0" dur="3.6s" repeatCount="indefinite"/></path>
+<text x="393" y="338" fill="#c3a9db" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">bounded fetch</text>
+<path d="M735 349 L878 349" fill="none" stroke="#9273b4" stroke-width="2" marker-end="url(#arrow)"/>
+<path class="motion" d="M735 349 L878 349" pathLength="100" fill="none" stroke="#e3c5ff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="18 82"><animate attributeName="stroke-dashoffset" from="100" to="0" dur="3.6s" repeatCount="indefinite"/></path>
+<text x="806" y="338" fill="#c3a9db" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">snapshots</text>
+<path d="M1017 388 L1017 435" fill="none" stroke="#9273b4" stroke-width="2" marker-end="url(#arrow)"/>
+<text x="1067" y="416" fill="#c3a9db" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">render</text>
+<rect x="465" y="40" width="270" height="72" rx="13" fill="url(#node)" stroke="#664f80" stroke-width="1.4"/>
+<text x="600.0" y="72.0" fill="#eee8fa" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="23" font-weight="650" text-anchor="middle">Onionall CLI</text>
+<text x="600.0" y="96.0" fill="#b7a2cd" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">Research / local control</text>
+<rect x="465" y="160" width="270" height="78" rx="13" fill="url(#node)" stroke="#664f80" stroke-width="1.4"/>
+<text x="600.0" y="195.0" fill="#eee8fa" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="23" font-weight="650" text-anchor="middle">Crawl execution</text>
+<text x="600.0" y="219.0" fill="#b7a2cd" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">Approval / admission / worker</text>
+<rect x="878" y="160" width="278" height="78" rx="13" fill="url(#node)" stroke="#664f80" stroke-width="1.4"/>
+<text x="1017.0" y="195.0" fill="#eee8fa" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="23" font-weight="650" text-anchor="middle">URLFrontier</text>
+<text x="1017.0" y="219.0" fill="#b7a2cd" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">RocksDB / quota / scheduling</text>
+<rect x="465" y="310" width="270" height="78" rx="13" fill="url(#node)" stroke="#664f80" stroke-width="1.4"/>
+<text x="600.0" y="345.0" fill="#eee8fa" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="23" font-weight="650" text-anchor="middle">StormCrawler</text>
+<text x="600.0" y="369.0" fill="#b7a2cd" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">Fetcher / parser / status</text>
+<rect x="44" y="310" width="278" height="78" rx="13" fill="url(#node)" stroke="#664f80" stroke-width="1.4"/>
+<text x="183.0" y="345.0" fill="#eee8fa" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="23" font-weight="650" text-anchor="middle">Tor gateway</text>
+<text x="183.0" y="369.0" fill="#b7a2cd" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">TorProtocol / SOCKS5 / Tor</text>
+<rect x="878" y="310" width="278" height="78" rx="13" fill="url(#node)" stroke="#664f80" stroke-width="1.4"/>
+<text x="1017.0" y="345.0" fill="#eee8fa" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="23" font-weight="650" text-anchor="middle">Archive &amp; Research</text>
+<text x="1017.0" y="369.0" fill="#b7a2cd" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">H2 / content-addressed blobs</text>
+<rect x="878" y="435" width="278" height="66" rx="13" fill="url(#node)" stroke="#664f80" stroke-width="1.4"/>
+<text x="1017.0" y="464.0" fill="#eee8fa" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="23" font-weight="650" text-anchor="middle">Rust content engine</text>
+<text x="1017.0" y="488.0" fill="#b7a2cd" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="middle">Java FFM / readable rendering</text>
+<text x="44" y="472" fill="#cab8df" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="19" font-weight="500" text-anchor="start">Ownership and data flow (simplified)</text>
+<text x="44" y="495" fill="#91849f" font-family="system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="400" text-anchor="start">Local CLI reads archive data; Frontier owns scheduling.</text>
+</svg>
