@@ -71,4 +71,4 @@ docker-compose.override.yaml
 
 # Common
 assets/
-graphify-out/
+/graphify-out/
