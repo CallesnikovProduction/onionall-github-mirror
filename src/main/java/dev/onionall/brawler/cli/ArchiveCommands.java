@@ -22,6 +22,31 @@ import picocli.CommandLine.*;
 public final class ArchiveCommands {
 
     /**
+     * <b>Даёт Kotlin owner единственный долгоживущий ArchiveStore.</b>
+     * <p>Только bridge порядка компиляции; worker callbacks пока используют прежний путь.
+     * @author Стефан Колесников
+     * @author GPT-6.1 Sol
+     */
+    static dev.onionall.brawler.research.ArchiveTaskOwner.Backend owner(Onionall root) {
+        final ArchiveStore archive;
+        try { archive = store(root); }
+        catch (IOException e) { throw new java.io.UncheckedIOException(e); }
+        return new dev.onionall.brawler.research.ArchiveTaskOwner.Backend() {
+            public boolean exists(String id) throws IOException { return archive.researchSessionExists(id); }
+            public Map<String, Object> load(String id) throws IOException { return archive.researchSession(id); }
+            public Map<String, Object> create(Map<String, ? extends Object> value) throws IOException {
+                return archive.createResearchSession(value);
+            }
+            public Map<String, Object> save(String id, long revision, Map<String, ? extends Object> value) throws IOException {
+                return archive.updateResearchSession(id, revision, value);
+            }
+            public Map<String, Object> page(String id) throws IOException { return archive.page(id); }
+            public Map<String, Object> document(String id) throws IOException { return archive.researchDocument(id); }
+            public void close() throws IOException { archive.close(); }
+        };
+    }
+
+    /**
      * <b>Связывает Kotlin research-команды с существующими Java services.</b>
      * <p>Только адаптер компиляционной границы; admission, persistence и scheduling не дублируются.
      * @author Стефан Колесников

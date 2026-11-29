@@ -562,6 +562,10 @@ public final class Onionall implements Callable<Integer> {
         CommandLine cli = new CommandLine(root).setOut(out).setErr(err)
             .setColorScheme(CommandLine.Help.defaultColorScheme(CommandLine.Help.Ansi.OFF));
         cli.addSubcommand("research", new ResearchCommands(ArchiveCommands.research(root), ArchiveCommands.sessions(root)));
+        cli.addSubcommand("owner", new OwnerCommands(() -> ArchiveCommands.owner(root), value -> {
+            try { root.print(new LinkedHashMap<>(value)); }
+            catch (IOException e) { throw new UncheckedIOException(e); }
+        }));
         var runtimeCommands = new RuntimeCommands(value -> root.print(new LinkedHashMap<>(value)));
         cli.addSubcommand("config", runtimeCommands.config());
         cli.addSubcommand("system", runtimeCommands.system());
