@@ -321,3 +321,11 @@ Frontier base JAR. See [verification commands](scripts/README.md) and the
 [M5 execution ledger](docs/engineering/m5-execution-ledger.md) for current
 results, platform blockers and scope. Historical milestone results above are
 not a current product acceptance result.
+
+## Directory-specific instructions
+
+- Before modifying documentation, read `docs/AGENTS.md`.
+- Before creating, modifying or deleting runtime artifacts,
+  explicitly read `.runtime/AGENTS.md`.
+- Runtime cleanup must follow the runtime ownership
+  and retention policy.

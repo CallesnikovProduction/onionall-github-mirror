@@ -1,0 +1,1 @@
+{"finding":"REC-09 restart containment","platform":"Linux","jdk":"25.0.5","observed_at":"2026-11-24T20:45:55.520156082Z","owner_exit_code":137,"owner_alive":false,"child_alive":true,"lock_held":false,"child_listener_reachable":true,"admission_tripwire_calls":0,"second_crawler_launched":false,"frontier_mutated":false}

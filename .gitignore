@@ -1,6 +1,7 @@
 # Maven
 target/
-.runtime/
+/.runtime/*
+!/.runtime/AGENTS.md
 __pycache__/
 *.pyc
 pom.xml.tag
