@@ -31,6 +31,10 @@ if [[ ${1:-} == --test ]]; then
     java --enable-native-access=ALL-UNNAMED -cp "$classpath" crawlercommons.urlfrontier.service.rocksdb.AdmissionAmbiguousRpcConformance "$stage/ambiguous-rpc-db" > "$stage/ambiguous-rpc.log" 2>&1
     java --enable-native-access=ALL-UNNAMED -cp "$classpath" crawlercommons.urlfrontier.service.rocksdb.RecoveryCountersConformance "$stage/recovery-db" > "$stage/recovery.log" 2>&1
     java --enable-native-access=ALL-UNNAMED -cp "$classpath" crawlercommons.urlfrontier.service.rocksdb.AdmissionStateConformance "$stage/state-db" > "$stage/state.log" 2>&1
+    java -cp "$classpath" crawlercommons.urlfrontier.service.memory.MemoryConversionConformance > "$stage/memory-conversion.log" 2>&1
+    mkdir -p "$stage/build-tool-classes"
+    javac -d "$stage/build-tool-classes" build-support/FrontierBuild.java build-support/FrontierBuildConformance.java
+    java -cp "$stage/build-tool-classes" FrontierBuildConformance "$stage"
 fi
 cp -- "$stage/urlfrontier-admission.jar" "$module/target/urlfrontier-admission.jar"
 sha256sum "$baseline" "$module/target/urlfrontier-admission.jar" > "$stage/artifacts.sha256"

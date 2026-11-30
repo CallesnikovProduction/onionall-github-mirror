@@ -117,12 +117,41 @@ public class FrontierBuild {
         ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
         if (log == null) builder.inheritIO(); else builder.redirectOutput(log.toFile());
         Process process = builder.start();
-        if (!process.waitFor(180, TimeUnit.SECONDS)) {
-            process.descendants().forEach(ProcessHandle::destroyForcibly);
-            process.destroyForcibly();
-            throw new IllegalStateException("Build subprocess timed out; log: " + log);
+        try {
+            if (!process.waitFor(180, TimeUnit.SECONDS)) {
+                terminate(process);
+                throw new IllegalStateException("Build subprocess timed out; log: " + log);
+            }
+            require(process.exitValue() == 0, "Build subprocess exit " + process.exitValue() + "; log: " + log);
+        } catch (InterruptedException interrupted) {
+            try {
+                terminate(process);
+            } finally {
+                Thread.currentThread().interrupt();
+            }
+            throw interrupted;
         }
-        require(process.exitValue() == 0, "Build subprocess exit " + process.exitValue() + "; log: " + log);
+    }
+
+    /** Stops only this build's owned process tree and bounds direct-child reaping to five seconds. */
+    static void terminate(Process process) {
+        process.descendants().forEach(ProcessHandle::destroyForcibly);
+        process.destroyForcibly();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        boolean interrupted = false;
+        try {
+            while (process.isAlive()) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) throw new IllegalStateException("Build subprocess could not be reaped");
+                try {
+                    process.waitFor(remaining, TimeUnit.NANOSECONDS);
+                } catch (InterruptedException again) {
+                    interrupted = true;
+                }
+            }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
     }
 
     static String jdk(String executable) {
@@ -143,6 +172,17 @@ public class FrontierBuild {
             run(command, evidence.resolve(name + ".log"));
             System.out.println(name + " PASS");
         }
+        run(List.of(jdk("java"), "-cp", cp,
+                "crawlercommons.urlfrontier.service.memory.MemoryConversionConformance"),
+                evidence.resolve("memory-conversion.log"));
+        System.out.println("MemoryConversionConformance PASS");
+        Path toolingClasses = evidence.resolve("build-tool-classes");
+        Files.createDirectories(toolingClasses);
+        run(List.of(jdk("javac"), "-d", toolingClasses.toString(),
+                module.resolve("build-support/FrontierBuild.java").toString(),
+                module.resolve("build-support/FrontierBuildConformance.java").toString()), null);
+        run(List.of(jdk("java"), "-cp", toolingClasses.toString(),
+                "FrontierBuildConformance", evidence.toString()), null);
         System.out.println("Conformance evidence: " + evidence);
     }
 
@@ -156,7 +196,14 @@ public class FrontierBuild {
     }
 
     public static void main(String[] args) throws Exception {
-        require(args.length >= 2, "Usage: FrontierBuild.java prepare <pinned-JAR> <module> | verify/test/package <module> [resolved-dependency-JAR]");
+        String usage = "Usage: FrontierBuild.java prepare <pinned-JAR> <module> | verify <module> [resolved-dependency-JAR] | test/package <module>";
+        require(args.length > 0, usage);
+        switch (args[0]) {
+            case "prepare": require(args.length == 3, usage); break;
+            case "verify": require(args.length == 2 || args.length == 3, usage); break;
+            case "test": case "package": require(args.length == 2, usage); break;
+            default: throw new IllegalArgumentException("Unknown command: " + args[0]);
+        }
         Path module = Path.of(args[args[0].equals("prepare") ? 2 : 1]).toAbsolutePath().normalize();
         switch (args[0]) {
             case "prepare": prepare(Path.of(args[1]).toAbsolutePath().normalize(), module); break;

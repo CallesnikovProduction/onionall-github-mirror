@@ -17,6 +17,9 @@ import java.time.Instant;
  */
 class InternalURL implements Comparable<InternalURL>, Serializable {
 
+    // Preserve the upstream serialized identity when changing non-private helper methods.
+    private static final long serialVersionUID = -5236652182334996991L;
+
     public long nextFetchDate;
     public String url;
     public byte[] serialised;
@@ -32,10 +35,10 @@ class InternalURL implements Comparable<InternalURL>, Serializable {
      * Returns the key if any, whether it is a discovered URL or not and an internal
      * object to represent it
      **/
-    public static Object[] from(URLItem i) {
+    static Parsed from(URLItem i) {
         InternalURL iu = new InternalURL();
         URLInfo info;
-        Boolean disco = Boolean.TRUE;
+        boolean disco = true;
         if (i.hasDiscovered()) {
             info = i.getDiscovered().getInfo();
             iu.nextFetchDate = Instant.now().getEpochSecond();
@@ -43,13 +46,29 @@ class InternalURL implements Comparable<InternalURL>, Serializable {
             KnownURLItem known = i.getKnown();
             info = known.getInfo();
             iu.nextFetchDate = known.getRefetchableFromDate();
-            disco = Boolean.FALSE;
+            disco = false;
         }
         // keep the whole original serialization into memory
         iu.serialised = info.toByteArray();
         iu.url = info.getUrl();
         iu.crawlID = info.getCrawlID();
-        return new Object[] {info.getKey(), disco, iu};
+        return new Parsed(info.getKey(), disco, iu);
+    }
+
+    /** Named conversion result; queue policy stays in MemoryFrontierService.
+     * @author Стефан Колесников
+     * @author GPT-6.1 Sol
+     */
+    static final class Parsed {
+        final String key;
+        final boolean discovered;
+        final InternalURL url;
+
+        private Parsed(String key, boolean discovered, InternalURL url) {
+            this.key = key;
+            this.discovered = discovered;
+            this.url = url;
+        }
     }
 
     @Override

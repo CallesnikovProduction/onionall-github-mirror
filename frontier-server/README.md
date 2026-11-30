@@ -71,6 +71,16 @@ Build with JDK25 (server source is compiled with release11):
 JAVA_HOME=<JDK25> URLFRONTIER_BASE_JAR=<pinned-service.jar> bash frontier-server/build.sh --test
 ```
 
+`build-support/FrontierBuild.java` is JDK-only bootstrap tooling, deliberately
+outside production sources: `prepare` must run before Maven can resolve its
+pinned runtime dependency. It is not shipped as an application class. The
+`UPSTREAM-SHA256` manifest records original upstream sources, not local adaptations.
+
+Both Maven `verify` and `build.sh --test` run the seven Admission/recovery drivers,
+plus memory URL conversion and build-tool argument/subprocess lifecycle checks.
+All checks use fresh retained directories under `target/`; they never open the
+canonical runtime database.
+
 The test option needs local loopback sockets for real gRPC auth conformance.
 Every build uses a unique ignored target directory, retaining logs and fresh test
 DBs. Output: frontier-server/target/urlfrontier-admission.jar. Launch main class

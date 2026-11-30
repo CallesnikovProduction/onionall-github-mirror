@@ -92,15 +92,15 @@ public class MemoryFrontierService extends AbstractFrontierService {
     @Override
     protected AckMessage.Status putURLItem(URLItem value) {
 
-        Object[] parsed = InternalURL.from(value);
+        InternalURL.Parsed parsed = InternalURL.from(value);
 
-        String key = (String) parsed[0];
-        Boolean discovered = (Boolean) parsed[1];
-        InternalURL iu = (InternalURL) parsed[2];
+        String key = parsed.key;
+        boolean discovered = parsed.discovered;
+        InternalURL iu = parsed.url;
 
         putURLs_urls_count.inc();
 
-        putURLs_discovered_count.labels(discovered.toString().toLowerCase()).inc();
+        putURLs_discovered_count.labels(Boolean.toString(discovered)).inc();
 
         // has a queue key been defined? if not use the hostname
         if (key.equals("")) {
