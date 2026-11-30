@@ -93,6 +93,10 @@ public class FrontierBuild {
             for (ZipEntry entry : Collections.list(original.entries())) {
                 if (replaced(entry.getName())) {
                     String top = entry.getName().split("\\$", 2)[0].replaceAll("\\.class$", "") + ".java";
+                    // The pinned upstream binary spells Heartbeat as Hearbeat.
+                    if (top.equals(SERVICE + "cluster/Hearbeat.java")) {
+                        top = SERVICE + "cluster/Heartbeat.java";
+                    }
                     require(Files.isRegularFile(module.resolve("src/main/java").resolve(top)), "Unvendored service class: " + entry.getName());
                     continue;
                 }
