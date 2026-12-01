@@ -13,12 +13,9 @@ public class QueueMetadata implements QueueInterface {
 
     public QueueMetadata() {}
 
-    /** Observation only: unlike getInProcess/isHeld this never removes expired leases. */
-    public synchronized java.util.Set<String> heldURLsAt(long now) {
-        return new java.util.HashSet<>(leaseExpiriesAt(now).keySet());
-    }
-
-    public synchronized java.util.Map<String, Long> leaseExpiriesAt(long now) {
+    public synchronized java.util.Map<String, Long> leaseExpiresAt(
+            long now
+    ) {
         java.util.Map<String, Long> result = new java.util.HashMap<>();
         if (beingProcessed != null) beingProcessed.forEach((url, until) -> {
             if (until > now) result.put(url, until);
@@ -27,10 +24,10 @@ public class QueueMetadata implements QueueInterface {
     }
 
     /** number of URLs that are not scheduled anymore * */
-    private AtomicInteger completed = new AtomicInteger(0);
+    private final AtomicInteger completed = new AtomicInteger(0);
 
     /** number of URLs scheduled in the queue * */
-    private AtomicInteger active = new AtomicInteger(0);
+    private final AtomicInteger active = new AtomicInteger(0);
 
     private Optional<Integer> limit = Optional.empty();
 
@@ -49,27 +46,32 @@ public class QueueMetadata implements QueueInterface {
             // check that the content of beingProcessed is still valid
             beingProcessed
                     .entrySet()
-                    .removeIf(
-                            e -> {
-                                return e.getValue().longValue() <= now;
-                            });
+                    .removeIf(e ->
+                            e.getValue() <= now
+                    );
             return beingProcessed.size();
         }
     }
 
-    public void holdUntil(String url, long timeinSec) {
+    public void holdUntil(
+            String url,
+            long timeInSec
+    ) {
         synchronized (this) {
             if (beingProcessed == null) beingProcessed = new LinkedHashMap<>();
-            beingProcessed.put(url, timeinSec);
+            beingProcessed.put(url, timeInSec);
         }
     }
 
-    public boolean isHeld(String url, long now) {
+    public boolean isHeld(
+            String url,
+            long now
+    ) {
         synchronized (this) {
             if (beingProcessed == null) return false;
             Long timeout = beingProcessed.get(url);
             if (timeout != null) {
-                if (timeout.longValue() < now) {
+                if (timeout < now) {
                     // release!
                     beingProcessed.remove(url);
                     return false;
@@ -162,9 +164,6 @@ public class QueueMetadata implements QueueInterface {
 
     @Override
     public Boolean isLimitReached() {
-        if (limit.isEmpty()) {
-            return false;
-        }
-        return getCountCompleted() >= limit.get();
+        return limit.filter(integer -> getCountCompleted() >= integer).isPresent();
     }
 }

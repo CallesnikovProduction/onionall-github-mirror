@@ -33,7 +33,7 @@ final class AdmissionState {
         if (reserved < 0 || reserved > 100) throw new IllegalStateException("Invalid reservation bound");
         if (reserved != 0 && queue == null) throw new IllegalStateException("Session queue unavailable");
         long now = Instant.now().getEpochSecond();
-        Map<String, Long> held = queue == null ? Collections.emptyMap() : queue.leaseExpiriesAt(now);
+        Map<String, Long> held = queue == null ? Collections.emptyMap() : queue.leaseExpiresAt(now);
         List<JsonObject> rows = new ArrayList<>();
         byte[] prefix = AdmissionLedger.key("reservation", id);
         try (RocksIterator it = db.newIterator(ledger)) {

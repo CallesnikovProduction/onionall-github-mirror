@@ -28,7 +28,11 @@ public class ShardedRocksDBService extends DistributedFrontierService {
 
     private final RocksDBService instance;
 
-    public ShardedRocksDBService(final Map<String, String> configuration, String host, int port) {
+    public ShardedRocksDBService(
+            final Map<String, String> configuration,
+            String host,
+            int port
+    ) {
         super(host, port);
 
         instance = new RocksDBService(configuration, host, port);

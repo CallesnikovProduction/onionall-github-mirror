@@ -29,11 +29,15 @@ import org.slf4j.LoggerFactory;
  * @Reviewer Stephan Kolesnikov
  */
 final class QueueRecovery {
+
     private static final Logger LOG = LoggerFactory.getLogger(QueueRecovery.class);
+
     /** Заимствованная база; закрывается только RocksDBService. */
     private final RocksDB rocksDB;
+
     /** Заимствованные семейства столбцов: URL, расписание и восьмибайтовые счётчики. */
     private final ColumnFamilyHandle urls, scheduled, metadata;
+
     /** Общая карта службы; не отдельный источник решений планировщика. */
     private final Map<QueueWithinCrawl, QueueInterface> queues;
 
@@ -46,8 +50,13 @@ final class QueueRecovery {
      * @param metadata семейство сохранённых счётчиков очередей
      * @param queues исходная общая карта очередей
      */
-    QueueRecovery(RocksDB rocksDB, ColumnFamilyHandle urls, ColumnFamilyHandle scheduled,
-                  ColumnFamilyHandle metadata, Map<QueueWithinCrawl, QueueInterface> queues) {
+    QueueRecovery(
+            RocksDB rocksDB,
+            ColumnFamilyHandle urls,
+            ColumnFamilyHandle scheduled,
+            ColumnFamilyHandle metadata,
+            Map<QueueWithinCrawl, QueueInterface> queues
+    ) {
         this.rocksDB = rocksDB;
         this.urls = urls;
         this.scheduled = scheduled;
@@ -95,13 +104,19 @@ final class QueueRecovery {
         if (check) {
             try (final RocksIterator rocksIterator =
                     rocksDB.newIterator(scheduled)) {
-                for (rocksIterator.seekToFirst(); rocksIterator.isValid(); rocksIterator.next()) {
+                for (
+                        rocksIterator.seekToFirst();
+                        rocksIterator.isValid();
+                        rocksIterator.next()
+                ) {
                     final String currentKey =
                             new String(rocksIterator.key(), StandardCharsets.UTF_8);
                     final QueueWithinCrawl qk = QueueWithinCrawl.parseAndDeNormalise(currentKey);
                     QueueMetadata queueMD =
-                            (QueueMetadata)
-                                    queues.computeIfAbsent(qk, s -> new QueueMetadata());
+                            (QueueMetadata) queues.computeIfAbsent(
+                                    qk,
+                                    s -> new QueueMetadata()
+                            );
                     queueMD.incrementActive();
                 }
             }
@@ -114,7 +129,11 @@ final class QueueRecovery {
         // Подсчитываем URL с пустым указателем: они больше не запланированы.
         try (final RocksIterator rocksIterator =
                 rocksDB.newIterator(urls)) {
-            for (rocksIterator.seekToFirst(); rocksIterator.isValid(); rocksIterator.next()) {
+            for (
+                    rocksIterator.seekToFirst();
+                    rocksIterator.isValid();
+                    rocksIterator.next()
+            ) {
                 final String currentKey = new String(rocksIterator.key(), StandardCharsets.UTF_8);
                 final QueueWithinCrawl Qkey = QueueWithinCrawl.parseAndDeNormalise(currentKey);
 
@@ -139,7 +158,10 @@ final class QueueRecovery {
                 // Для очереди без запланированных URL записи в таблице расписания может не быть.
                 // В таком случае создаём метаданные при чтении указателей URL.
                 QueueMetadata queueMD =
-                        (QueueMetadata) queues.computeIfAbsent(Qkey, s -> new QueueMetadata());
+                        (QueueMetadata) queues.computeIfAbsent(
+                                Qkey,
+                                s -> new QueueMetadata()
+                        );
 
                 // Пустое значение означает отсутствие расписания, непустое — указатель
                 // на запланированную запись. Причина завершения здесь не восстанавливается.
@@ -148,22 +170,17 @@ final class QueueRecovery {
                 if (done) {
                     queueMD.incrementCompleted();
                 } else {
-                    // Историческая ветка без предварительной проверки сохранена без изменений.
-                    // TODO(RECOVERY-001): В сохранённой scan(false) ветка active пуста.
-                    // Она недостижима при штатном scan(true); отдельно проверить
-                    // исторический путь до любого изменения счётчиков.
-                    if (!check) {
-
-                    }
-                    // Сравнение числа указателей с таблицей расписания выполняется на границе очереди.
+                     // Сравнение числа указателей с таблицей расписания выполняется на границе очереди.
                     numScheduled++;
                 }
             }
         }
         // Последнюю очередь проверяем после завершения обхода.
-        if (check
-                && previousQueueID != null
-                && queues.get(previousQueueID).countActive() != numScheduled) {
+        if (
+                check &&
+                previousQueueID != null &&
+                queues.get(previousQueueID).countActive() != numScheduled
+        ) {
             throw new RuntimeException(
                     "Incorrect number of active URLs for queue " + previousQueueID);
         }
@@ -202,7 +219,8 @@ final class QueueRecovery {
         LOG.info(
                 "writeQueueInfos stored stats for {} queues in {} msec",
                 queuesWritten,
-                (end - start));
+                (end - start)
+        );
     }
 
     /**
@@ -229,7 +247,10 @@ final class QueueRecovery {
                 final String currentKey = new String(rocksIterator.key(), StandardCharsets.UTF_8);
                 final QueueWithinCrawl qk = QueueWithinCrawl.parseAndDeNormalise(currentKey);
                 QueueMetadata queueMD =
-                        (QueueMetadata) queues.computeIfAbsent(qk, s -> new QueueMetadata());
+                        (QueueMetadata) queues.computeIfAbsent(
+                                qk,
+                                s -> new QueueMetadata()
+                        );
                 rocksIterator.value(bb);
                 int active = bb.getInt();
                 int completed = bb.getInt();

@@ -67,23 +67,28 @@ public class RocksDBService extends AbstractFrontierService {
     private static final org.slf4j.Logger LOG =
             LoggerFactory.getLogger(RocksDBService.class);
 
-
     static {
         RocksDB.loadLibrary();
     }
 
     /** Открытая база; принадлежит службе и закрывается после остановки Admission. */
-    private RocksDB rocksDB;
+    private final RocksDB rocksDB;
+
     /** Восстановление и сохранение очередей; нативные дескрипторы остаются у службы. */
     private final QueueRecovery queueRecovery;
+
     /** Ключи и чтение расписания; не владеет нативными ресурсами или блокировками. */
     private final UrlIndex urlIndex;
+
     /** Общий монитор Admission, записи статусов и закрытия; берётся до монитора URL. */
     final Object admissionLock = new Object();
+
     /** Запрещает новые операции Admission до ожидания унаследованных пулов. */
     private volatile boolean admissionStopping;
+
     /** Флаг завершённого освобождения ресурсов; доступ только под admissionLock. */
-    private boolean admissionClosed; // Доступ только под admissionLock.
+    private boolean admissionClosed;
+
     /** Проверки допуска и постоянное состояние; все вызовы защищены admissionLock. */
     AdmissionLedger admission;
 
@@ -94,14 +99,17 @@ public class RocksDBService extends AbstractFrontierService {
     /** Необязательная нативная статистика; открывается и закрывается вместе со службой. */
     private Statistics statistics;
 
-    // Использует конфигурацию по умолчанию.
-    public RocksDBService(String host, int port) {
-        this(new HashMap<>(), host, port);
-    }
-
     /** Временные отметки удаления; запись URL проверяет их перед изменением очереди. */
     private final ConcurrentHashMap<QueueWithinCrawl, QueueWithinCrawl> queuesBeingDeleted =
             new ConcurrentHashMap<>();
+
+    // Использует конфигурацию по умолчанию.
+    public RocksDBService(
+            String host,
+            int port
+    ) {
+        this(new HashMap<>(), host, port);
+    }
 
     /**
      * <b>Открывает базу и восстанавливает очереди до публикации службы.</b>
@@ -124,12 +132,17 @@ public class RocksDBService extends AbstractFrontierService {
         super(configuration, host, port);
 
         // Каталог существующей либо создаваемой базы.
-        String path = configuration.getOrDefault("rocksdb.path", "./rocksdb");
+        String path = configuration.getOrDefault(
+                "rocksdb.path",
+                "./rocksdb"
+        );
 
         LOG.info("RocksDB data stored in {} ", path);
 
         if (configuration.containsKey("rocksdb.purge")) {
-            throw new IllegalArgumentException("Purge is disabled on the durable admission candidate");
+            throw new IllegalArgumentException(
+                    "Purge is disabled on the durable admission candidate"
+            );
         }
 
         if (configuration.containsKey("rocksdb.stats")) {
@@ -137,8 +150,7 @@ public class RocksDBService extends AbstractFrontierService {
             statistics.setStatsLevel(StatsLevel.ALL);
         }
 
-        boolean checkOnRecovery = configuration.containsKey("rocksdb.recovery.check");
-
+        boolean checkOnRecovery;
         boolean bloomFilters = configuration.containsKey("rocksdb.bloom.filters");
 
         try (final ColumnFamilyOptions cfOpts = new ColumnFamilyOptions()) {
@@ -154,25 +166,52 @@ public class RocksDBService extends AbstractFrontierService {
             // должно оставаться семейство default.
             final List<ColumnFamilyDescriptor> cfDescriptors =
                     Arrays.asList(
-                            new ColumnFamilyDescriptor(RocksDB.DEFAULT_COLUMN_FAMILY, cfOpts),
-                            new ColumnFamilyDescriptor("queues".getBytes(), cfOpts),
-                            new ColumnFamilyDescriptor("queueInfos".getBytes(), cfOpts),
-                            new ColumnFamilyDescriptor("onionallAdmissionV1".getBytes(StandardCharsets.UTF_8), cfOpts));
+                            new ColumnFamilyDescriptor(
+                                    RocksDB.DEFAULT_COLUMN_FAMILY,
+                                    cfOpts
+                            ),
+                            new ColumnFamilyDescriptor(
+                                    "queues".getBytes(),
+                                    cfOpts
+                            ),
+                            new ColumnFamilyDescriptor(
+                                    "queueInfos".getBytes(),
+                                    cfOpts
+                            ),
+                            new ColumnFamilyDescriptor(
+                                    "onionallAdmissionV1".getBytes(StandardCharsets.UTF_8),
+                                    cfOpts
+                            )
+                    );
 
             if (java.nio.file.Files.exists(java.nio.file.Path.of(path, "CURRENT"))) {
                 try (org.rocksdb.Options inspectOptions = new org.rocksdb.Options()) {
-                    boolean admissionSchema = RocksDB.listColumnFamilies(inspectOptions, path).stream()
-                        .anyMatch(bytes -> Arrays.equals(bytes,"onionallAdmissionV1".getBytes(StandardCharsets.UTF_8)));
+                    boolean admissionSchema = RocksDB
+                            .listColumnFamilies(inspectOptions, path)
+                            .stream()
+                            .anyMatch(bytes ->
+                                    Arrays.equals(
+                                            bytes,
+                                            "onionallAdmissionV1".getBytes(StandardCharsets.UTF_8
+                                            )
+                                    )
+                            );
                     if (!admissionSchema && !"copy-only".equals(configuration.get("admission.migrate")))
-                        throw new IllegalArgumentException("Admission schema migration requires explicit copy-only opt-in on a fresh isolated copy; stock2.4 rollback is incompatible");
-                } catch (RocksDBException e) { throw new IllegalStateException("Cannot inspect schema",e); }
+                        throw new IllegalArgumentException(
+                                "Admission schema migration requires explicit copy-only opt-in on a fresh isolated copy; stock2.4 rollback is incompatible"
+                        );
+                } catch (RocksDBException e) {
+                    throw new IllegalStateException("Cannot inspect schema", e);
+                }
             }
             long start = System.currentTimeMillis();
 
             if (bloomFilters) {
                 LOG.info("Configuring Bloom filters");
                 cfOpts.setTableFormatConfig(
-                        new BlockBasedTableConfig().setFilterPolicy(new BloomFilter(10, false)));
+                        new BlockBasedTableConfig().setFilterPolicy(
+                                new BloomFilter(10, false)
+                        ));
             }
 
             try (final DBOptions options = new DBOptions()) {
@@ -194,7 +233,12 @@ public class RocksDBService extends AbstractFrontierService {
                     options.setStatistics(statistics);
                 }
 
-                rocksDB = RocksDB.open(options, path, cfDescriptors, columnFamilyHandleList);
+                rocksDB = RocksDB.open(
+                        options,
+                        path,
+                        cfDescriptors,
+                        columnFamilyHandleList
+                );
             } catch (RocksDBException e) {
                 LOG.error("RocksDB exception ", e);
                 throw new RuntimeException(e);
@@ -207,11 +251,21 @@ public class RocksDBService extends AbstractFrontierService {
             // TODO(INIT-001): При исключении после RocksDB.open освободить уже открытые
             // DB/CF/Statistics и унаследованные пулы; проверить частичную инициализацию
             // на изолированной базе, не меняя текущий порядок штатного закрытия.
-            urlIndex = new UrlIndex(rocksDB, columnFamilyHandleList.get(0), columnFamilyHandleList.get(1));
-            queueRecovery = new QueueRecovery(rocksDB, columnFamilyHandleList.get(0),
-                columnFamilyHandleList.get(1), columnFamilyHandleList.get(2), getQueues());
-            admission = new AdmissionLedger(this, rocksDB, columnFamilyHandleList.get(3));
+            urlIndex = new UrlIndex(
+                    rocksDB, columnFamilyHandleList.get(0), columnFamilyHandleList.get(1)
+            );
+            queueRecovery = new QueueRecovery(
+                    rocksDB,
+                    columnFamilyHandleList.get(0),
+                    columnFamilyHandleList.get(1),
+                    columnFamilyHandleList.get(2),
+                    getQueues()
+            );
+            admission = new AdmissionLedger(
+                    this, rocksDB, columnFamilyHandleList.get(3)
+            );
             admission.readOnly = "true".equals(configuration.get("admission.readonly"));
+
             // Всегда восстанавливаем индексы кандидата из постоянных строк, в том числе после аварии.
             checkOnRecovery = true;
             // Полная проверка соответствия указателей и запланированных записей.
@@ -224,89 +278,20 @@ public class RocksDBService extends AbstractFrontierService {
 
             long end2 = System.currentTimeMillis();
 
-            LOG.info("{} queues discovered in {} msec", getQueues().size(), (end2 - end));
+            LOG.info(
+                    "{} queues discovered in {} msec",
+                    getQueues().size(), (end2 - end)
+            );
         }
     }
 
-    @Override
-    protected int sendURLsForQueue(
-            QueueInterface queue,
-            QueueWithinCrawl queueID,
-            int maxURLsPerQueue,
-            int secsUntilRequestable,
-            long now,
-            SynchronizedStreamObserver<URLInfo> responseObserver) {
-
-        // После начала остановки новые URL не выдаются.
-        if (isClosing()) {
-            return 0;
-        }
-
-        int alreadySent = 0;
-        final byte[] prefixKey = (queueID.toString() + "_").getBytes(StandardCharsets.UTF_8);
-        // Обход таблицы запланированных URL.
-        try (final RocksIterator rocksIterator =
-                rocksDB.newIterator(columnFamilyHandleList.get(1))) {
-            for (rocksIterator.seek(prefixKey);
-                    rocksIterator.isValid() && alreadySent < maxURLsPerQueue;
-                    rocksIterator.next()) {
-
-                final String currentKey = new String(rocksIterator.key(), StandardCharsets.UTF_8);
-
-                // Разбираем только служебные разделители: URL может содержать подчёркивания.
-                final int pos = currentKey.indexOf('_');
-                final int pos2 = currentKey.indexOf('_', pos + 1);
-                final int pos3 = currentKey.indexOf('_', pos2 + 1);
-
-                final String crawlPart = currentKey.substring(0, pos);
-                final String queuePart = currentKey.substring(pos + 1, pos2);
-                final String urlPart = currentKey.substring(pos3 + 1);
-
-                // Выход из непрерывного диапазона текущей очереди.
-                if (!queueID.equals(crawlPart, queuePart)) {
-                    return alreadySent;
-                }
-
-                // Будущая дата ещё не допускает выдачу URL.
-                long scheduled = Long.parseLong(currentKey.substring(pos2 + 1, pos3));
-                if (scheduled > now) {
-                    // Последующие записи упорядочены по дате; продолжать обход не требуется.
-                    return alreadySent;
-                }
-
-                // Действующее резервирование исключает повторную выдачу URL.
-                if (((QueueMetadata) queue).isHeld(urlPart, now)) {
-                    continue;
-                }
-
-                // URL доступен для выдачи в рамках текущего запроса.
-                try {
-                    // Первая выдача из очереди требует свободного места в лимите очередей ответа.
-                    if (alreadySent == 0 && !responseObserver.tryTakingToken()) {
-                        return 0;
-                    }
-
-                    responseObserver.onNext(URLInfo.parseFrom(rocksIterator.value()));
-
-                    // Временное резервирование запрещает следующую выдачу до указанного срока.
-                    ((QueueMetadata) queue).holdUntil(urlPart, now + secsUntilRequestable);
-
-                    alreadySent++;
-                } catch (Throwable e) {
-                    LOG.error("Caught unlikely error ", e);
-                }
-            }
-        }
-
-        return alreadySent;
-    }
-
-    @Override
-    protected Status putURLItem(final URLItem value) {
+    @Override protected Status putURLItem(final URLItem value) {
         if (admissionStopping) return Status.FAIL;
+
         synchronized (admissionLock) {
             if (admissionStopping) return Status.FAIL;
             if (!admission.permitsLegacy(value)) return Status.FAIL;
+
             return putLegacyURLItem(value);
         }
     }
@@ -340,7 +325,7 @@ public class RocksDBService extends AbstractFrontierService {
         final String crawlID = CrawlID.normaliseCrawlID(info.getCrawlID());
 
         // Если ключ очереди не задан, используем имя хоста URL.
-        if (Qkey.equals("")) {
+        if (Qkey.isEmpty()) {
             LOG.debug("key missing for {}", url);
             Qkey = provideMissingKey(url);
             if (Qkey == null) {
@@ -377,8 +362,10 @@ public class RocksDBService extends AbstractFrontierService {
         synchronized (existenceKeyString) {
 
             // Проверяем существующий указатель внутри границы пакетной записи.
-            try (WriteBatch writeBatch = new WriteBatch();
-                    WriteOptions writeOps = new WriteOptions()) {
+            try (
+                    WriteBatch writeBatch = new WriteBatch();
+                    WriteOptions writeOps = new WriteOptions()
+            ) {
 
                 if (isClosing()) {
                     return Status.FAIL;
@@ -393,7 +380,6 @@ public class RocksDBService extends AbstractFrontierService {
                 }
 
                 // Метаданные очереди публикуются после успешной пакетной записи.
-
 
                 // Обновление известного URL удаляет прежнюю запись расписания.
                 // Её ключ хранится значением в семействе default.
@@ -416,15 +402,18 @@ public class RocksDBService extends AbstractFrontierService {
                 } else {
                     // Новый либо повторно запланированный URL получает ключ с датой.
                     // Кодирование ключа делегировано без изменения постоянного формата.
-                    schedulingKey =
-                            urlIndex.schedulingKey(qk, nextFetchDate, url);
+                    schedulingKey = urlIndex.schedulingKey(qk, nextFetchDate, url);
+
                     // Новая запись расписания входит в тот же WriteBatch, что и указатель.
                     if (isClosing()) {
                         return Status.FAIL;
                     }
-                    writeBatch.put(
-                            columnFamilyHandleList.get(1), schedulingKey, info.toByteArray());
 
+                    writeBatch.put(
+                            columnFamilyHandleList.get(1),
+                            schedulingKey,
+                            info.toByteArray()
+                    );
                 }
 
                 if (isClosing()) {
@@ -437,11 +426,20 @@ public class RocksDBService extends AbstractFrontierService {
                 // Общий WriteBatch сохраняет атомарное соответствие таблицы расписания
                 // и указателя URL в семействе default.
                 rocksDB.write(writeOps, writeBatch);
-                QueueMetadata queueMD=(QueueMetadata)getQueues().computeIfAbsent(qk, k -> new QueueMetadata());
+                QueueMetadata queueMD = (QueueMetadata) getQueues().computeIfAbsent(
+                        qk,
+                        k -> new QueueMetadata()
+                );
+
                 if (oldSchedulingKey != null && oldSchedulingKey.length != 0) {
-                    queueMD.removeFromProcessed(url); queueMD.decrementActive();
+                    queueMD.removeFromProcessed(url);
+                    queueMD.decrementActive();
                 } else if (oldSchedulingKey != null) queueMD.decrementCompleted();
-                if (!discovered && nextFetchDate == 0) { queueMD.incrementCompleted(); putURLs_completed_count.inc(); }
+
+                if (!discovered && nextFetchDate == 0) {
+                    queueMD.incrementCompleted();
+                    putURLs_completed_count.inc();
+                }
                 else queueMD.incrementActive();
 
             } catch (RocksDBException e) {
@@ -453,36 +451,139 @@ public class RocksDBService extends AbstractFrontierService {
         return Status.OK;
     }
 
+    @Override protected int sendURLsForQueue(
+            QueueInterface queue,
+            QueueWithinCrawl queueID,
+            int maxURLsPerQueue,
+            int secsUntilRequestable,
+            long now,
+            SynchronizedStreamObserver<URLInfo> responseObserver
+    ) {
+        // После начала остановки новые URL не выдаются.
+        if (isClosing()) {
+            return 0;
+        }
+
+        int alreadySent = 0;
+        final byte[] prefixKey = (queueID.toString() + "_").getBytes(StandardCharsets.UTF_8);
+        // Обход таблицы запланированных URL.
+        try (
+                final RocksIterator rocksIterator =
+                rocksDB.newIterator(columnFamilyHandleList.get(1))
+        ) {
+            for (rocksIterator.seek(prefixKey);
+                    rocksIterator.isValid() && alreadySent < maxURLsPerQueue;
+                    rocksIterator.next()) {
+
+                final String currentKey = new String(
+                        rocksIterator.key(),
+                        StandardCharsets.UTF_8
+                );
+
+                // Разбираем только служебные разделители: URL может содержать подчёркивания.
+                final int pos = currentKey.indexOf('_');
+                final int pos2 = currentKey.indexOf('_', pos + 1);
+                final int pos3 = currentKey.indexOf('_', pos2 + 1);
+
+                final String crawlPart = currentKey.substring(0, pos);
+                final String queuePart = currentKey.substring(pos + 1, pos2);
+                final String urlPart = currentKey.substring(pos3 + 1);
+
+                // Выход из непрерывного диапазона текущей очереди.
+                if (!queueID.equals(crawlPart, queuePart)) {
+                    return alreadySent;
+                }
+
+                // Будущая дата ещё не допускает выдачу URL.
+                long scheduled = Long.parseLong(currentKey.substring(pos2 + 1, pos3));
+                if (scheduled > now) {
+                    // Последующие записи упорядочены по дате; продолжать обход не требуется.
+                    return alreadySent;
+                }
+
+                // Действующее резервирование исключает повторную выдачу URL.
+                if (((QueueMetadata) queue).isHeld(urlPart, now)) {
+                    continue;
+                }
+
+                // URL доступен для выдачи в рамках текущего запроса.
+                try {
+                    // Первая выдача из очереди требует свободного места в лимите очередей ответа.
+                    if (alreadySent == 0 && !responseObserver.tryTakingToken()) {
+                        return 0;
+                    }
+
+                    responseObserver.onNext(URLInfo.parseFrom(rocksIterator.value()));
+
+                    // Временное резервирование запрещает следующую выдачу
+                    // до указанного срока.
+                    ((QueueMetadata) queue).holdUntil(
+                            urlPart, now + secsUntilRequestable
+                    );
+
+                    alreadySent++;
+                } catch (Throwable e) {
+                    LOG.error("Caught unlikely error ", e);
+                }
+            }
+        }
+
+        return alreadySent;
+    }
+
     /**
      * Добавляет URL и его расписание в пакет Admission без самостоятельного commit.
      *
-     * <p>Вызывающий AdmissionLedger удерживает admissionLock и включает в тот же
+     * <p>Вызывающий {@link AdmissionLedger} удерживает admissionLock и включает в тот же
      * WriteBatch резервирование и квоту. Счётчики публикуются только после commit.</p>
      *
      * @param info разрешённый URL с неизменяемой областью обхода
      * @param batch пакет, принадлежащий вызывающей операции Admission
      * @throws RocksDBException при ошибке чтения или подготовки пакетной записи
      */
-    void stageAdmission(URLInfo info, WriteBatch batch) throws RocksDBException {
+    void stageAdmission(
+            URLInfo info,
+            WriteBatch batch
+    ) throws RocksDBException {
         QueueWithinCrawl q = QueueWithinCrawl.get(info.getKey(), info.getCrawlID());
-        byte[] existence = (q.toString()+"_"+info.getUrl()).getBytes(StandardCharsets.UTF_8);
-        if (rocksDB.get(existence) != null) throw new IllegalStateException("Legacy URL already exists");
-        byte[] scheduling = urlIndex.schedulingKey(q, Instant.now().getEpochSecond(), info.getUrl());
+        byte[] existence = (q + "_" + info.getUrl()).getBytes(StandardCharsets.UTF_8);
+
+        if (rocksDB.get(existence) != null)
+            throw new IllegalStateException("Legacy URL already exists");
+
+        byte[] scheduling = urlIndex.schedulingKey(
+                q, Instant.now().getEpochSecond(), info.getUrl()
+        );
         batch.put(columnFamilyHandleList.get(0), existence, scheduling);
         batch.put(columnFamilyHandleList.get(1), scheduling, info.toByteArray());
     }
+
     /** Публикует счётчик после успешного commit Admission под admissionLock. */
     void publishAdmission(URLInfo info) {
-        QueueWithinCrawl q=QueueWithinCrawl.get(info.getKey(),info.getCrawlID());
-        ((QueueMetadata)getQueues().computeIfAbsent(q,k->new QueueMetadata())).incrementActive();
+        QueueWithinCrawl q = QueueWithinCrawl.get(info.getKey(), info.getCrawlID());
+        ((QueueMetadata) getQueues().computeIfAbsent(
+                q,
+                k -> new QueueMetadata())
+        ).incrementActive();
     }
+
     boolean crawlExists(String id) {
-        return getQueues().keySet().stream().anyMatch(q->q.getCrawlid().equals(CrawlID.normaliseCrawlID(id)));
+        return getQueues()
+                .keySet()
+                .stream()
+                .anyMatch(q ->
+                        q.getCrawlid().equals(CrawlID.normaliseCrawlID(id))
+                );
     }
+
     public com.google.gson.JsonObject admissionCommand(com.google.gson.JsonObject command) {
-        if (admissionStopping) throw new IllegalStateException("Admission service is stopping");
-        synchronized(admissionLock) {
-            if (admissionStopping) throw new IllegalStateException("Admission service is stopping");
+        if (admissionStopping)
+            throw new IllegalStateException("Admission service is stopping");
+
+        synchronized (admissionLock) {
+            if (admissionStopping)
+                throw new IllegalStateException("Admission service is stopping");
+
             return admission.command(command);
         }
     }
@@ -500,8 +601,12 @@ public class RocksDBService extends AbstractFrontierService {
      * @return наблюдаемое состояние и известные даты
      * @throws RocksDBException при ошибке чтения базы
      */
-    com.google.gson.JsonObject schedulingObservation(String id, String url, long now,
-                                                     java.util.Map<String, Long> held) throws RocksDBException {
+    com.google.gson.JsonObject schedulingObservation(
+            String id,
+            String url,
+            long now,
+            java.util.Map<String, Long> held
+    ) throws RocksDBException {
         return urlIndex.observe(id, url, now, held);
     }
 
@@ -517,13 +622,18 @@ public class RocksDBService extends AbstractFrontierService {
     @Override
     public void deleteQueue(
             crawlercommons.urlfrontier.Urlfrontier.QueueWithinCrawlParams request,
-            StreamObserver<crawlercommons.urlfrontier.Urlfrontier.Long> responseObserver) {
-        final QueueWithinCrawl qc = QueueWithinCrawl.get(request.getKey(), request.getCrawlID());
+            StreamObserver<crawlercommons.urlfrontier.Urlfrontier.Long> responseObserver
+    ) {
+        final QueueWithinCrawl qc = QueueWithinCrawl.get(
+                request.getKey(), request.getCrawlID()
+        );
         int sizeQueue = deleteLocalQueue(qc);
         responseObserver.onNext(
                 crawlercommons.urlfrontier.Urlfrontier.Long.newBuilder()
                         .setValue(sizeQueue)
-                        .build());
+                        .build()
+        );
+
         responseObserver.onCompleted();
     }
 
@@ -556,7 +666,7 @@ public class RocksDBService extends AbstractFrontierService {
         // удаления/выдачи с повторным открытием базы до изменения синхронизации.
         queuesBeingDeleted.put(qc, qc);
 
-        String prefixed_queue = qc.toString() + "_";
+        String prefixed_queue = qc + "_";
 
         // Верхняя граница определяется следующей очередью с учётом разделителя.
         QueueWithinCrawl[] array = getQueues().keySet().toArray(new QueueWithinCrawl[0]);
@@ -583,7 +693,8 @@ public class RocksDBService extends AbstractFrontierService {
                     "Exception caught when deleting ranges - {} - {}",
                     new String(startKey),
                     new String(endKey),
-                    e);
+                    e
+            );
         }
 
         QueueInterface q = getQueues().remove(qc);
@@ -594,12 +705,12 @@ public class RocksDBService extends AbstractFrontierService {
         return sizeQueue;
     }
 
-    @Override
-    public void getStats(
+    @Override public void getStats(
             crawlercommons.urlfrontier.Urlfrontier.QueueWithinCrawlParams request,
-            StreamObserver<Stats> responseObserver) {
+            StreamObserver<Stats> responseObserver
+    ) {
         if (statistics != null) {
-            LOG.info("RockdSB stats: {}", statistics);
+            LOG.info("RocksDB stats: {}", statistics);
         }
         super.getStats(request, responseObserver);
     }
@@ -657,11 +768,13 @@ public class RocksDBService extends AbstractFrontierService {
     @Override
     public void deleteCrawl(
             crawlercommons.urlfrontier.Urlfrontier.DeleteCrawlMessage crawlID,
-            io.grpc.stub.StreamObserver<crawlercommons.urlfrontier.Urlfrontier.Long>
-                    responseObserver) {
+            io.grpc.stub.StreamObserver<crawlercommons.urlfrontier.Urlfrontier.Long> responseObserver
+    ) {
         long total = deleteLocalCrawl(crawlID.getValue());
         responseObserver.onNext(
-                crawlercommons.urlfrontier.Urlfrontier.Long.newBuilder().setValue(total).build());
+                crawlercommons.urlfrontier.Urlfrontier.Long
+                        .newBuilder().setValue(total).build()
+        );
         responseObserver.onCompleted();
     }
 
@@ -688,15 +801,18 @@ public class RocksDBService extends AbstractFrontierService {
                 boolean samePrefix = prefixed_queue.getCrawlid().equals(normalisedCrawlID);
                 if (samePrefix) {
                     if (startKey == null) {
-                        startKey =
-                                (prefixed_queue.getCrawlid().replaceAll("_", "%5F") + "_")
-                                        .getBytes(StandardCharsets.UTF_8);
+                        startKey = (prefixed_queue.getCrawlid().replace(
+                                        "_", "%5F"
+                                ) + "_"
+                        ).getBytes(StandardCharsets.UTF_8);
                     }
+
                     toDelete.add(prefixed_queue);
                 } else if (startKey != null) {
-                    endKey =
-                            (prefixed_queue.getCrawlid().replaceAll("_", "%5F") + "_")
-                                    .getBytes(StandardCharsets.UTF_8);
+                    endKey = (prefixed_queue.getCrawlid().replace(
+                                    "_", "%5F"
+                            ) + "_"
+                    ).getBytes(StandardCharsets.UTF_8);
                     break;
                 }
             }
@@ -732,7 +848,10 @@ public class RocksDBService extends AbstractFrontierService {
         return total;
     }
 
-    private void deleteRanges(final byte[] prefix, byte[] endKey) throws RocksDBException {
+    private void deleteRanges(
+            final byte[] prefix,
+            byte[] endKey
+    ) throws RocksDBException {
 
         if (isClosing()) {
             return;
@@ -772,7 +891,10 @@ public class RocksDBService extends AbstractFrontierService {
     }
 
     @Override
-    public void getURLStatus(URLStatusRequest request, StreamObserver<URLItem> responseObserver) {
+    public void getURLStatus(
+            URLStatusRequest request,
+            StreamObserver<URLItem> responseObserver
+    ) {
 
         String crawlId = request.getCrawlID();
         String key = request.getKey();
@@ -790,12 +912,11 @@ public class RocksDBService extends AbstractFrontierService {
         }
 
         final QueueWithinCrawl qk = QueueWithinCrawl.get(key, crawlId);
-        final String existenceKeyString = (qk.toString() + "_" + url).intern();
+        final String existenceKeyString = (qk + "_" + url).intern();
         final byte[] existenceKey = existenceKeyString.getBytes(StandardCharsets.UTF_8);
 
-        byte[] schedulingKey = null;
-
-        boolean found = false;
+        byte[] schedulingKey;
+        boolean found;
 
         URLItem.Builder builder = URLItem.newBuilder();
         KnownURLItem.Builder knownbuilder = KnownURLItem.newBuilder();
@@ -808,7 +929,11 @@ public class RocksDBService extends AbstractFrontierService {
                 final String currentKey = new String(schedulingKey, StandardCharsets.UTF_8);
 
                 if (StringUtil.isNullOrEmpty(currentKey)) {
-                    info = URLInfo.newBuilder().setCrawlID(crawlId).setKey(key).setUrl(url).build();
+                    info = URLInfo.newBuilder()
+                            .setCrawlID(crawlId)
+                            .setKey(key)
+                            .setUrl(url)
+                            .build();
 
                     found = true;
                 } else {
@@ -853,7 +978,10 @@ public class RocksDBService extends AbstractFrontierService {
     }
 
     public Iterator<URLItem> urlIterator(
-            Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long maxURLs) {
+            Entry<QueueWithinCrawl, QueueInterface> qentry,
+            long start,
+            long maxURLs
+    ) {
         return new RocksDBURLItemIterator(qentry, start, maxURLs);
     }
 
@@ -882,7 +1010,10 @@ public class RocksDBService extends AbstractFrontierService {
         private boolean hasNext = true;
 
         public RocksDBURLItemIterator(
-                Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long maxURLs) {
+                Entry<QueueWithinCrawl, QueueInterface> qentry,
+                long start,
+                long maxURLs
+        ) {
 
             this.queueID = qentry.getKey();
             this.prefixKey = (queueID.toString() + "_").getBytes(StandardCharsets.UTF_8);
