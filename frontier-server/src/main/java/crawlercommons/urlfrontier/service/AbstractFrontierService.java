@@ -105,15 +105,15 @@ public abstract class AbstractFrontierService
                     .help("Number of completed URLs")
                     .register();
 
-    private boolean active = true;
+    private volatile boolean active = true;
 
-    private int defaultDelayForQueues = 1;
+    private volatile int defaultDelayForQueues = 1;
 
     // used for reporting itself in a cluster setup
     protected final String address;
 
     // known nodes in a cluster setup
-    private List<String> nodes;
+    private volatile List<String> nodes;
 
     // in memory map of metadata for each queue
     private final Map<QueueWithinCrawl, QueueInterface> queues =
@@ -129,6 +129,7 @@ public abstract class AbstractFrontierService
     protected AbstractFrontierService(
             final Map<String, String> configuration, String host, int port) {
         address = host + ":" + port;
+        nodes = Collections.singletonList(address);
         final int availableProcessor = Runtime.getRuntime().availableProcessors();
         LOG.info("Available processor(s) {}", availableProcessor);
         // by default uses 1/4 of the available processors
@@ -175,8 +176,9 @@ public abstract class AbstractFrontierService
     }
 
     public void setNodes(List<String> n) {
-        nodes = n;
-        Collections.sort(nodes);
+        List<String> snapshot = new ArrayList<>(n);
+        Collections.sort(snapshot);
+        nodes = Collections.unmodifiableList(snapshot);
         LOG.debug(address);
         int pos = 0;
         for (String node : nodes) {
@@ -442,7 +444,8 @@ public abstract class AbstractFrontierService
             if (q != null) {
                 _queues.add(q);
             } else {
-                // TODO notify an error to the client
+                responseObserver.onError(io.grpc.Status.NOT_FOUND.asRuntimeException());
+                return;
             }
         }
         // all the queues within the crawlID
@@ -468,6 +471,7 @@ public abstract class AbstractFrontierService
 
         synchronized (getQueues()) {
             for (QueueInterface q : _queues) {
+                synchronized (q) {
                 final int inProcForQ = q.getInProcess(now);
                 final int activeForQ = q.countActive();
                 if (inProcForQ > 0 || activeForQ > 0) {
@@ -477,6 +481,7 @@ public abstract class AbstractFrontierService
                 numQueues++;
                 size += activeForQ;
                 completed += q.getCountCompleted();
+                }
             }
         }
 
@@ -500,8 +505,11 @@ public abstract class AbstractFrontierService
 
     @Override
     public void getURLs(GetParams request, StreamObserver<URLInfo> responseObserver) {
-        // on hold or shutting down
-        if (!isActive() || isClosing()) {
+        if (isClosing()) {
+            responseObserver.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException()); return;
+        }
+        // A deliberately paused service has no currently fetchable work.
+        if (!isActive()) {
             responseObserver.onCompleted();
             return;
         }
@@ -602,10 +610,14 @@ public abstract class AbstractFrontierService
                 return;
             }
 
-            int totalSent =
-                    sendURLsForQueue(
-                            queue, qwc, maxURLsPerQueue, secsUntilRequestable, now, synchStreamObs);
-            responseObserver.onCompleted();
+            final int totalSent;
+            try {
+                totalSent = sendURLsForQueue(queue, qwc, maxURLsPerQueue, secsUntilRequestable, now, synchStreamObs);
+            } catch (RuntimeException failure) {
+                synchStreamObs.onError(io.grpc.Status.INTERNAL.withDescription("Queue read failed").asRuntimeException());
+                return;
+            }
+            synchStreamObs.onCompleted();
 
             getURLs_urls_count.inc(totalSent);
 
@@ -646,6 +658,7 @@ public abstract class AbstractFrontierService
             synchronized (getQueues()) {
                 Iterator<Entry<QueueWithinCrawl, QueueInterface>> iterator =
                         getQueues().entrySet().iterator();
+                if (!iterator.hasNext()) break;
                 Entry<QueueWithinCrawl, QueueInterface> e = iterator.next();
                 currentQueue = e.getValue();
                 currentCrawlQueue = e.getKey();
@@ -690,34 +703,40 @@ public abstract class AbstractFrontierService
 
             inProcess.incrementAndGet();
 
-            readExecutorService.execute(
-                    () -> {
-                        final int sentForQ =
-                                sendURLsForQueue(
-                                        currentQueue,
-                                        currentCrawlQueue,
-                                        maxURLsPerQueue,
-                                        secsUntilRequestable,
-                                        now,
-                                        synchStreamObs);
-
+            try {
+                readExecutorService.execute(() -> {
+                    try {
+                        int sentForQ = sendURLsForQueue(currentQueue, currentCrawlQueue,
+                                maxURLsPerQueue, secsUntilRequestable, now, synchStreamObs);
                         if (sentForQ > 0) {
                             currentQueue.setLastProduced(now);
                             totalSent.addAndGet(sentForQ);
                             numQueuesSent.incrementAndGet();
                         }
-
-                        inProcess.decrementAndGet();
-                        numQueuesTried.incrementAndGet();
-                    });
+                    } catch (RuntimeException failure) {
+                        synchStreamObs.onError(io.grpc.Status.INTERNAL.withDescription("Queue read failed").asRuntimeException());
+                    } finally {
+                        inProcess.decrementAndGet(); numQueuesTried.incrementAndGet();
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException stopping) {
+                inProcess.decrementAndGet();
+                synchStreamObs.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException());
+                break;
+            }
         }
 
         // wait for all threads to have finished
         while (inProcess.get() != 0) {
+            if (isClosing()) {
+                synchStreamObs.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException()); return;
+            }
             try {
                 Thread.sleep(10);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+                synchStreamObs.onError(io.grpc.Status.CANCELLED.asRuntimeException());
+                return;
             }
         }
 
@@ -757,15 +776,9 @@ public abstract class AbstractFrontierService
     @Override
     public void listNodes(Empty request, StreamObserver<StringList> responseObserver) {
 
-        if (nodes == null) {
-            nodes = new ArrayList<>();
-        }
-
-        // by default return only this node.
-        if (nodes.isEmpty()) {
-            nodes.add(this.getAddress());
-        }
-        responseObserver.onNext(StringList.newBuilder().addAllValues(nodes).build());
+        List<String> snapshot = nodes;
+        if (snapshot.isEmpty()) snapshot = Collections.singletonList(address);
+        responseObserver.onNext(StringList.newBuilder().addAllValues(snapshot).build());
         responseObserver.onCompleted();
     }
 
@@ -806,39 +819,38 @@ public abstract class AbstractFrontierService
 
                 unacked.incrementAndGet();
 
-                writeExecutorService.execute(
-                        () -> {
-                            final Status status = putURLItem(value);
-                            LOG.debug("putURL -> {} got status {}", url, status);
-                            final AckMessage ackedMessage = ack.setStatus(status).build();
-                            sso.onNext(ackedMessage);
-                            unacked.decrementAndGet();
-                        });
+                try {
+                    writeExecutorService.execute(() -> {
+                        try {
+                            Status status = putURLItem(value);
+                            sso.onNext(ack.setStatus(status).build());
+                        } catch (RuntimeException failure) {
+                            sso.onError(io.grpc.Status.INTERNAL.withDescription("URL write failed").asRuntimeException());
+                        } finally { unacked.decrementAndGet(); }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException stopping) {
+                    unacked.decrementAndGet();
+                    sso.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException());
+                }
             }
 
             @Override
-            public void onError(Throwable t) {
-                if (t instanceof StatusRuntimeException) {
-                    // ignore messages about the client having cancelled
-                    if (((StatusRuntimeException) t)
-                            .getStatus()
-                            .getCode()
-                            .equals(io.grpc.Status.Code.CANCELLED)) {
-                        return;
-                    }
-                }
-                LOG.error("Error reported {}", t.getMessage());
-            }
+            public void onError(Throwable t) { sso.onError(t); }
 
             @Override
             public void onCompleted() {
                 // will this ever get called if the client is constantly streaming?
                 // check that all the work for this stream has ended
                 while (unacked.get() != 0) {
+                    if (isClosing()) {
+                        sso.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException()); return;
+                    }
                     try {
                         Thread.sleep(10);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
+                        sso.onError(io.grpc.Status.CANCELLED.asRuntimeException());
+                        return;
                     }
                 }
                 sso.onCompleted();
@@ -855,19 +867,26 @@ public abstract class AbstractFrontierService
     @Override
     public void close() throws IOException {
         closing = true;
-        writeExecutorService.shutdown();
-        readExecutorService.shutdown();
+        writeExecutorService.shutdown(); readExecutorService.shutdown();
+        boolean interrupted = false;
         try {
-            if (!writeExecutorService.awaitTermination(500, TimeUnit.MILLISECONDS)) {
-                writeExecutorService.shutdownNow();
-            }
-            if (!readExecutorService.awaitTermination(500, TimeUnit.MILLISECONDS)) {
-                readExecutorService.shutdownNow();
-            }
+            if (!writeExecutorService.awaitTermination(500, TimeUnit.MILLISECONDS)) writeExecutorService.shutdownNow();
+            if (!readExecutorService.awaitTermination(500, TimeUnit.MILLISECONDS)) readExecutorService.shutdownNow();
         } catch (InterruptedException e) {
-            writeExecutorService.shutdownNow();
-            readExecutorService.shutdownNow();
+            interrupted = true;
+            writeExecutorService.shutdownNow(); readExecutorService.shutdownNow();
         }
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        try {
+            for (ExecutorService executor : new ExecutorService[] {writeExecutorService, readExecutorService}) {
+                while (!executor.isTerminated()) {
+                    long left = deadline - System.nanoTime();
+                    if (left <= 0) throw new IOException("Frontier workers did not terminate; storage must remain open");
+                    try { executor.awaitTermination(left, TimeUnit.NANOSECONDS); }
+                    catch (InterruptedException e) { interrupted = true; executor.shutdownNow(); }
+                }
+            }
+        } finally { if (interrupted) Thread.currentThread().interrupt(); }
     }
 
     public abstract void getURLStatus(

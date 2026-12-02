@@ -68,22 +68,14 @@ final class QueueRecovery {
      * Восстанавливает исторический путь через сохранённые счётчики очередей.
      *
      * <p>Разрешён только до публикации службы, без конкурентных обращений к базе
-     * и очередям. При отсутствии счётчиков вызывает scan(false). Текущая защищённая
+     * и очередям. При отсутствии счётчиков вызывает scan(true). Текущая защищённая
      * реализация всегда выбирает scan(true), но прежняя ветка сохранена.</p>
      */
     void recover() {
-        // Сначала читаем сохранённые вспомогательные счётчики очередей.
-        // Если их нет, сохраняем прежний путь восстановления по таблицам URL.
-        int read = 0;
-        try {
-            read = readQueueInfos();
-        } catch (RocksDBException e) {
-            LOG.error("readQueueInfos", e);
-        }
-        // Отсутствие сохранённых счётчиков требует обхода таблиц.
-        if (read == 0) {
-            scan(false);
-        }
+        final int read;
+        try { read = readQueueInfos(); }
+        catch (RocksDBException failure) { throw new IllegalStateException("Cannot recover queue counters", failure); }
+        if (read == 0) scan(true);
     }
 
     /**
@@ -117,9 +109,14 @@ final class QueueRecovery {
                                     qk,
                                     s -> new QueueMetadata()
                             );
+                    byte[] pointer = rocksDB.get(urls, (qk + "_" + UrlIndex.scheduledUrl(qk, rocksIterator.key()))
+                            .getBytes(StandardCharsets.UTF_8));
+                    if (!java.util.Arrays.equals(pointer, rocksIterator.key()))
+                        throw new IllegalStateException("Scheduling row has no matching URL pointer");
                     queueMD.incrementActive();
                 }
-            }
+                rocksIterator.status();
+            } catch (RocksDBException failure) { throw new IllegalStateException("Cannot scan scheduling rows", failure); }
             LOG.info("Found {} queues from scheduled table", queues.size());
         }
 
@@ -171,10 +168,13 @@ final class QueueRecovery {
                     queueMD.incrementCompleted();
                 } else {
                      // Сравнение числа указателей с таблицей расписания выполняется на границе очереди.
+                    if (check && rocksDB.get(scheduled, rocksIterator.value()) == null)
+                        throw new IllegalStateException("URL pointer has no scheduling row");
                     numScheduled++;
                 }
             }
-        }
+            rocksIterator.status();
+        } catch (RocksDBException failure) { throw new IllegalStateException("Cannot scan URL pointers", failure); }
         // Последнюю очередь проверяем после завершения обхода.
         if (
                 check &&
@@ -203,13 +203,16 @@ final class QueueRecovery {
             synchronized (queues) {
                 for (Entry<QueueWithinCrawl, QueueInterface> entry : queues.entrySet()) {
                     queuesWritten++;
-                    int active = entry.getValue().countActive();
-                    int completed = entry.getValue().getCountCompleted();
+                    int active, completed;
+                    synchronized (entry.getValue()) {
+                        active = entry.getValue().countActive();
+                        completed = entry.getValue().getCountCompleted();
+                    }
                     bb.putInt(active);
                     bb.putInt(completed);
                     rocksDB.put(
                             metadata,
-                            entry.getKey().toString().getBytes(),
+                            entry.getKey().toString().getBytes(StandardCharsets.UTF_8),
                             bb.array());
                     bb.clear();
                 }
@@ -258,15 +261,16 @@ final class QueueRecovery {
                 queueMD.setActiveCount(active);
                 queueMD.setCompletedCount(completed);
             }
+            rocksIterator.status();
         }
 
         if (queuesRead != 0) {
-            // Удаляем прочитанный диапазон вспомогательных счётчиков, чтобы следующий
-            // аварийный запуск не принял их за актуальное состояние.
-            // TODO(RECOVERY-002): Верхняя граница deleteRange исключительна, поэтому
-            // lastKey остаётся в таблице. Проверить одиночную/последнюю запись
-            // исторического recover() отдельно; штатный scan(true) эту таблицу не читает.
-            rocksDB.deleteRange(metadata, firstKey, lastKey);
+            try (org.rocksdb.WriteBatch batch = new org.rocksdb.WriteBatch();
+                 org.rocksdb.WriteOptions options = new org.rocksdb.WriteOptions().setSync(true)) {
+                batch.deleteRange(metadata, firstKey, lastKey);
+                batch.delete(metadata, lastKey);
+                rocksDB.write(options, batch);
+            }
         }
 
         long end = System.currentTimeMillis();

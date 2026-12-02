@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Started by Frontiers instances to send a heartbeat to a backend and as a result to be able to
  * list all the Frontier instances being part of the cluster.
+ * Close wakes the owned thread; interruption terminates it while preserving interrupt status.
  */
 public class Heartbeat extends Thread {
 
@@ -16,11 +17,11 @@ public class Heartbeat extends Thread {
 
     private final int delaySec;
 
-    private boolean closed = false;
+    private volatile boolean closed = false;
 
     Instant lastQuery = Instant.EPOCH;
 
-    protected HeartbeatListener listener;
+    protected volatile HeartbeatListener listener;
 
     protected Heartbeat(int delay) {
         super("Heartbeat");
@@ -34,6 +35,7 @@ public class Heartbeat extends Thread {
 
     public void close() {
         closed = true;
+        interrupt();
     }
 
     public void setListener(HeartbeatListener listener) {
@@ -43,16 +45,17 @@ public class Heartbeat extends Thread {
     @Override
     public void run() {
 
-        while (!closed) {
+        while (!closed && !Thread.currentThread().isInterrupted()) {
 
             // implement delay between requests
             long msecTowait =
-                    delaySec * 1000 - (Instant.now().toEpochMilli() - lastQuery.toEpochMilli());
+                    delaySec * 1000L - (Instant.now().toEpochMilli() - lastQuery.toEpochMilli());
             if (msecTowait > 0) {
                 try {
                     Thread.sleep(msecTowait);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
+                    return;
                 }
                 continue;
             }

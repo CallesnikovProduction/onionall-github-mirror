@@ -18,11 +18,14 @@ AdmissionLedger serializes admission operations under the admission lock. A sync
 
 `RocksDBService`, `AdmissionLedger`, `AdmissionState`, `QueueMetadata` and `ShardedRocksDBService` (upstream alternative, outside candidate admission entrypoint).
 
-`RocksDBService` сохраняет владение базой, CF handles, admissionLock и остановкой.
+`RocksDBService` сохраняет единую границу admissionLock, транзакций и остановки.
+Его `FrontierStorage` владеет одной DB, именованными CF handles, статистикой и
+фильтром; закрывает частично открытые ресурсы при ошибке конструктора.
 Package-private `QueueRecovery` заимствует базу/три CF и карту очередей: сканирует
 постоянные строки при запуске и сохраняет счётчики при остановке.
-Package-private `UrlIndex` заимствует default/queues CF: кодирует прежние ключи
-и читает scheduling projection без изменения leases. Новых блокировок нет;
+Package-private `UrlIndex` заимствует default/queues/queueInfos CF: кодирует прежние
+ключи, читает scheduling projection и удаляет диапазоны одним sync-WAL WriteBatch.
+Его Java cursors не держат native iterator между вызовами. Leases не меняет. Новых блокировок нет;
 вызывающий сохраняет admissionLock и monitor очереди для readback.
 Компоненты остаются в исходном пакете, без публичного моста и context со всем
 состоянием. Не переносите в них Admission policy, commit или закрытие ресурсов.
@@ -50,3 +53,9 @@ Test crash windows, duplicate reserve, denied mutations, range deletion boundari
 ## KNOWN LIMITATIONS
 
 UNSCHEDULED rows do not retain a proved terminal/success reason. Cached counters/indexes need recovery reconstruction. Sharded forwarding is not an authenticated Admission implementation.
+
+Порядок locks: admissionLock -> registry -> queue monitor. Counter transition
+валидируется до commit и публикуется после него под тем же queue monitor.
+Удаление admitted session запрещено и локально: reservation/quota остаются
+неизменяемыми. После неуспешного drain worker pools native DB не закрывается;
+ошибки cleanup распространяются, а повторный close не читает закрытые handles.

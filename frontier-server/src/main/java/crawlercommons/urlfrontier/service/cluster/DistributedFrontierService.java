@@ -45,8 +45,16 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.LoggerFactory;
 
+/**
+ * Alternative upstream shard forwarding; it is not the authenticated Admission backend.
+ * Owns every outbound channel independently of cache publication so shutdown cannot
+ * strand a channel loaded concurrently. Each incoming stream owns its pending acknowledgements.
+ * @author Стефан Колесников
+ * @author GPT-6.1 Sol
+ */
 public abstract class DistributedFrontierService extends AbstractFrontierService {
 
     public DistributedFrontierService(
@@ -64,11 +72,21 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
 
     protected boolean clusterMode = false;
 
+    private final Object channelLifecycle = new Object();
+    private final Set<ManagedChannel> ownedChannels = new HashSet<>();
+    private boolean channelsClosed;
+
+
     private final CacheLoader<String, ManagedChannel> channelLoader =
             new CacheLoader<>() {
                 @Override
                 public ManagedChannel load(String target) {
-                    return ManagedChannelBuilder.forTarget(target).usePlaintext().build();
+                    synchronized (channelLifecycle) {
+                        if (channelsClosed || isClosing()) throw new IllegalStateException("Frontier is closing");
+                        ManagedChannel channel = ManagedChannelBuilder.forTarget(target).usePlaintext().build();
+                        ownedChannels.add(channel);
+                        return channel;
+                    }
                 }
             };
 
@@ -76,7 +94,10 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
             new RemovalListener<String, ManagedChannel>() {
                 @Override
                 public void onRemoval(RemovalNotification<String, ManagedChannel> n) {
-                    n.getValue().shutdownNow();
+                    synchronized (channelLifecycle) {
+                        n.getValue().shutdownNow();
+                        if (n.getValue().isTerminated()) ownedChannels.remove(n.getValue());
+                    }
                 }
             };
 
@@ -165,15 +186,20 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
                                         }
                                     };
 
-                    return stub.putURLs(observer);
+                    return SynchronizedStreamObserver.wrapping(stub.putURLs(observer), -1);
                 }
             };
 
-    private final RemovalListener<String, StreamObserver<URLItem>> observerlistener =
+    private final RemovalListener<Integer, StreamObserver<URLItem>> observerlistener =
             new RemovalListener<>() {
                 @Override
-                public void onRemoval(RemovalNotification<String, StreamObserver<URLItem>> n) {
+                public void onRemoval(RemovalNotification<Integer, StreamObserver<URLItem>> n) {
                     LOG.info("Removed StreamObserver {} with key {}", n.getValue(), n.getKey());
+                    try {
+                        n.getValue().onCompleted();
+                    } catch (RuntimeException failure) {
+                        LOG.debug("Forwarded stream already terminated", failure);
+                    }
                 }
             };
 
@@ -181,7 +207,7 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
             CacheBuilder.newBuilder()
                     .removalListener(observerlistener)
                     .expireAfterAccess(1, TimeUnit.MINUTES)
-                    .build((CacheLoader) observerloader);
+                    .build(observerloader);
 
     private final RemovalListener<
                     String, StreamObserver<crawlercommons.urlfrontier.Urlfrontier.AckMessage>>
@@ -427,9 +453,35 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
 
     @Override
     public void close() throws IOException {
-        super.close();
-        // close all the connections
+        synchronized (channelLifecycle) { channelsClosed = true; }
+        IOException failure = null;
+        try { super.close(); } catch (IOException stopping) { failure = stopping; }
+        Set<ManagedChannel> closing;
+        synchronized (channelLifecycle) {
+            closing = new HashSet<>(ownedChannels);
+            for (ManagedChannel channel : closing) channel.shutdownNow();
+        }
+        observercache.invalidateAll();
+        inprocesscache.invalidateAll();
         channelCache.invalidateAll();
+        boolean interrupted = false;
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        try {
+            for (ManagedChannel channel : closing) {
+                while (!channel.isTerminated()) {
+                    long remaining = deadline - System.nanoTime();
+                    if (remaining <= 0) {
+                        IOException timeout = new IOException("Frontier channel did not terminate");
+                        if (failure == null) failure = timeout; else failure.addSuppressed(timeout);
+                        break;
+                    }
+                    try { channel.awaitTermination(remaining, TimeUnit.NANOSECONDS); }
+                    catch (InterruptedException cancelled) { interrupted = true; }
+                }
+                if (channel.isTerminated()) synchronized (channelLifecycle) { ownedChannels.remove(channel); }
+            }
+        } finally { if (interrupted) Thread.currentThread().interrupt(); }
+        if (failure != null) throw failure;
     }
 
     /** Sends the incoming items to a node based on the queue hash * */
@@ -439,11 +491,15 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
 
         putURLs_calls.inc();
 
-        ((ServerCallStreamObserver<AckMessage>) responseObserver)
-                .setOnCancelHandler(() -> LOG.error("Client cancelled"));
-
         // wrap the response observer as a synchronized one
         StreamObserver<AckMessage> sso = SynchronizedStreamObserver.wrapping(responseObserver, -1);
+        AtomicBoolean cancelled = new AtomicBoolean();
+        Runnable clearPending = () -> inprocesscache.asMap().entrySet().removeIf(entry -> entry.getValue() == sso);
+        ((ServerCallStreamObserver<AckMessage>) responseObserver).setOnCancelHandler(() -> {
+            cancelled.set(true);
+            clearPending.run();
+            sso.onError(io.grpc.Status.CANCELLED.asRuntimeException());
+        });
 
         return new StreamObserver<URLItem>() {
 
@@ -451,7 +507,10 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
 
             @Override
             public void onNext(URLItem value) {
-
+                if (cancelled.get() || isClosing()) {
+                    sso.onError(io.grpc.Status.CANCELLED.asRuntimeException());
+                    return;
+                }
                 URLInfo info;
 
                 if (value.hasDiscovered()) {
@@ -505,14 +564,25 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
                 if (partition == localNodeIndex) {
                     unacked.incrementAndGet();
 
-                    writeExecutorService.execute(
-                            () -> {
-                                final Status s = putURLItem(value);
-                                LOG.debug("Local putURL -> {} got status {}", url, s);
-                                final AckMessage ackedMessage = ack.setStatus(s).build();
-                                sso.onNext(ackedMessage);
+                    try {
+                        writeExecutorService.execute(() -> {
+                            try {
+                                final Status status = putURLItem(value);
+                                sso.onNext(ack.setStatus(status).build());
+                            } catch (RuntimeException failure) {
+                                cancelled.set(true);
+                                clearPending.run();
+                                sso.onError(io.grpc.Status.INTERNAL.withDescription("Local URL write failed").asRuntimeException());
+                            } finally {
                                 unacked.decrementAndGet();
-                            });
+                            }
+                        });
+                    } catch (RuntimeException rejected) {
+                        unacked.decrementAndGet();
+                        cancelled.set(true);
+                        clearPending.run();
+                        sso.onError(io.grpc.Status.UNAVAILABLE.withDescription("Frontier writer unavailable").asRuntimeException());
+                    }
                 } else {
                     // forward to non-local node
                     LOG.debug(
@@ -524,10 +594,19 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
                     // if the same ID is already being processed by
                     // a remote Frontier, just wait until it has been completed
                     while (inprocesscache.getIfPresent(ack.getID()) != null) {
+                        if (cancelled.get() || isClosing()) {
+                            clearPending.run();
+                            sso.onError(io.grpc.Status.CANCELLED.asRuntimeException());
+                            return;
+                        }
                         try {
                             Thread.sleep(50);
                         } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt(); // set the flag back to <code>true
+                            Thread.currentThread().interrupt();
+                            cancelled.set(true);
+                            clearPending.run();
+                            sso.onError(io.grpc.Status.CANCELLED.asRuntimeException());
+                            return;
                         }
                     }
 
@@ -536,32 +615,40 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
 
                     // get the stream observer for the node in charge of the partition
                     // and give it the value to process
-                    observercache.getUnchecked(partition).onNext(value);
+                    try {
+                        observercache.getUnchecked(partition).onNext(value);
+                    } catch (RuntimeException failure) {
+                        cancelled.set(true);
+                        clearPending.run();
+                        sso.onError(io.grpc.Status.UNAVAILABLE.withDescription("Frontier shard unavailable").asRuntimeException());
+                    }
                 }
             }
 
             @Override
             public void onError(Throwable t) {
-                if (t instanceof StatusRuntimeException) {
-                    // ignore messages about the client having cancelled
-                    if (((StatusRuntimeException) t)
-                            .getStatus()
-                            .getCode()
-                            .equals(io.grpc.Status.Code.CANCELLED)) {
-                        return;
-                    }
-                }
-                LOG.error("Throwable caught", t.getLocalizedMessage());
+                cancelled.set(true);
+                clearPending.run();
+                sso.onError(t);
             }
 
             @Override
             public void onCompleted() {
                 // check that all the work for this stream has ended
                 while (unacked.get() != 0 || inprocesscache.asMap().containsValue(sso)) {
+                    if (cancelled.get() || isClosing()) {
+                        clearPending.run();
+                        sso.onError(io.grpc.Status.CANCELLED.asRuntimeException());
+                        return;
+                    }
                     try {
                         Thread.sleep(10);
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
+                        cancelled.set(true);
+                        clearPending.run();
+                        sso.onError(io.grpc.Status.CANCELLED.asRuntimeException());
+                        return;
                     }
                 }
                 sso.onCompleted();

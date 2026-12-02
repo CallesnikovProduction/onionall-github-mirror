@@ -43,7 +43,7 @@ public class QueueWithinCrawl implements Comparable<QueueWithinCrawl> {
     }
 
     public boolean equals(QueueWithinCrawl qwc) {
-        return this.getCrawlid().equals(qwc.getCrawlid()) && this.getQueue().equals(qwc.getQueue());
+        return qwc != null && this.getCrawlid().equals(qwc.getCrawlid()) && this.getQueue().equals(qwc.getQueue());
     }
 
     public boolean equals(String crawlID, String queueID) {

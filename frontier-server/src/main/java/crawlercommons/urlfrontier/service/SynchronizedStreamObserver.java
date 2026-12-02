@@ -9,12 +9,15 @@ import io.grpc.stub.StreamObserver;
  * A {@link StreamObserver} which provides synchronous access to an underlying {@link
  * StreamObserver}.
  *
+ * <p>Exactly one terminal event is forwarded; later data and queue tokens are ignored.
+ *
  * <p>The underlying {@link StreamObserver} must not be used by any other clients.
  */
 public class SynchronizedStreamObserver<V> implements StreamObserver<V> {
     private final StreamObserver<V> underlying;
 
     private int tokens;
+    private boolean terminated;
 
     SynchronizedStreamObserver(StreamObserver<V> underlying, int startTokens) {
         this.underlying = underlying;
@@ -29,37 +32,30 @@ public class SynchronizedStreamObserver<V> implements StreamObserver<V> {
         return new SynchronizedStreamObserver<>(underlying, startTokens);
     }
 
-    public boolean tryTakingToken() {
-        synchronized (this) {
-            // deactivated
-            if (tokens < 0) {
-                return true;
-            } else if (tokens > 0) {
-                tokens--;
-                return true;
-            }
-            return false;
-        }
+    public synchronized boolean tryTakingToken() {
+        if (terminated) return false;
+        if (tokens < 0) return true;
+        if (tokens == 0) return false;
+        tokens--;
+        return true;
     }
 
     @Override
-    public void onNext(V value) {
-        synchronized (this) {
-            underlying.onNext(value);
-        }
+    public synchronized void onNext(V value) {
+        if (!terminated) underlying.onNext(value);
     }
 
     @Override
-    public synchronized void onError(Throwable t) {
-        synchronized (this) {
-            underlying.onError(t);
-        }
+    public synchronized void onError(Throwable error) {
+        if (terminated) return;
+        terminated = true;
+        underlying.onError(error);
     }
 
     @Override
     public synchronized void onCompleted() {
-        synchronized (this) {
-            underlying.onCompleted();
-        }
+        if (terminated) return;
+        terminated = true;
+        underlying.onCompleted();
     }
 }

@@ -224,7 +224,7 @@ public class FrontierBuild {
                             .split("\\$", 2)[0]
                             .replaceAll("\\.class$", "") + ".java";
                     // The pinned upstream binary spells Heartbeat as Hearbeat.
-                    if (top.equals(SERVICE + "cluster/Heartbeat.java")) {
+                    if (top.equals(SERVICE + "cluster/Hearbeat.java")) {
                         top = SERVICE + "cluster/Heartbeat.java";
                     }
                     require(Files.isRegularFile(
@@ -355,6 +355,25 @@ public class FrontierBuild {
                 "crawlercommons.urlfrontier.service.memory.MemoryConversionConformance"),
                 evidence.resolve("memory-conversion.log"));
         System.out.println("MemoryConversionConformance PASS");
+        for (String name : List.of(
+                "rocksdb.QueueMetadataConformance",
+                "rocksdb.StorageLifecycleConformance",
+                "rocksdb.AdmissionRpcBoundaryConformance",
+                "rocksdb.ServerLifecycleConformance",
+                "memory.MemorySchedulingConformance",
+                "cluster.HeartbeatConformance",
+                "cluster.ClusterLifecycleConformance",
+                "StreamObserverConformance",
+                "ExecutorLifecycleConformance",
+                "QueueIdentityConformance",
+                "rocksdb.ShardedLifecycleConformance")) {
+            Path work = evidence.resolve(name);
+            Files.createDirectories(work);
+            run(List.of(jdk("java"), "--enable-native-access=ALL-UNNAMED", "-cp", cp,
+                    "crawlercommons.urlfrontier.service." + name, work.toString()),
+                    evidence.resolve(name + ".log"));
+            System.out.println(name + " PASS");
+        }
         Path toolingClasses = evidence.resolve("build-tool-classes");
         Files.createDirectories(toolingClasses);
         run(List.of(jdk("javac"), "-d", toolingClasses.toString(),

@@ -33,24 +33,38 @@ public class ShardedRocksDBService extends DistributedFrontierService {
             String host,
             int port
     ) {
-        super(host, port);
+        super(validatedConfiguration(configuration, host, port), host, port);
+        RocksDBService opened = null;
+        try {
+            final List<String> nodes = new ArrayList<>();
+            for (String node : configuration.get("nodes").split(",", -1)) nodes.add(node.trim());
+            opened = new RocksDBService(configuration, host, port);
+            instance = opened;
+            clusterMode = nodes.size() > 1;
+            setNodes(nodes);
+        } catch (RuntimeException | Error failure) {
+            // No work is published during construction, so these are exclusively owned resources.
+            try { super.close(); } catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+            if (opened != null) try { opened.close(); }
+            catch (IOException cleanup) { failure.addSuppressed(cleanup); }
+            throw failure;
+        }
+    }
 
-        instance = new RocksDBService(configuration, host, port);
-        // take coordinates of the nodes + able to identify itself in the list
-        final String snodes = configuration.get("nodes");
-        if (snodes == null) {
-            throw new RuntimeException(
-                    "ShardedRocksDBService requires configuration 'nodes' to be set");
+    private static Map<String, String> validatedConfiguration(Map<String, String> configuration,
+            String host, int port) {
+        String nodes = configuration.get("nodes");
+        if (nodes == null || nodes.isBlank())
+            throw new IllegalArgumentException("ShardedRocksDBService requires configuration 'nodes'");
+        boolean local = false;
+        java.util.Set<String> unique = new java.util.HashSet<>();
+        for (String node : nodes.split(",", -1)) {
+            if (node.trim().isEmpty()) throw new IllegalArgumentException("Empty sharded node address");
+            if (!unique.add(node.trim())) throw new IllegalArgumentException("Duplicate sharded node address");
+            local |= node.trim().equals(host + ":" + port);
         }
-        // comma separated
-        final List<String> lnodes = new ArrayList<>();
-        for (String n : snodes.split(",")) {
-            lnodes.add(n.trim());
-        }
-        if (lnodes.size() > 1) {
-            clusterMode = true;
-        }
-        setNodes(lnodes);
+        if (!local) throw new IllegalArgumentException("Local sharded node address is missing");
+        return configuration;
     }
 
     @Override
@@ -77,8 +91,17 @@ public class ShardedRocksDBService extends DistributedFrontierService {
 
     @Override
     public void close() throws IOException {
-        super.close();
-        instance.close();
+        IOException failure = null;
+        try { super.close(); } catch (IOException stopping) { failure = stopping; }
+        // A failed shutdown must not close native storage underneath a live local worker.
+        if (!readExecutorService.isTerminated() || !writeExecutorService.isTerminated()) {
+            if (failure != null) throw failure;
+            throw new IOException("Sharded Frontier workers have not terminated");
+        }
+        try { instance.close(); } catch (IOException closing) {
+            if (failure == null) failure = closing; else failure.addSuppressed(closing);
+        }
+        if (failure != null) throw failure;
     }
 
     @Override

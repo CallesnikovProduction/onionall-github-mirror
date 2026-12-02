@@ -38,12 +38,6 @@ public final class AdmissionRpc {
      */
     public static final String METHOD = "onionall.frontier.admission.v1.Admission/Command";
 
-    // TODO(rpc-policy): Сверить список разрешённых методов
-    //  с актуальным protobuf-контрактом URLFrontier.
-    //  Добавить тест, перебирающий все зарегистрированные RPC:
-    //  защищённые операции требуют токен, разрешённые чтения
-    //  не изменяют состояние, остальные операции запрещены.
-
     /**
      * Набор RPC-методов, для которых обязательно
      * предъявление действительного capability-токена.
@@ -67,7 +61,8 @@ public final class AdmissionRpc {
     private static final Set<String> READ_METHODS = Set.of(
             "GetURLStatus", "ListURLs", "CountURLs", "ListCrawls",
             "ListQueues", "GetStats", "GetActive", "ListNodes"
-    );
+    ).stream().map(name -> URLFrontierGrpc.SERVICE_NAME + "/" + name)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     /**
      * Описание одиночного RPC-метода Admission/Command.
@@ -115,52 +110,26 @@ public final class AdmissionRpc {
                 .addMethod(
                         COMMAND,
                         ServerCalls.asyncUnaryCall((request,observer) -> {
-                            // TODO(rpc-errors): Проверить поведение RPC при неожиданных
-                            //  исключениях admissionCommand() и сериализации ответа.
-                            //  Обеспечить предсказуемый статус INTERNAL, запись причины
-                            //  в серверный журнал и отсутствие раскрытия внутренних данных.
-                            //  Не маскировать ошибки программирования под недоступность RocksDB.
                             try {
-                                if (!request.getValue().isValidUtf8())
-                                    throw new IllegalArgumentException("Require UTF8");
-
-                                // TODO(rpc-limits): Проверить верхнюю границу размера
-                                //  ответа admissionCommand() и ограничения числа записей.
-                                //  При необходимости ввести ограничение результата
-                                //  или постраничную выдачу. Добавить тест большого ответа.
-                                if (request.getValue().size() > 32768)
-                                    throw new IllegalArgumentException("Admission request limit32KiB");
-
-                                String text = request.getValue().toStringUtf8();
-
-                                // TODO(rpc-validation): Проверять, что корневой элемент
-                                //  SON является объектом, до вызова getAsJsonObject().
-                                //  Для массивов, примитивов и null возвращать INVALID_ARGUMENT,
-                                //  а не INTERNAL. Добавить регрессионные тесты.
-                                JsonObject command = JsonParser
-                                        .parseString(text)
-                                        .getAsJsonObject();
-                                JsonObject result = service.admissionCommand(command);
-
-                                observer.onNext(
-                                        BytesValue.newBuilder().setValue(
-                                                ByteString.copyFromUtf8(result.toString())
-                                        ).build()
-                                );
-
+                                if (!request.getValue().isValidUtf8() || request.getValue().size() > 32768) {
+                                    throw new IllegalArgumentException("Require bounded UTF8 command");
+                                }
+                                JsonElement parsed = JsonParser.parseString(request.getValue().toStringUtf8());
+                                if (!parsed.isJsonObject()) throw new IllegalArgumentException("Require JSON object");
+                                JsonObject result = service.admissionCommand(parsed.getAsJsonObject());
+                                byte[] response = result.toString().getBytes(StandardCharsets.UTF_8);
+                                // State pages already budget 60000 bytes to fit the clients' 64KiB envelope.
+                                if (response.length > 65536) {
+                                    observer.onError(Status.RESOURCE_EXHAUSTED.withDescription("Admission response limit64KiB").asRuntimeException());
+                                    return;
+                                }
+                                observer.onNext(BytesValue.of(ByteString.copyFrom(response)));
                                 observer.onCompleted();
-                            } catch (IllegalArgumentException | JsonParseException e) {
-                                observer.onError(
-                                        Status.INVALID_ARGUMENT
-                                                .withDescription("Admission request rejected")
-                                                .asRuntimeException()
-                                );
-                            } catch (IllegalStateException e) {
-                                observer.onError(
-                                        Status.INTERNAL
-                                                .withDescription("Admission storage unavailable")
-                                                .asRuntimeException()
-                                );
+                            } catch (IllegalArgumentException | JsonParseException rejected) {
+                                observer.onError(Status.INVALID_ARGUMENT.withDescription("Admission request rejected").asRuntimeException());
+                            } catch (RuntimeException failed) {
+                                org.slf4j.LoggerFactory.getLogger(AdmissionRpc.class).error("Admission command failed", failed);
+                                observer.onError(Status.INTERNAL.withDescription("Admission command failed").asRuntimeException());
                             }
                         })
                 )
@@ -192,22 +161,16 @@ public final class AdmissionRpc {
      *                                  или имеет недопустимую длину
      */
     public static ServerInterceptor guard(String token) {
-        // TODO(security): Определить допустимую кодировку
-        //  и формат capability-токена для ASCII-заголовка gRPC.
-        //  Согласовать проверку длины с фактическим представлением
-        //  токена и добавить тесты для недопустимых символов.
-        if (
-                token==null ||
-                token.length() < 32 ||
-                token.length() > 256
-        ) throw new IllegalArgumentException("Require ONIONALL_ADMISSION_TOKEN32..256");
+        if (token == null || token.length() < 32 || token.length() > 256 ||
+                token.chars().anyMatch(value -> value < 0x20 || value > 0x7e)) {
+            throw new IllegalArgumentException("Require ONIONALL_ADMISSION_TOKEN32..256 printable ASCII characters");
+        }
+        byte[] expected = token.getBytes(StandardCharsets.US_ASCII);
 
         return new ServerInterceptor() {
-            // TODO(security): Зафиксировать требования к отзыву
-            //  полномочий у уже открытых потоковых RPC.
-            //  Если необходим немедленный отзыв токена,
-            //  предусмотреть завершение активных потоков
-            //  и проверить отсутствие последующих изменений состояния.
+            // Capability is immutable for this server lifetime. Authorization is checked
+            // once when a stream opens; rotation requires draining/restarting the server.
+            // There is no per-stream token revocation or extra worker/operator role.
 
             /**
              * <b>Проверяет право клиента на выполнение входящего RPC-вызова.</b>
@@ -245,7 +208,7 @@ public final class AdmissionRpc {
 
                     if (offered == null ||
                             !MessageDigest.isEqual(
-                                    token.getBytes(StandardCharsets.UTF_8),
+                                    expected,
                                     offered.getBytes(StandardCharsets.UTF_8))
                     ) {
                         call.close(
@@ -262,14 +225,10 @@ public final class AdmissionRpc {
                     // Правильный токен не расширяет полномочия
                     // до административных операций.
                 } else {
-                    String shortName = call.getMethodDescriptor().getBareMethodName();
                     // GetURLs acquires leases and PutURLs mutates scheduling: both are
                     // authenticated above for every crawl ID. Only real legacy reads
                     // remain public. Admin/unknown methods stay denied even with a token.
-                    if (
-                            !method.startsWith(URLFrontierGrpc.SERVICE_NAME+"/") ||
-                            !READ_METHODS.contains(shortName)
-                    ) {
+                    if (!READ_METHODS.contains(method)) {
                         call.close(
                                 Status.PERMISSION_DENIED
                                         .withDescription("Administrative mutation disabled on admission candidate"),

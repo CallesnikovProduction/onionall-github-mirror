@@ -40,7 +40,7 @@ final class RocksDbDecompositionChecks {
                 new ColumnFamilyDescriptor(utf8("queueInfos"), cf));
             try (RocksDB db = RocksDB.open(options, path.toString(), descriptors, handles)) {
                 try {
-                    UrlIndex index = new UrlIndex(db, handles.get(0), handles.get(1));
+                    UrlIndex index = new UrlIndex(db, handles.get(0), handles.get(1), handles.get(2));
                     QueueWithinCrawl queue = QueueWithinCrawl.get("host_key", "crawl_id");
                     String url = "http://example.test/a_b?x=1_2";
                     byte[] existence = utf8(queue + "_" + url);

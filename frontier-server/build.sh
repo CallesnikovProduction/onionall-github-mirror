@@ -32,6 +32,21 @@ if [[ ${1:-} == --test ]]; then
     java --enable-native-access=ALL-UNNAMED -cp "$classpath" crawlercommons.urlfrontier.service.rocksdb.RecoveryCountersConformance "$stage/recovery-db" > "$stage/recovery.log" 2>&1
     java --enable-native-access=ALL-UNNAMED -cp "$classpath" crawlercommons.urlfrontier.service.rocksdb.AdmissionStateConformance "$stage/state-db" > "$stage/state.log" 2>&1
     java -cp "$classpath" crawlercommons.urlfrontier.service.memory.MemoryConversionConformance > "$stage/memory-conversion.log" 2>&1
+    for driver in \
+        rocksdb.QueueMetadataConformance \
+        rocksdb.StorageLifecycleConformance \
+        rocksdb.AdmissionRpcBoundaryConformance \
+        rocksdb.ServerLifecycleConformance \
+        memory.MemorySchedulingConformance \
+        cluster.HeartbeatConformance \
+        cluster.ClusterLifecycleConformance \
+        StreamObserverConformance \
+        ExecutorLifecycleConformance \
+        QueueIdentityConformance \
+        rocksdb.ShardedLifecycleConformance; do
+        mkdir -p "$stage/$driver"
+        java --enable-native-access=ALL-UNNAMED -cp "$classpath" "crawlercommons.urlfrontier.service.$driver" "$stage/$driver" > "$stage/$driver.log" 2>&1
+    done
     mkdir -p "$stage/build-tool-classes"
     javac -d "$stage/build-tool-classes" build-support/FrontierBuild.java build-support/FrontierBuildConformance.java
     java -cp "$stage/build-tool-classes" FrontierBuildConformance "$stage"

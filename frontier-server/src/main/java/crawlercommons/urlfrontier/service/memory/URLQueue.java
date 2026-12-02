@@ -12,6 +12,9 @@ import java.util.PriorityQueue;
 import java.util.Set;
 
 public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterface {
+    private static final long serialVersionUID = 1787185139558575689L;
+
+    // Service operations lock this queue for compound heap/lease changes; metadata uses the same monitor.
 
     public URLQueue(InternalURL initial) {
         this.add(initial);
@@ -30,21 +33,19 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
     private long lastProduced = 0;
 
     @Override
-    public int getInProcess(long now) {
-        // a URL in process has a heldUntil and is at the beginning of a queue
+    public synchronized int getInProcess(long now) {
+        // Heap iteration is unordered: every entry can contain an outstanding lease.
         Iterator<InternalURL> iter = this.iterator();
         int inproc = 0;
         while (iter.hasNext()) {
             InternalURL iu = iter.next();
             if (iu.heldUntil > now) inproc++;
-            // can stop if no heldUntil at all
-            else if (iu.heldUntil == -1) return inproc;
         }
         return inproc;
     }
 
     @Override
-    public boolean contains(Object iu) {
+    public synchronized boolean contains(Object iu) {
         // been fetched before?
         if (completed.contains(((InternalURL) iu).url)) {
             return true;
@@ -52,56 +53,56 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
         return super.contains(iu);
     }
 
-    public void addToCompleted(String url) {
+    public synchronized void addToCompleted(String url) {
         completed.add(url);
     }
 
     @Override
-    public int getCountCompleted() {
+    public synchronized int getCountCompleted() {
         return completed.size();
     }
 
     @Override
-    public void setBlockedUntil(long until) {
+    public synchronized void setBlockedUntil(long until) {
         blockedUntil = until;
     }
 
     @Override
-    public long getBlockedUntil() {
+    public synchronized long getBlockedUntil() {
         return blockedUntil;
     }
 
     @Override
-    public void setDelay(int delayRequestable) {
+    public synchronized void setDelay(int delayRequestable) {
         this.delay = delayRequestable;
     }
 
     @Override
-    public long getLastProduced() {
+    public synchronized long getLastProduced() {
         return lastProduced;
     }
 
     @Override
-    public void setLastProduced(long lastProduced) {
+    public synchronized void setLastProduced(long lastProduced) {
         this.lastProduced = lastProduced;
     }
 
     @Override
-    public int getDelay() {
+    public synchronized int getDelay() {
         return delay;
     }
 
     @Override
-    public int countActive() {
+    public synchronized int countActive() {
         return this.size();
     }
 
-    public boolean isCompleted(String url) {
+    public synchronized boolean isCompleted(String url) {
         return completed.contains(url);
     }
 
     @Override
-    public void setCrawlLimit(int crawlLimit) {
+    public synchronized void setCrawlLimit(int crawlLimit) {
         if (crawlLimit == 0) {
             limit = Optional.empty();
         } else {
@@ -110,7 +111,7 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
     }
 
     @Override
-    public Boolean isLimitReached() {
+    public synchronized Boolean isLimitReached() {
         if (limit.isEmpty()) {
             return false;
         }
@@ -121,7 +122,7 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
     /**
      * @return The unmodifiable set of completed URLs
      */
-    public Set<String> getCompleted() {
-        return Collections.unmodifiableSet(completed);
+    public synchronized Set<String> getCompleted() {
+        return Collections.unmodifiableSet(new HashSet<>(completed));
     }
 }

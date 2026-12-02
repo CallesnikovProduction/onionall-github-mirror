@@ -99,7 +99,10 @@ final class AdmissionLedger {
         String allowed=origin(canonical(text(c,"origin",256)+"/"));
         if(!allowed.equals(text(c,"origin",256)))throw new IllegalArgumentException("Require canonical origin");
         if(!c.has("seeds")||!c.get("seeds").isJsonArray()||c.getAsJsonArray("seeds").size()<1||c.getAsJsonArray("seeds").size()>100)throw new IllegalArgumentException("Require seeds");
-        SortedSet<String> seeds=new TreeSet<>();for(JsonElement e:c.getAsJsonArray("seeds")){String u=canonical(e.getAsString());if(!origin(u).equals(allowed))throw new IllegalArgumentException("Seed scope");seeds.add(u);}if(seeds.size()>max)throw new IllegalArgumentException("Seeds exceed quota");
+        SortedSet<String> seeds=new TreeSet<>();for(JsonElement e:c.getAsJsonArray("seeds")){
+            if(!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString())
+                throw new IllegalArgumentException("Seed must be a URL string");
+            String u=canonical(e.getAsString());if(!origin(u).equals(allowed))throw new IllegalArgumentException("Seed scope");seeds.add(u);}if(seeds.size()>max)throw new IllegalArgumentException("Seeds exceed quota");
         JsonObject spec=new JsonObject();spec.addProperty("session_id",id);spec.addProperty("origin",allowed);spec.addProperty("max_pages",max);spec.addProperty("max_depth",depth);spec.add("seeds",json.toJsonTree(seeds));spec.addProperty("approved",true);spec.addProperty("policy_version",1);
         if(state!=null){if(!state.getAsJsonObject("spec").equals(spec))return outcome("SESSION_CONFLICT");return state;}
         if(owner.crawlExists(id))return outcome("CRAWL_CONFLICT");
@@ -131,6 +134,11 @@ final class AdmissionLedger {
         }
         owner.publishAdmission(info);return r;
     }
+    boolean hasSession(String id) {
+        try { return get("session", id) != null; }
+        catch (RocksDBException e) { throw new IllegalStateException("Admission storage failed", e); }
+    }
+
     boolean permitsLegacy(URLItem item) {
         URLInfo info=item.hasDiscovered()?item.getDiscovered().getInfo():item.getKnown().getInfo();
         try {

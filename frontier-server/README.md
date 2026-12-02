@@ -76,8 +76,9 @@ outside production sources: `prepare` must run before Maven can resolve its
 pinned runtime dependency. It is not shipped as an application class. The
 `UPSTREAM-SHA256` manifest records original upstream sources, not local adaptations.
 
-Both Maven `verify` and `build.sh --test` run the seven Admission/recovery drivers,
-plus memory URL conversion and build-tool argument/subprocess lifecycle checks.
+Both Maven `verify` and `build.sh --test` run the Admission/recovery drivers,
+memory conversion/scheduling, queue identity/state, storage/server/executor lifecycle,
+RPC boundary, cluster channel/heartbeat, stream observer and build-tool checks.
 All checks use fresh retained directories under `target/`; they never open the
 canonical runtime database.
 
@@ -246,3 +247,30 @@ ambiguous RPC outcomes. No power-loss/soak claim.
 Rollback: deploy the previous server/client binaries together; all existing DBs
 remain readable. New typed reads against the old server report unsupported/unavailable.
 No recovery/data migration is needed and no scheduling state is rewritten.
+
+## Storage and lifecycle boundaries
+
+`RocksDBService` serializes mutation and native-resource access with `admissionLock`.
+`FrontierStorage` owns its one DB, named column-family handles, statistics and filter;
+failed initialization closes everything already acquired. `UrlIndex` owns key encoding,
+URL readback, bounded Java cursors and atomic queue/crawl deletion. It borrows the DB;
+no component creates a second scheduler or independent transaction boundary.
+
+Lock order is service admission lock, queue registry, then queue monitor. Queue counter
+transitions are validated before the write and published atomically after its success.
+Leases expire at `expiration <= now` and consume the existing per-queue capacity.
+Deletion uses a sync-WAL batch across URL pointers, scheduling and auxiliary metadata;
+in-memory removal follows commit. Local deletion rejects admitted sessions to preserve
+immutable reservations/quota; administrative mutation RPCs remain denied.
+
+Java cursors retain no native iterator between calls, including prefetch and abandoned
+pagination. Native read failures terminate RPCs once. Shutdown first drains/cancels RPCs
+and workers; uncertain worker liveness prevents native closure and raises an error.
+Native close errors propagate rather than reporting success; retry never reads already
+closed handles. Recovery verifies URL/scheduling correspondence before publication.
+
+The alternative sharded backend still returns `UNIMPLEMENTED` for distributed status,
+listing and iteration. Defining cross-node aggregation/ownership is a separate protocol
+feature, not a local lifecycle fix; the canonical Admission entrypoint excludes it.
+Network binding still relies on Compose isolation. Tokens are immutable printable ASCII
+for a server lifetime; changing credentials requires a restart, not per-stream revocation.
