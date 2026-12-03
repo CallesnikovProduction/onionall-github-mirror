@@ -4,7 +4,6 @@
 package crawlercommons.urlfrontier.service.memory;
 
 import com.google.protobuf.InvalidProtocolBufferException;
-import crawlercommons.urlfrontier.Urlfrontier.KnownURLItem;
 import crawlercommons.urlfrontier.Urlfrontier.URLInfo;
 import crawlercommons.urlfrontier.Urlfrontier.URLItem;
 import crawlercommons.urlfrontier.service.QueueWithinCrawl;
@@ -12,25 +11,28 @@ import java.io.Serializable;
 import java.time.Instant;
 
 /**
- * simpler than the objects from gRPC + sortable and have equals based on URL only. The metadata key
- * values are compressed into a single byte array.
+ * Immutable URL identity, schedule and owned Protobuf bytes, with queue-guarded leases.
+ * Equality is URL-only; natural order additionally uses the next fetch date.
+ * The explicit serialized identity and persisted field names are retained.
  */
 class InternalURL implements Comparable<InternalURL>, Serializable {
-
     // Preserve the upstream serialized identity when changing non-private helper methods.
     private static final long serialVersionUID = -5236652182334996991L;
 
     final long nextFetchDate;
     final String url;
-    final byte[] serialised;
+    private final byte[] serialised;
     final String crawlID;
 
     // this is set when the URL is sent for processing
     // so that a subsequent call to getURLs does not send it again
-    public long heldUntil = -1;
+    private long heldUntil = -1;
+    private transient Object leaseOwner;
 
     private InternalURL(URLInfo info, long due) {
-        nextFetchDate = due; url = info.getUrl(); crawlID = info.getCrawlID();
+        nextFetchDate = due;
+        url = info.getUrl();
+        crawlID = info.getCrawlID();
         serialised = info.toByteArray();
     }
 
@@ -39,15 +41,18 @@ class InternalURL implements Comparable<InternalURL>, Serializable {
      * object to represent it
      **/
     static Parsed from(URLItem i) {
-        if (!i.hasDiscovered() && !i.hasKnown()) throw new IllegalArgumentException("URL item requires a payload");
+        if (!i.hasDiscovered() && !i.hasKnown())
+            throw new IllegalArgumentException("URL item requires a payload");
         boolean discovered = i.hasDiscovered();
         URLInfo info = discovered ? i.getDiscovered().getInfo() : i.getKnown().getInfo();
-        if (info.getUrl().isEmpty()) throw new IllegalArgumentException("URL must not be empty");
+        if (info.getUrl().isEmpty())
+            throw new IllegalArgumentException("URL must not be empty");
         long due = discovered ? Instant.now().getEpochSecond() : i.getKnown().getRefetchableFromDate();
         return new Parsed(info.getKey(), discovered, new InternalURL(info, due));
     }
 
-    /** Named conversion result; queue policy stays in MemoryFrontierService.
+    /**
+     * Named conversion result; queue policy stays in MemoryFrontierService.
      * @author Стефан Колесников
      * @author GPT-6.1 Sol
      */
@@ -77,8 +82,22 @@ class InternalURL implements Comparable<InternalURL>, Serializable {
         return obj instanceof InternalURL && url.equals(((InternalURL) obj).url);
     }
 
-    void setHeldUntil(long t) {
-        heldUntil = t;
+    // All lease operations are protected by the owning queue monitor.
+    long leaseExpiresAt() {
+        return heldUntil;
+    }
+
+    Object reserve(long until) {
+        leaseOwner = new Object();
+        heldUntil = until;
+        return leaseOwner;
+    }
+
+    void release(Object owner) {
+        if (owner != null && leaseOwner == owner) {
+            heldUntil = -1;
+            leaseOwner = null;
+        }
     }
 
     @Override
@@ -89,10 +108,10 @@ class InternalURL implements Comparable<InternalURL>, Serializable {
     public URLInfo toURLInfo(QueueWithinCrawl prefixed_key) throws InvalidProtocolBufferException {
         URLInfo unfrozen = URLInfo.parseFrom(serialised);
         return URLInfo.newBuilder()
-                .setKey(prefixed_key.getQueue())
-                .setCrawlID(prefixed_key.getCrawlid())
-                .setUrl(url)
-                .putAllMetadata(unfrozen.getMetadataMap())
-                .build();
+            .setKey(prefixed_key.getQueue())
+            .setCrawlID(prefixed_key.getCrawlid())
+            .setUrl(url)
+            .putAllMetadata(unfrozen.getMetadataMap())
+            .build();
     }
 }

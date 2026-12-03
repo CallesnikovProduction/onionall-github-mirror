@@ -82,7 +82,7 @@ public final class MemoryStateConformance {
             s.put("first", 1);
             s.put("later", 10);
             s.put("second", 2);
-            s.queue().iterator().next().heldUntil = 101;
+            s.queue().iterator().next().reserve(101);
             List<String> rows = new ArrayList<>();
             check(s.send(2, collect(rows)) == 1 && rows.get(0).endsWith("second"),
                 "limited batch must select earliest eligible");
@@ -139,14 +139,23 @@ public final class MemoryStateConformance {
             } catch (IllegalArgumentException expected) {
                 check(service.getQueues().isEmpty(), "invalid item published queue");
             }
-            java.util.concurrent.atomic.AtomicReference<Throwable> rejected = new java.util.concurrent.atomic.AtomicReference<>();
-            service.getURLs(GetParams.newBuilder().setDelayRequestable(-1).build(), new StreamObserver<URLInfo>() {
-                public void onNext(URLInfo value) { throw new AssertionError("negative lease emitted data"); }
-                public void onError(Throwable failure) { rejected.set(failure); }
-                public void onCompleted() { throw new AssertionError("negative lease reported success"); }
-            });
-            check(io.grpc.Status.fromThrowable(rejected.get()).getCode() == io.grpc.Status.Code.INVALID_ARGUMENT,
-                    "negative lease must be rejected before scheduling");
+            java.util.concurrent.atomic.AtomicReference<Throwable> rejected =
+                new java.util.concurrent.atomic.AtomicReference<>();
+            service.getURLs(
+                GetParams.newBuilder().setDelayRequestable(-1).build(), new StreamObserver<URLInfo>() {
+                    public void onNext(URLInfo value) {
+                        throw new AssertionError("negative lease emitted data");
+                    }
+                    public void onError(Throwable failure) {
+                        rejected.set(failure);
+                    }
+                    public void onCompleted() {
+                        throw new AssertionError("negative lease reported success");
+                    }
+                });
+            check(io.grpc.Status.fromThrowable(rejected.get()).getCode()
+                    == io.grpc.Status.Code.INVALID_ARGUMENT,
+                "negative lease must be rejected before scheduling");
             service.put("a", 1);
             service.put("b", 2);
             service.queue().setCrawlLimit(1);
@@ -167,8 +176,11 @@ public final class MemoryStateConformance {
             service.put("a", 1);
             service.put("z", 2);
             for (InternalURL item : service.queue())
-                if (item.url.endsWith("z"))
-                    java.util.Arrays.fill(item.serialised, (byte) 255);
+                if (item.url.endsWith("z")) {
+                    var field = InternalURL.class.getDeclaredField("serialised");
+                    field.setAccessible(true);
+                    java.util.Arrays.fill((byte[]) field.get(item), (byte) 255);
+                }
             check(service.page(0, 1).get(0).getKnown().getInfo().getUrl().endsWith("a"),
                 "decoded metadata outside requested page");
             List<URLItem> page = new ArrayList<>();
@@ -190,6 +202,91 @@ public final class MemoryStateConformance {
             }
         }
     }
+
+    static URLQueue restored(URLQueue queue) throws Exception {
+        var bytes = new java.io.ByteArrayOutputStream();
+        synchronized (queue) {
+            try (var output = new java.io.ObjectOutputStream(bytes)) {
+                output.writeObject(queue);
+            }
+        }
+        try (var input =
+                 new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()))) {
+            return (URLQueue) input.readObject();
+        }
+    }
+
+    static void queueSerialization() throws Exception {
+        InternalURL active = InternalURL.from(value("active", 5)).url;
+        Object owner = active.reserve(500);
+        URLQueue queue = new URLQueue(active);
+        queue.addToCompleted("http://example.org/done");
+        queue.setCrawlLimit(2);
+        queue.setBlockedUntil(300);
+        queue.setDelay(7);
+        queue.setLastProduced(9);
+        URLQueue copy = restored(queue);
+        check(copy.countActive() == 1 && copy.getCountCompleted() == 1 && copy.getInProcess(100) == 1,
+            "queue serialization lost heap/completed/lease state");
+        check(copy.getBlockedUntil() == 300 && copy.getDelay() == 7 && copy.getLastProduced() == 9,
+            "queue serialization lost scheduling metadata");
+        check(copy.capacity(100, 10) == 0, "serialized positive crawl limit lost");
+        InternalURL decoded = copy.peek();
+        decoded.release(owner);
+        decoded.release(null);
+        check(decoded.leaseExpiresAt() == 500, "old owner released deserialized reservation");
+        copy.setCrawlLimit(0);
+        copy = restored(copy);
+        check(copy.capacity(100, 10) == 9, "serialized unlimited limit lost");
+        try {
+            copy.setCrawlLimit(-1);
+            throw new AssertionError("negative crawl limit accepted");
+        } catch (IllegalArgumentException expected) {
+        }
+        var field = URLQueue.class.getDeclaredField("crawlLimit");
+        field.setAccessible(true);
+        field.setInt(copy, -1);
+        try {
+            restored(copy);
+            throw new AssertionError("invalid serialized limit accepted");
+        } catch (java.io.InvalidObjectException expected) {
+        }
+    }
+
+    static void leaseOwnership() throws Exception {
+        try (Service service = new Service()) {
+            service.put("a", 1);
+            service.put("b", 2);
+            InternalURL later = null;
+            for (InternalURL item : service.queue())
+                if (item.url.endsWith("b"))
+                    later = item;
+            final InternalURL second = later;
+            Object[] replacement = new Object[1];
+            try {
+                service.send(2, new StreamObserver<URLInfo>() {
+                    public void onNext(URLInfo info) {
+                        synchronized (service.queue()) {
+                            replacement[0] = second.reserve(120);
+                        }
+                        throw new IllegalStateException("ambiguous publication");
+                    }
+                    public void onError(Throwable error) {
+                        throw new AssertionError(error);
+                    }
+                    public void onCompleted() {}
+                });
+                throw new AssertionError("publication failure swallowed");
+            } catch (IllegalStateException expected) {
+            }
+            check(service.queue().getInProcess(100) == 2,
+                "rollback cleared a newer lease with identical expiry");
+            second.release(new Object());
+            check(second.leaseExpiresAt() == 120, "foreign lease release");
+            second.release(replacement[0]);
+            check(second.leaseExpiresAt() == -1, "owner cannot release its lease");
+        }
+    }
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && args[0].equals("identity"))
             identity();
@@ -202,6 +299,8 @@ public final class MemoryStateConformance {
             pages();
             callbacks();
             validationAndLimits();
+            queueSerialization();
+            leaseOwnership();
             metadataPage();
         }
         System.out.println("MEMORY_STATE_PASS identity transitions ordered-lease pagination callbacks");

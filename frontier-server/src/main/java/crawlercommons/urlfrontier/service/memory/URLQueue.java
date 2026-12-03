@@ -7,14 +7,16 @@ import crawlercommons.urlfrontier.service.QueueInterface;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.function.Consumer;
 
 public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterface {
     private static final long serialVersionUID = 1787185139558575689L;
 
     // Service operations lock this queue for compound heap/lease changes; metadata uses the same monitor.
+
+    URLQueue() {}
 
     public URLQueue(InternalURL initial) {
         this.add(initial);
@@ -24,7 +26,7 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
     // these won't be refetched
     private HashSet<String> completed = new HashSet<>();
 
-    private Optional<Integer> limit = Optional.empty();
+    private int crawlLimit;
 
     private long blockedUntil = -1;
 
@@ -39,14 +41,16 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
         int inproc = 0;
         while (iter.hasNext()) {
             InternalURL iu = iter.next();
-            if (iu.heldUntil > now) inproc++;
+            if (iu.leaseExpiresAt() > now)
+                inproc++;
         }
         return inproc;
     }
 
     @Override
     public synchronized boolean contains(Object iu) {
-        if (!(iu instanceof InternalURL)) return false;
+        if (!(iu instanceof InternalURL))
+            return false;
         if (completed.contains(((InternalURL) iu).url)) {
             return true;
         }
@@ -54,6 +58,7 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
     }
 
     public synchronized void addToCompleted(String url) {
+        java.util.Objects.requireNonNull(url, "url");
         super.removeIf(item -> item.url.equals(url));
         completed.add(url);
     }
@@ -104,18 +109,14 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
 
     @Override
     public synchronized void setCrawlLimit(int crawlLimit) {
-        if (crawlLimit < 0) throw new IllegalArgumentException("Crawl limit must not be negative");
-        if (crawlLimit == 0) {
-            limit = Optional.empty();
-        } else {
-            limit = Optional.of(crawlLimit);
-        }
+        if (crawlLimit < 0)
+            throw new IllegalArgumentException("Crawl limit must not be negative");
+        this.crawlLimit = crawlLimit;
     }
 
     @Override
     public synchronized Boolean isLimitReached() {
-        return limit.filter(integer -> getCountCompleted() >= integer).isPresent();
-
+        return crawlLimit > 0 && getCountCompleted() >= crawlLimit;
     }
 
     /**
@@ -133,10 +134,20 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
     synchronized int capacity(long now, int requested) {
         int held = getInProcess(now);
         int available = Math.max(0, requested - held);
-        return limit.isPresent() ? Math.min(available, Math.max(0, limit.get() - completed.size() - held)) : available;
+        return crawlLimit > 0
+            ? (int) Math.min(available, Math.max(0L, (long) crawlLimit - completed.size() - held))
+            : available;
     }
 
     // The caller holds the queue monitor; no copy of the complete set is retained for a page.
-    synchronized void visitCompleted(java.util.function.Consumer<String> visitor) { completed.forEach(visitor); }
+    synchronized void visitCompleted(Consumer<String> visitor) {
+        completed.forEach(visitor);
+    }
 
+    private void readObject(java.io.ObjectInputStream input)
+        throws java.io.IOException, ClassNotFoundException {
+        input.defaultReadObject();
+        if (crawlLimit < 0 || completed == null)
+            throw new java.io.InvalidObjectException("Invalid queue state");
+    }
 }

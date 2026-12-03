@@ -322,3 +322,16 @@ Separate requests do not constitute a versioned snapshot during concurrent write
 The service keeps registry-to-queue lock order because inherited deletion uses the
 registry monitor. Direct inherited PriorityQueue operations remain caller-synchronized;
 they are not a general concurrent collection API.
+
+The memory queue crawl limit is a primitive (`0` unlimited). Standard serialization of
+previous queues failed on their non-serializable `Optional` field; preserving its UID
+alone did not make that old queue format usable. Current queues round-trip heap,
+completed URLs, limits and scheduling state; malformed negative serialized limits are
+rejected. `InternalURL` retains its serialized field identities; lease-owner tokens are
+transient, so a reservation token from another object/process cannot release a restored
+lease. Failed batch rollback releases only reservations owned by that batch, even when
+a replacement lease has exactly the same expiry. Queue serialization requires external
+synchronization, just like other inherited collection operations.
+
+Page selection remains under registry/queue locks, but only selected immutable row
+references are retained; metadata decoding now occurs after those locks are released.

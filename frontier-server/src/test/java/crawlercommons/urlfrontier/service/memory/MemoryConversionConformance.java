@@ -25,7 +25,7 @@ public final class MemoryConversionConformance {
         InternalURL fresh = discovered.url;
         check(discovered.key.equals("queue") && discovered.discovered, "discovery identity");
         check(fresh.nextFetchDate >= before && fresh.nextFetchDate <= Instant.now().getEpochSecond(), "discovery time");
-        check(fresh.heldUntil == -1, "initial lease");
+        check(fresh.leaseExpiresAt() == -1, "initial lease");
         for (long due : new long[] {0, 123456789}) {
             InternalURL.Parsed known = InternalURL.from(URLItem.newBuilder()
                     .setKnown(KnownURLItem.newBuilder().setInfo(info).setRefetchableFromDate(due)).build());
@@ -37,10 +37,10 @@ public final class MemoryConversionConformance {
             try (var in = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()))) {
                 InternalURL copy = (InternalURL) in.readObject();
                 check(copy.nextFetchDate == due && copy.url.equals(item.url)
-                        && copy.crawlID.equals(item.crawlID) && copy.heldUntil == item.heldUntil
-                        && java.util.Arrays.equals(copy.serialised, item.serialised), "serialization roundtrip");
+                        && copy.crawlID.equals(item.crawlID) && copy.leaseExpiresAt() == item.leaseExpiresAt()
+                        && copy.toURLInfo(new QueueWithinCrawl("queue", "crawl")).equals(item.toURLInfo(new QueueWithinCrawl("queue", "crawl"))), "serialization roundtrip");
             }
-            check(java.util.Arrays.equals(item.serialised, info.toByteArray()), "original bytes");
+            check(item.toURLInfo(new QueueWithinCrawl("queue", "crawl")).equals(info), "original bytes");
             URLInfo restored = item.toURLInfo(new QueueWithinCrawl("new-queue", "new-crawl"));
             check(restored.getKey().equals("new-queue") && restored.getCrawlID().equals("new-crawl"), "queue identity");
             check(restored.getUrl().equals(info.getUrl()) && restored.getMetadataMap().equals(info.getMetadataMap()), "metadata roundtrip");
