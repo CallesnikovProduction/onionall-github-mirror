@@ -3,16 +3,39 @@
 
 package crawlercommons.urlfrontier.service.cluster;
 
-import java.util.List;
-
-/** Representation of the Frontier instances so that the heartbeats can communicate with them * */
+/**
+ * <b>Контракт идентификации узла Frontier и обновления состава кластера.</b>
+ *
+ * <p>Обеспечивает взаимодействие механизма {@link Heartbeat} с компонентом,
+ * принимающим сведения об обнаруженных узлах.
+ * Не отвечает за обнаружение узлов, проверку их доступности,
+ * маршрутизацию запросов и достижение распределённого консенсуса.
+ *
+ * @author GPT-6.2 Sol
+ * @Reviewer Stephan Kolesnikov
+ */
 public interface HeartbeatListener {
-    /** Used by heartbeat to identify a Frontier * */
+
+    /**
+     * <b>Возвращает адрес текущего узла Frontier.</b>
+     *
+     * <p>Используется механизмом Heartbeat для идентификации
+     * локального участника кластера.
+     *
+     * @return адрес текущего узла Frontier
+     */
     String getAddress();
 
     /**
-     * Reports observed cluster membership. Implementations retaining the list must take their own
-     * snapshot and safely publish it to request-processing threads.
+     * <b>Передаёт наблюдаемый состав кластера.</b>
+     *
+     * <p>При сохранении списка реализация обязана создать собственный
+     * снимок и обеспечить его безопасную публикацию потокам
+     * обработки запросов.
+     * Не гарантирует доступность перечисленных узлов
+     * или согласованность состава кластера между участниками.
+     *
+     * @param nodes список адресов обнаруженных узлов
      */
-    void setNodes(List<String> n);
+    void setNodes(java.util.List<String> nodes);
 }
