@@ -112,11 +112,8 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
 
     @Override
     public synchronized Boolean isLimitReached() {
-        if (limit.isEmpty()) {
-            return false;
-        }
+        return limit.filter(integer -> getCountCompleted() >= integer).isPresent();
 
-        return getCountCompleted() >= limit.get();
     }
 
     /**
