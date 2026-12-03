@@ -41,14 +41,29 @@ final class AdmissionState {
                 byte[] key = it.key();
                 if (key.length < prefix.length || !Arrays.equals(prefix, Arrays.copyOf(key, prefix.length))) break;
                 if (rows.size() >= 100) throw new IllegalStateException("Reservation limit exceeded");
-                JsonObject row = JsonParser.parseString(new String(it.value(), StandardCharsets.UTF_8)).getAsJsonObject();
-                if (!id.equals(row.get("session_id").getAsString())) throw new IllegalStateException("Session mismatch");
+                JsonObject row = AdmissionLedger.persistedJson(it.value());
+                final String url;
+                try { url=AdmissionLedger.text(row,"url",2048); }
+                catch (RuntimeException invalid) { throw new IllegalStateException("Invalid persisted reservation URL",invalid); }
+                AdmissionLedger.validateReservation(row,id,url,session);
+                if (!Arrays.equals(key,AdmissionLedger.key("reservation",id,url)))
+                    throw new IllegalStateException("Reservation key/value mismatch");
                 // Historical enqueue acknowledgement isn't current scheduling state.
                 row.remove("outcome"); row.remove("enqueued");
                 row.add("scheduler", owner.schedulingObservation(id, row.get("url").getAsString(), now, held));
                 rows.add(row);
             }
             it.status();
+        }
+        Map<String,JsonObject> byUrl=new HashMap<>();
+        for (JsonObject row:rows) byUrl.put(row.get("url").getAsString(),row);
+        for (JsonObject row:rows) {
+            String source=row.get("source_url").getAsString();
+            if (source.isEmpty()) continue;
+            JsonObject parent=byUrl.get(source);
+            if (parent==null || row.get("depth").getAsInt()!=parent.get("depth").getAsInt()+1
+                    || row.get("ordinal").getAsInt()<=parent.get("ordinal").getAsInt())
+                throw new IllegalStateException("Invalid reservation parent lineage");
         }
         rows.sort(Comparator.comparingInt(row -> row.get("ordinal").getAsInt()));
         if (rows.size() != reserved) throw new IllegalStateException("Incomplete reservation readback");

@@ -35,6 +35,7 @@ if [[ ${1:-} == --test ]]; then
     for driver in \
         rocksdb.QueueMetadataConformance \
         rocksdb.StorageLifecycleConformance \
+        rocksdb.AdmissionIntegrityConformance \
         rocksdb.StorageIntegrityConformance \
         rocksdb.AdmissionRpcBoundaryConformance \
         rocksdb.ServerLifecycleConformance \

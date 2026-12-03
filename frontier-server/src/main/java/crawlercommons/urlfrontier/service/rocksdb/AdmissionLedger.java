@@ -14,12 +14,16 @@ import org.rocksdb.*;
 
 /** Server-owned v1 quota/reservation/enqueue transaction in the Frontier DB.
  * All entrypoints are serialized by the owning service's admissionLock.
+ * Persisted row validation is shared with readback; validation never rewrites v1 JSON.
+ * @author Стефан Колесников
+ * @author GPT-6.1 Sol
  */
 final class AdmissionLedger {
     private final RocksDBService owner;
     private final RocksDB db;
     private final ColumnFamilyHandle cf;
     private final Gson json = new Gson();
+    private final Set<String> dirtyProjections = new HashSet<>();
     boolean readOnly;
     Runnable beforeCommit, afterCommit;
     boolean failBeforeCommit; // package-only deterministic fault injection, never RPC exposed
@@ -38,7 +42,74 @@ final class AdmissionLedger {
         }catch(IOException e){throw new AssertionError(e);}
     }
     private JsonObject get(String...parts)throws RocksDBException {
-        byte[] bytes=db.get(cf,key(parts));return bytes==null?null:JsonParser.parseString(new String(bytes,StandardCharsets.UTF_8)).getAsJsonObject();
+        byte[] bytes=db.get(cf,key(parts));
+        if (bytes == null) return null;
+        JsonObject value=persistedJson(bytes);
+        if (parts.length == 2 && parts[0].equals("session")) validateSession(parts[1], value);
+        if (parts.length == 3 && parts[0].equals("reservation")) {
+            JsonObject session = get("session", parts[1]);
+            if (session == null) throw new IllegalStateException("Reservation has no session");
+            validateReservation(value, parts[1], parts[2], session);
+        }
+        return value;
+    }
+    static JsonObject persistedJson(byte[] bytes) {
+        try { return JsonParser.parseString(StandardCharsets.UTF_8.newDecoder()
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString()).getAsJsonObject(); }
+        catch (java.nio.charset.CharacterCodingException | RuntimeException invalid) {
+            throw new IllegalStateException("Invalid persisted admission JSON", invalid);
+        }
+    }
+    /** Validates existing v1 rows without changing their JSON representation or wire policy. */
+    static void validateSession(String id, JsonObject session) {
+        try {
+            JsonObject spec = session.getAsJsonObject("spec");
+            if (!id.equals(text(spec,"session_id",64)) || !"SESSION_OPEN".equals(text(session,"outcome",32)))
+                throw new IllegalArgumentException("Session identity");
+            String allowed=text(spec,"origin",256);
+            if (!origin(canonical(allowed+"/")).equals(allowed)) throw new IllegalArgumentException("Session origin");
+            int max=number(spec,"max_pages",1,100);
+            number(spec,"max_depth",0,5); number(spec,"policy_version",1,1);
+            if (!bool(spec,"approved")) throw new IllegalArgumentException("Session approval");
+            bool(session,"sealed");number(session,"reserved_count",0,max);
+            Instant.parse(text(session,"created_at",64));
+            JsonArray seeds=spec.getAsJsonArray("seeds");
+            if (seeds==null || seeds.size()<1 || seeds.size()>max) throw new IllegalArgumentException("Session seeds");
+            Set<String> unique=new HashSet<>();
+            for (JsonElement seed:seeds) {
+                if (!seed.isJsonPrimitive() || !seed.getAsJsonPrimitive().isString()) throw new IllegalArgumentException("Seed type");
+                String url=seed.getAsString();
+                if (!canonical(url).equals(url) || !origin(url).equals(allowed) || !unique.add(url))
+                    throw new IllegalArgumentException("Session seed identity");
+            }
+        } catch (RuntimeException invalid) { throw new IllegalStateException("Invalid persisted admission session",invalid); }
+    }
+    private static boolean bool(JsonObject row,String field) {
+        if (!row.has(field) || !row.get(field).isJsonPrimitive() || !row.get(field).getAsJsonPrimitive().isBoolean())
+            throw new IllegalArgumentException("Require "+field);
+        return row.get(field).getAsBoolean();
+    }
+    /** Key/value identity and exact integer checks are shared by replay and paged readback. */
+    static void validateReservation(JsonObject row,String id,String expectedUrl,JsonObject session) {
+        try {
+            JsonObject spec=session.getAsJsonObject("spec");
+            String url=text(row,"url",2048), source=text(row,"source_url",2048);
+            if (!id.equals(text(row,"session_id",64)) || !url.equals(expectedUrl) || !canonical(url).equals(url)
+                    || !origin(url).equals(text(spec,"origin",256))) throw new IllegalArgumentException("Reservation identity");
+            if (!"RESERVED".equals(text(row,"outcome",32)) || !bool(row,"enqueued"))
+                throw new IllegalArgumentException("Reservation acknowledgement");
+            int depth=number(row,"depth",0,number(spec,"max_depth",0,5));
+            number(row,"ordinal",1,number(session,"reserved_count",0,100));
+            String identity=UUID.nameUUIDFromBytes(key(id,url)).toString();
+            if (!identity.equals(text(row,"reservation_id",64))) throw new IllegalArgumentException("Reservation ID");
+            Instant.parse(text(row,"discovered_at",64));
+            if (source.isEmpty()) {
+                if (depth!=0 || !spec.getAsJsonArray("seeds").contains(new JsonPrimitive(url)))
+                    throw new IllegalArgumentException("Reservation seed");
+            } else if (depth==0 || !canonical(source).equals(source) || !origin(source).equals(origin(url))) {
+                throw new IllegalArgumentException("Reservation source");
+            }
+        } catch (RuntimeException invalid) { throw new IllegalStateException("Invalid persisted admission reservation",invalid); }
     }
     private void put(WriteBatch batch,JsonObject value,String...parts)throws RocksDBException {
         batch.put(cf,key(parts),json.toJson(value).getBytes(StandardCharsets.UTF_8));
@@ -81,6 +152,7 @@ final class AdmissionLedger {
             String action=text(command,"action",20), id=text(command,"session_id",64);
             if(!id.matches("[A-Za-z0-9-]{1,64}"))throw new IllegalArgumentException("Invalid session id");
             JsonObject state=get("session",id);
+            if (state != null && dirtyProjections.contains(id)) reconcile(id,state);
             if(readOnly && Set.of("open","reserve","seal").contains(action))return outcome("ADMISSION_READ_ONLY");
             if(action.equals("open"))return open(id,state,command);
             if(state==null)return outcome("SESSION_NOT_FOUND");
@@ -114,7 +186,7 @@ final class AdmissionLedger {
         if(!origin(url).equals(spec.get("origin").getAsString()))return outcome("SCOPE_REJECTED");
         if(source.isEmpty()) { if(depth!=0||!spec.getAsJsonArray("seeds").contains(new JsonPrimitive(url)))return outcome("SEED_REJECTED"); }
         else {source=canonical(source);JsonObject parent=get("reservation",id,source);if(parent==null||depth!=parent.get("depth").getAsInt()+1)return outcome("SOURCE_REJECTED");}
-        JsonObject previous=get("reservation",id,url);if(previous!=null){previous.addProperty("outcome","ALREADY_RESERVED");return previous;}
+        JsonObject previous=get("reservation",id,url);if(previous!=null){reconcile(id,state);previous.addProperty("outcome","ALREADY_RESERVED");return previous;}
         if(depth>spec.get("max_depth").getAsInt())return outcome("DEPTH_REJECTED");
         if(state.get("sealed").getAsBoolean())return outcome("SESSION_SEALED");
         if(state.get("reserved_count").getAsInt()>=spec.get("max_pages").getAsInt())return outcome("LIMIT_REJECTED");
@@ -130,9 +202,30 @@ final class AdmissionLedger {
             if(failBeforeCommit){failBeforeCommit=false;throw new RocksDBException("Injected precommit failure");}
             if(beforeCommit!=null)beforeCommit.run();
             db.write(w,b);
-            if(afterCommit!=null)afterCommit.run();
+            publishCommitted(id,next,info);
         }
-        owner.publishAdmission(info);return r;
+        return r;
+    }
+    private void reconcile(String id,JsonObject session) {
+        String host=URI.create(session.getAsJsonObject("spec").get("origin").getAsString()).getHost();
+        owner.reconcileAdmissionProjection(id,host);
+        dirtyProjections.remove(id);
+    }
+    /** A postcommit fault cannot roll durable admission back. Repair only its disposable projection. */
+    private void publishCommitted(String id,JsonObject session,URLInfo info) {
+        Throwable failure=null;
+        // Runtime.halt still exercises the original durable-before-projection crash window.
+        try { if(afterCommit!=null)afterCommit.run(); }
+        catch(RuntimeException | Error hook) { failure=hook; }
+        try { owner.publishAdmission(info); }
+        catch(RuntimeException | Error publication) {
+            dirtyProjections.add(id);
+            try { reconcile(id,session); }
+            catch(RuntimeException | Error repair) { publication.addSuppressed(repair); }
+            if(failure==null) failure=publication; else failure.addSuppressed(publication);
+        }
+        if(failure instanceof RuntimeException) throw (RuntimeException)failure;
+        if(failure instanceof Error) throw (Error)failure;
     }
     boolean hasSession(String id) {
         try { return get("session", id) != null; }

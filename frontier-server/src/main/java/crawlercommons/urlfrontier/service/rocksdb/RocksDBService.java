@@ -390,6 +390,19 @@ public class RocksDBService extends AbstractFrontierService {
         ).incrementActive();
     }
 
+    /** Rebuilds disposable counters under admissionLock, preserving existing queue policy and leases. */
+    void reconcileAdmissionProjection(String id, String host) {
+        QueueWithinCrawl key = QueueWithinCrawl.get(host, id);
+        QueueMetadata recovered = queueRecovery.recoverQueue(key);
+        synchronized (getQueues()) {
+            QueueMetadata queue = (QueueMetadata) getQueues().computeIfAbsent(key, ignored -> new QueueMetadata());
+            synchronized (queue) {
+                queue.setActiveCount(recovered.countActive());
+                queue.setCompletedCount(recovered.getCountCompleted());
+            }
+        }
+    }
+
     boolean crawlExists(String id) {
         synchronized (getQueues()) {
             return getQueues().keySet().stream()
