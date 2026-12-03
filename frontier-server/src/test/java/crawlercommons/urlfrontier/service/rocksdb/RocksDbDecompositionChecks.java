@@ -51,7 +51,8 @@ final class RocksDbDecompositionChecks {
                     check(index.observe("missing", url, 40, Collections.emptyMap())
                         .get("state").getAsString().equals("UNKNOWN"), "Unknown row invented");
                     db.put(handles.get(0), existence, scheduling);
-                    db.put(handles.get(1), scheduling, new byte[]{1});
+                    db.put(handles.get(1), scheduling, crawlercommons.urlfrontier.Urlfrontier.URLInfo.newBuilder()
+                        .setKey(queue.getQueue()).setCrawlID(queue.getCrawlid()).setUrl(url).build().toByteArray());
                     Map<QueueWithinCrawl, QueueInterface> queues = Collections.synchronizedMap(new LinkedHashMap<>());
                     QueueRecovery recovery = new QueueRecovery(db, handles.get(0), handles.get(1), handles.get(2), queues);
                     recovery.scan(true);

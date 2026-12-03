@@ -22,14 +22,13 @@ import org.slf4j.LoggerFactory;
  * <p>Заимствует существующие дескрипторы RocksDB и карту очередей. Не открывает и
  * не закрывает базу, не меняет Admission, расписание или формат семейств столбцов.</p>
  * <p>Сканирование выполняется до публикации службы, сохранение — при остановке.
- * Создаваемые RocksIterator закрываются внутри операций. Алгоритмы перенесены
- * из исходного RocksDBService проекта Crawler-commons с сохранением поведения.</p>
+ * Создаваемые RocksIterator закрываются внутри операций. Формат ключей Crawler-commons сохранён; cached
+ * counters не являются authority.</p>
  *
  * @author GPT-6.1 Sol
  * @Reviewer Stephan Kolesnikov
  */
 final class QueueRecovery {
-
     private static final Logger LOG = LoggerFactory.getLogger(QueueRecovery.class);
 
     /** Заимствованная база; закрывается только RocksDBService. */
@@ -50,13 +49,8 @@ final class QueueRecovery {
      * @param metadata семейство сохранённых счётчиков очередей
      * @param queues исходная общая карта очередей
      */
-    QueueRecovery(
-            RocksDB rocksDB,
-            ColumnFamilyHandle urls,
-            ColumnFamilyHandle scheduled,
-            ColumnFamilyHandle metadata,
-            Map<QueueWithinCrawl, QueueInterface> queues
-    ) {
+    QueueRecovery(RocksDB rocksDB, ColumnFamilyHandle urls, ColumnFamilyHandle scheduled,
+        ColumnFamilyHandle metadata, Map<QueueWithinCrawl, QueueInterface> queues) {
         this.rocksDB = rocksDB;
         this.urls = urls;
         this.scheduled = scheduled;
@@ -65,17 +59,17 @@ final class QueueRecovery {
     }
 
     /**
-     * Восстанавливает исторический путь через сохранённые счётчики очередей.
+     * Восстанавливает фактические строки и удаляет устаревший вспомогательный checkpoint.
      *
-     * <p>Разрешён только до публикации службы, без конкурентных обращений к базе
-     * и очередям. При отсутствии счётчиков вызывает scan(true). Текущая защищённая
-     * реализация всегда выбирает scan(true), но прежняя ветка сохранена.</p>
+     * <p>Разрешён до публикации службы. Сохранённые счётчики не читаются как authority.</p>
      */
     void recover() {
-        final int read;
-        try { read = readQueueInfos(); }
-        catch (RocksDBException failure) { throw new IllegalStateException("Cannot recover queue counters", failure); }
-        if (read == 0) scan(true);
+        scan(true);
+        try {
+            discardQueueInfos();
+        } catch (RocksDBException failure) {
+            throw new IllegalStateException("Cannot discard stale queue counters", failure);
+        }
     }
 
     /**
@@ -86,103 +80,72 @@ final class QueueRecovery {
      * их с указателями URL, включая последнюю очередь. Итераторы принадлежат
      * операции и закрываются до её завершения; DB и CF остаются у службы.</p>
      *
-     * @param check проверять соответствие активных указателей таблице расписания
+     * @param check legacy argument; integrity validation is always required
      * @throws RuntimeException при несовпадении числа активных URL
      */
     void scan(boolean check) {
-
-        LOG.info("Recovering queues from existing RocksDB");
-
-        if (check) {
-            try (final RocksIterator rocksIterator =
-                    rocksDB.newIterator(scheduled)) {
-                for (
-                        rocksIterator.seekToFirst();
-                        rocksIterator.isValid();
-                        rocksIterator.next()
-                ) {
-                    final String currentKey =
-                            new String(rocksIterator.key(), StandardCharsets.UTF_8);
-                    final QueueWithinCrawl qk = QueueWithinCrawl.parseAndDeNormalise(currentKey);
-                    QueueMetadata queueMD =
-                            (QueueMetadata) queues.computeIfAbsent(
-                                    qk,
-                                    s -> new QueueMetadata()
-                            );
-                    byte[] pointer = rocksDB.get(urls, (qk + "_" + UrlIndex.scheduledUrl(qk, rocksIterator.key()))
-                            .getBytes(StandardCharsets.UTF_8));
-                    if (!java.util.Arrays.equals(pointer, rocksIterator.key()))
-                        throw new IllegalStateException("Scheduling row has no matching URL pointer");
-                    queueMD.incrementActive();
-                }
-                rocksIterator.status();
-            } catch (RocksDBException failure) { throw new IllegalStateException("Cannot scan scheduling rows", failure); }
-            LOG.info("Found {} queues from scheduled table", queues.size());
+        Map<QueueWithinCrawl, QueueInterface> recovered = new java.util.LinkedHashMap<>();
+        scanRows(null, recovered);
+        synchronized (queues) {
+            queues.clear();
+            queues.putAll(recovered);
         }
+    }
 
-        QueueWithinCrawl previousQueueID = null;
-        long numScheduled = 0;
+    /** Reconstructs one queue without publishing or resetting its existing lease ownership. */
+    QueueMetadata recoverQueue(QueueWithinCrawl queue) {
+        Map<QueueWithinCrawl, QueueInterface> recovered = new java.util.LinkedHashMap<>();
+        scanRows(queue, recovered);
+        return (QueueMetadata) recovered.getOrDefault(queue, new QueueMetadata());
+    }
 
-        // Подсчитываем URL с пустым указателем: они больше не запланированы.
-        try (final RocksIterator rocksIterator =
-                rocksDB.newIterator(urls)) {
-            for (
-                    rocksIterator.seekToFirst();
-                    rocksIterator.isValid();
-                    rocksIterator.next()
-            ) {
-                final String currentKey = new String(rocksIterator.key(), StandardCharsets.UTF_8);
-                final QueueWithinCrawl Qkey = QueueWithinCrawl.parseAndDeNormalise(currentKey);
-
-                // При переходе к другой очереди проверяем счётчики предыдущей.
-                if (previousQueueID == null) {
-                    previousQueueID = Qkey;
-                } else if (check && !previousQueueID.equals(Qkey)) {
-                    int activeinQueues = queues.get(previousQueueID).countActive();
-                    if (activeinQueues != numScheduled) {
-                        LOG.error(
-                                "Incorrect number of active URLs for queue: {}. {} vs {}",
-                                previousQueueID,
-                                activeinQueues,
-                                numScheduled);
-                        throw new RuntimeException(
-                                "Incorrect number of active URLs for queue: " + previousQueueID);
-                    }
-                    previousQueueID = Qkey;
-                    numScheduled = 0;
-                }
-
-                // Для очереди без запланированных URL записи в таблице расписания может не быть.
-                // В таком случае создаём метаданные при чтении указателей URL.
-                QueueMetadata queueMD =
-                        (QueueMetadata) queues.computeIfAbsent(
-                                Qkey,
-                                s -> new QueueMetadata()
-                        );
-
-                // Пустое значение означает отсутствие расписания, непустое — указатель
-                // на запланированную запись. Причина завершения здесь не восстанавливается.
-                // Это различие сохраняет прежнюю семантику счётчика completed.
-                boolean done = rocksIterator.value().length == 0;
-                if (done) {
-                    queueMD.incrementCompleted();
-                } else {
-                     // Сравнение числа указателей с таблицей расписания выполняется на границе очереди.
-                    if (check && rocksDB.get(scheduled, rocksIterator.value()) == null)
-                        throw new IllegalStateException("URL pointer has no scheduling row");
-                    numScheduled++;
-                }
+    private void scanRows(QueueWithinCrawl only, Map<QueueWithinCrawl, QueueInterface> recovered) {
+        UrlIndex index = new UrlIndex(rocksDB, urls, scheduled, metadata);
+        byte[] prefix = only == null ? null : UrlIndex.queuePrefix(only);
+        try (RocksIterator rows = rocksDB.newIterator(scheduled)) {
+            if (prefix == null)
+                rows.seekToFirst();
+            else
+                rows.seek(prefix);
+            while (rows.isValid()) {
+                byte[] key = rows.key();
+                if (prefix != null && !UrlIndex.text(key).startsWith(UrlIndex.text(prefix)))
+                    break;
+                QueueWithinCrawl queue = UrlIndex.queueOf(key);
+                String url = UrlIndex.scheduledUrl(queue, key);
+                if (!java.util.Arrays.equals(rocksDB.get(urls, index.existenceKey(queue, url)), key))
+                    throw new IllegalStateException("Scheduling row has no matching URL pointer");
+                UrlIndex.validatePayload(queue, url, rows.value());
+                ((QueueMetadata) recovered.computeIfAbsent(queue, ignored -> new QueueMetadata()))
+                    .incrementActive();
+                rows.next();
             }
-            rocksIterator.status();
-        } catch (RocksDBException failure) { throw new IllegalStateException("Cannot scan URL pointers", failure); }
-        // Последнюю очередь проверяем после завершения обхода.
-        if (
-                check &&
-                previousQueueID != null &&
-                queues.get(previousQueueID).countActive() != numScheduled
-        ) {
-            throw new RuntimeException(
-                    "Incorrect number of active URLs for queue " + previousQueueID);
+            rows.status();
+        } catch (RocksDBException | com.google.protobuf.InvalidProtocolBufferException failure) {
+            throw new IllegalStateException("Cannot validate scheduling rows", failure);
+        }
+        try (RocksIterator rows = rocksDB.newIterator(urls)) {
+            if (prefix == null)
+                rows.seekToFirst();
+            else
+                rows.seek(prefix);
+            while (rows.isValid()) {
+                byte[] key = rows.key();
+                if (prefix != null && !UrlIndex.text(key).startsWith(UrlIndex.text(prefix)))
+                    break;
+                QueueWithinCrawl queue = UrlIndex.queueOf(key);
+                String url = UrlIndex.existenceUrl(queue, key);
+                byte[] pointer = rows.value();
+                index.validatePointer(queue, url, pointer);
+                QueueMetadata state =
+                    (QueueMetadata) recovered.computeIfAbsent(queue, ignored -> new QueueMetadata());
+                if (pointer.length == 0)
+                    state.incrementCompleted();
+                rows.next();
+            }
+            rows.status();
+        } catch (RocksDBException failure) {
+            throw new IllegalStateException("Cannot validate URL pointers", failure);
         }
     }
 
@@ -211,72 +174,41 @@ final class QueueRecovery {
                     bb.putInt(active);
                     bb.putInt(completed);
                     rocksDB.put(
-                            metadata,
-                            entry.getKey().toString().getBytes(StandardCharsets.UTF_8),
-                            bb.array());
+                        metadata, entry.getKey().toString().getBytes(StandardCharsets.UTF_8), bb.array());
                     bb.clear();
                 }
             }
         }
         long end = System.currentTimeMillis();
-        LOG.info(
-                "writeQueueInfos stored stats for {} queues in {} msec",
-                queuesWritten,
-                (end - start)
-        );
+        LOG.info("writeQueueInfos stored stats for {} queues in {} msec", queuesWritten, (end - start));
     }
 
     /**
-     * Читает сохранённые счётчики и удаляет прочитанный диапазон их таблицы.
+     * Удаляет устаревший вспомогательный checkpoint после проверки постоянных строк.
      *
      * <p>Допускается только до публикации службы без конкурентных операций.
      * Созданный итератор закрывается локально, карта и дескрипторы заимствованы.</p>
      *
-     * @return число прочитанных записей очередей
      * @throws RocksDBException при ошибке чтения или удаления диапазона
      */
-    private int readQueueInfos() throws RocksDBException {
-        long start = System.currentTimeMillis();
-        int queuesRead = 0;
-        byte[] firstKey = null;
-        byte[] lastKey = null;
-        ByteBuffer bb = ByteBuffer.allocate(8);
-        try (final RocksIterator rocksIterator =
-                rocksDB.newIterator(metadata)) {
-            for (rocksIterator.seekToFirst(); rocksIterator.isValid(); rocksIterator.next()) {
-                if (firstKey == null) firstKey = rocksIterator.key();
-                lastKey = rocksIterator.key();
-                queuesRead++;
-                final String currentKey = new String(rocksIterator.key(), StandardCharsets.UTF_8);
-                final QueueWithinCrawl qk = QueueWithinCrawl.parseAndDeNormalise(currentKey);
-                QueueMetadata queueMD =
-                        (QueueMetadata) queues.computeIfAbsent(
-                                qk,
-                                s -> new QueueMetadata()
-                        );
-                rocksIterator.value(bb);
-                int active = bb.getInt();
-                int completed = bb.getInt();
-                bb.clear();
-                queueMD.setActiveCount(active);
-                queueMD.setCompletedCount(completed);
+    private void discardQueueInfos() throws RocksDBException {
+        byte[] first = null, last = null;
+        try (RocksIterator rows = rocksDB.newIterator(metadata)) {
+            rows.seekToFirst();
+            while (rows.isValid()) {
+                if (first == null)
+                    first = rows.key();
+                last = rows.key();
+                rows.next();
             }
-            rocksIterator.status();
+            rows.status();
         }
-
-        if (queuesRead != 0) {
+        if (first != null)
             try (org.rocksdb.WriteBatch batch = new org.rocksdb.WriteBatch();
-                 org.rocksdb.WriteOptions options = new org.rocksdb.WriteOptions().setSync(true)) {
-                batch.deleteRange(metadata, firstKey, lastKey);
-                batch.delete(metadata, lastKey);
+                org.rocksdb.WriteOptions options = new org.rocksdb.WriteOptions().setSync(true)) {
+                batch.deleteRange(metadata, first, last);
+                batch.delete(metadata, last);
                 rocksDB.write(options, batch);
             }
-        }
-
-        long end = System.currentTimeMillis();
-        LOG.info("readQueueInfos read stats for {} queues in {} msec", queuesRead, (end - start));
-
-        return queuesRead;
     }
-
 }
