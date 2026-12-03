@@ -3,11 +3,9 @@
 
 package crawlercommons.urlfrontier.service.memory;
 
-import crawlercommons.urlfrontier.service.QueueInterface;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -31,7 +29,8 @@ import java.util.function.Consumer;
  * @Reviewer Stephan Kolesnikov
  */
 public class URLQueue
-        extends PriorityQueue<InternalURL> implements QueueInterface {
+        extends java.util.PriorityQueue<InternalURL>
+        implements crawlercommons.urlfrontier.service.QueueInterface {
 
     private static final long serialVersionUID = 1787185139558575689L;
 
@@ -94,7 +93,9 @@ public class URLQueue
      * @return количество действующих резервирований
      */
     @Override
-    public synchronized int getInProcess(long now) {
+    public synchronized int getInProcess(
+            long now
+    ) {
         // Heap iteration is unordered: every entry can contain an outstanding lease.
         Iterator<InternalURL> iter = this.iterator();
         int inproc = 0;
@@ -117,7 +118,9 @@ public class URLQueue
      *         false для отсутствующего или несовместимого объекта
      */
     @Override
-    public synchronized boolean contains(Object iu) {
+    public synchronized boolean contains(
+            Object iu
+    ) {
         if (!(iu instanceof InternalURL))
             return false;
         if (completed.contains(((InternalURL) iu).url)) {
@@ -138,7 +141,9 @@ public class URLQueue
      * @param url адрес завершаемого URL
      * @throws NullPointerException если URL равен null
      */
-    public synchronized void addToCompleted(String url) {
+    public synchronized void addToCompleted(
+            String url
+    ) {
         java.util.Objects.requireNonNull(url, "url");
         super.removeIf(item -> item.url.equals(url));
         completed.add(url);
@@ -158,7 +163,9 @@ public class URLQueue
      * @param until временная отметка окончания блокировки
      */
     @Override
-    public synchronized void setBlockedUntil(long until) {
+    public synchronized void setBlockedUntil(
+            long until
+    ) {
         blockedUntil = until;
     }
 
@@ -176,7 +183,9 @@ public class URLQueue
      * @param delayRequestable значение задержки
      */
     @Override
-    public synchronized void setDelay(int delayRequestable) {
+    public synchronized void setDelay(
+            int delayRequestable
+    ) {
         this.delay = delayRequestable;
     }
 
@@ -194,7 +203,9 @@ public class URLQueue
      * @param lastProduced временная отметка выдачи
      */
     @Override
-    public synchronized void setLastProduced(long lastProduced) {
+    public synchronized void setLastProduced(
+            long lastProduced
+    ) {
         this.lastProduced = lastProduced;
     }
 
@@ -225,7 +236,9 @@ public class URLQueue
      * @param url проверяемый адрес
      * @return true, если URL зарегистрирован как завершённый
      */
-    public synchronized boolean isCompleted(String url) {
+    public synchronized boolean isCompleted(
+            String url
+    ) {
         return completed.contains(url);
     }
 
@@ -240,7 +253,9 @@ public class URLQueue
      * @throws IllegalArgumentException если лимит отрицательный
      */
     @Override
-    public synchronized void setCrawlLimit(int crawlLimit) {
+    public synchronized void setCrawlLimit(
+            int crawlLimit
+    ) {
         if (crawlLimit < 0)
             throw new IllegalArgumentException("Crawl limit must not be negative");
         this.crawlLimit = crawlLimit;
@@ -268,7 +283,7 @@ public class URLQueue
      * @return неизменяемый снимок завершённых URL
      */
     public synchronized Set<String> getCompleted() {
-        return Collections.unmodifiableSet(new HashSet<>(completed));
+        return Set.copyOf(completed);
     }
 
     /**
@@ -282,7 +297,9 @@ public class URLQueue
      *
      * @param item новое представление запланированного URL
      */
-    synchronized void reschedule(InternalURL item) {
+    synchronized void reschedule(
+            InternalURL item
+    ) {
         super.remove(item);
         completed.remove(item.url);
         super.add(item);
@@ -303,11 +320,18 @@ public class URLQueue
      * @return неотрицательное количество доступных мест
      *         для новых резервирований
      */
-    synchronized int capacity(long now, int requested) {
+    synchronized int capacity(
+            long now, int requested
+    ) {
         int held = getInProcess(now);
         int available = Math.max(0, requested - held);
         return crawlLimit > 0
-            ? (int) Math.min(available, Math.max(0L, (long) crawlLimit - completed.size() - held))
+            ? (int) Math.min(
+                    available,
+                    Math.max(
+                            0L,
+                            (long) crawlLimit - completed.size() - held
+                    ))
             : available;
     }
 
@@ -323,7 +347,9 @@ public class URLQueue
      *
      * @param visitor обработчик завершённых URL
      */
-    synchronized void visitCompleted(Consumer<String> visitor) {
+    synchronized void visitCompleted(
+            Consumer<String> visitor
+    ) {
         completed.forEach(visitor);
     }
 
@@ -342,8 +368,9 @@ public class URLQueue
      * @throws ClassNotFoundException если класс сериализованного
      *         объекта недоступен
      */
-    private void readObject(java.io.ObjectInputStream input)
-        throws java.io.IOException, ClassNotFoundException {
+    private void readObject(
+            java.io.ObjectInputStream input
+    ) throws java.io.IOException, ClassNotFoundException {
         input.defaultReadObject();
         if (crawlLimit < 0 || completed == null)
             throw new java.io.InvalidObjectException("Invalid queue state");
