@@ -20,39 +20,31 @@ class InternalURL implements Comparable<InternalURL>, Serializable {
     // Preserve the upstream serialized identity when changing non-private helper methods.
     private static final long serialVersionUID = -5236652182334996991L;
 
-    public long nextFetchDate;
-    public String url;
-    public byte[] serialised;
-    public String crawlID;
+    final long nextFetchDate;
+    final String url;
+    final byte[] serialised;
+    final String crawlID;
 
     // this is set when the URL is sent for processing
     // so that a subsequent call to getURLs does not send it again
     public long heldUntil = -1;
 
-    private InternalURL() {}
+    private InternalURL(URLInfo info, long due) {
+        nextFetchDate = due; url = info.getUrl(); crawlID = info.getCrawlID();
+        serialised = info.toByteArray();
+    }
 
     /*
      * Returns the key if any, whether it is a discovered URL or not and an internal
      * object to represent it
      **/
     static Parsed from(URLItem i) {
-        InternalURL iu = new InternalURL();
-        URLInfo info;
-        boolean disco = true;
-        if (i.hasDiscovered()) {
-            info = i.getDiscovered().getInfo();
-            iu.nextFetchDate = Instant.now().getEpochSecond();
-        } else {
-            KnownURLItem known = i.getKnown();
-            info = known.getInfo();
-            iu.nextFetchDate = known.getRefetchableFromDate();
-            disco = false;
-        }
-        // keep the whole original serialization into memory
-        iu.serialised = info.toByteArray();
-        iu.url = info.getUrl();
-        iu.crawlID = info.getCrawlID();
-        return new Parsed(info.getKey(), disco, iu);
+        if (!i.hasDiscovered() && !i.hasKnown()) throw new IllegalArgumentException("URL item requires a payload");
+        boolean discovered = i.hasDiscovered();
+        URLInfo info = discovered ? i.getDiscovered().getInfo() : i.getKnown().getInfo();
+        if (info.getUrl().isEmpty()) throw new IllegalArgumentException("URL must not be empty");
+        long due = discovered ? Instant.now().getEpochSecond() : i.getKnown().getRefetchableFromDate();
+        return new Parsed(info.getKey(), discovered, new InternalURL(info, due));
     }
 
     /** Named conversion result; queue policy stays in MemoryFrontierService.
@@ -82,7 +74,7 @@ class InternalURL implements Comparable<InternalURL>, Serializable {
 
     @Override
     public boolean equals(Object obj) {
-        return url.equals(((InternalURL) obj).url);
+        return obj instanceof InternalURL && url.equals(((InternalURL) obj).url);
     }
 
     void setHeldUntil(long t) {

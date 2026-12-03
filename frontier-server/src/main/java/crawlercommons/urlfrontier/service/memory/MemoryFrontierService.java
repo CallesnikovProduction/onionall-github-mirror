@@ -49,6 +49,15 @@ public class MemoryFrontierService extends AbstractFrontierService {
     /**
      * @return true if at least one URL has been sent for this queue, false otherwise
      */
+    @Override public void getURLs(crawlercommons.urlfrontier.Urlfrontier.GetParams request,
+                                  StreamObserver<URLInfo> observer) {
+        if (request.getMaxQueues() < 0 || request.getMaxUrlsPerQueue() < 0 || request.getDelayRequestable() < 0) {
+            observer.onError(io.grpc.Status.INVALID_ARGUMENT.withDescription("Negative scheduling bounds").asRuntimeException());
+            return;
+        }
+        super.getURLs(request, observer);
+    }
+
     @Override
     protected int sendURLsForQueue(
             QueueInterface queue,
@@ -57,31 +66,46 @@ public class MemoryFrontierService extends AbstractFrontierService {
             int secsUntilRequestable,
             long now,
             SynchronizedStreamObserver<URLInfo> responseObserver) {
+        if (isClosing()) return 0;
+        if (secsUntilRequestable <= 0) throw new IllegalArgumentException("Lease duration must be positive");
         URLQueue memoryQueue = (URLQueue) queue;
+        List<InternalURL> selected;
+        List<URLInfo> payloads = new ArrayList<>();
         synchronized (memoryQueue) {
-            int available = Math.max(0, maxURLsPerQueue - memoryQueue.getInProcess(now));
-            int sent = 0;
-            // A PriorityQueue iterator is heap order, not sorted order. Inspect every entry.
+            int available = memoryQueue.capacity(now, maxURLsPerQueue);
+            if (available == 0) return 0;
+            var candidates = new java.util.PriorityQueue<InternalURL>(java.util.Comparator.reverseOrder());
             for (InternalURL item : memoryQueue) {
-                if (sent >= available) break;
                 if (item.nextFetchDate > now || item.heldUntil > now) continue;
-                try {
-                    URLInfo info = item.toURLInfo(prefixed_key);
-                    if (sent == 0 && !responseObserver.tryTakingToken()) return 0;
-                    responseObserver.onNext(info);
-                    item.heldUntil = now + secsUntilRequestable;
-                    sent++;
-                } catch (InvalidProtocolBufferException e) {
-                    LOG.error("Caught unlikely error", e);
-                }
+                if (candidates.size() < available) candidates.add(item);
+                else if (item.compareTo(candidates.peek()) < 0) { candidates.poll(); candidates.add(item); }
             }
-            return sent;
+            selected = new ArrayList<>(candidates); selected.sort(java.util.Comparator.naturalOrder());
+            try { for (InternalURL item : selected) payloads.add(item.toURLInfo(prefixed_key)); }
+            catch (InvalidProtocolBufferException invalid) { throw new IllegalStateException("Invalid stored URL metadata", invalid); }
+            if (selected.isEmpty() || !responseObserver.tryTakingToken()) return 0;
+            for (InternalURL item : selected) item.heldUntil = now + secsUntilRequestable;
         }
+        for (int index = 0; index < selected.size(); index++) {
+            try { responseObserver.onNext(payloads.get(index)); }
+            catch (RuntimeException | Error failed) {
+                // The attempted delivery is ambiguous; retain its lease, release only unattempted rows.
+                synchronized (memoryQueue) {
+                    for (int pending = index + 1; pending < selected.size(); pending++) {
+                        InternalURL item = selected.get(pending);
+                        if (item.heldUntil == now + secsUntilRequestable) item.heldUntil = -1;
+                    }
+                }
+                throw failed;
+            }
+        }
+        return selected.size();
     }
 
     @Override
     protected AckMessage.Status putURLItem(URLItem value) {
 
+        if (isClosing()) return Status.FAIL;
         InternalURL.Parsed parsed = InternalURL.from(value);
 
         String key = parsed.key;
@@ -112,6 +136,7 @@ public class MemoryFrontierService extends AbstractFrontierService {
 
         // get the priority queue or create one
         synchronized (getQueues()) {
+            if (isClosing()) return Status.FAIL;
             URLQueue queue = (URLQueue) getQueues().get(qk);
             if (queue == null) {
                 queue = new URLQueue(iu);
@@ -143,7 +168,7 @@ public class MemoryFrontierService extends AbstractFrontierService {
                     putURLs_completed_count.inc();
                     queue.addToCompleted(iu.url);
                 } else {
-                    queue.add(iu);
+                    queue.reschedule(iu);
                 }
             }
         }
@@ -209,24 +234,59 @@ public class MemoryFrontierService extends AbstractFrontierService {
     public Iterator<URLItem> urlIterator(
             Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long maxURLs) {
         URLQueue queue = (URLQueue) qentry.getValue();
-        List<URLItem> snapshot = new ArrayList<>();
+        List<URLItem> page = new ArrayList<>();
         synchronized (queue) {
-            for (String url : queue.getCompleted()) {
-                URLInfo info = URLInfo.newBuilder().setCrawlID(qentry.getKey().getCrawlid())
-                        .setKey(qentry.getKey().getQueue()).setUrl(url).build();
-                snapshot.add(buildURLItem(URLItem.newBuilder(), KnownURLItem.newBuilder(), info, 0));
-            }
-            for (InternalURL item : queue) {
+            long total = (long) queue.size() + queue.getCountCompleted();
+            long from = Math.min(Math.max(0, start), total);
+            long count = Math.min(Math.max(0, maxURLs), total - from);
+            if (count == 0) return java.util.Collections.emptyIterator();
+            int keep = Math.toIntExact(from + count);
+            java.util.Comparator<Map.Entry<String, InternalURL>> order = Map.Entry.comparingByKey();
+            var selected = new java.util.PriorityQueue<Map.Entry<String, InternalURL>>(order.reversed());
+            java.util.function.BiConsumer<String, InternalURL> offer = (url, item) -> {
+                if (selected.size() == keep && url.compareTo(selected.peek().getKey()) >= 0) return;
+                if (selected.size() == keep) selected.poll();
+                selected.add(new java.util.AbstractMap.SimpleImmutableEntry<>(url, item));
+            };
+            queue.visitCompleted(url -> offer.accept(url, null));
+            for (InternalURL item : queue) offer.accept(item.url, item);
+            var sorted = new ArrayList<>(selected); sorted.sort(order);
+            for (int i = (int) from; i < sorted.size(); i++) {
+                var entry = sorted.get(i); InternalURL item = entry.getValue();
                 try {
-                    snapshot.add(buildURLItem(URLItem.newBuilder(), KnownURLItem.newBuilder(),
-                            item.toURLInfo(qentry.getKey()), item.nextFetchDate));
-                } catch (InvalidProtocolBufferException e) {
-                    throw new IllegalStateException("Invalid stored URL metadata", e);
-                }
+                    URLInfo info = item == null ? URLInfo.newBuilder().setUrl(entry.getKey())
+                            .setKey(qentry.getKey().getQueue()).setCrawlID(qentry.getKey().getCrawlid()).build()
+                            : item.toURLInfo(qentry.getKey());
+                    page.add(buildURLItem(URLItem.newBuilder(), KnownURLItem.newBuilder(), info,
+                            item == null ? 0 : item.nextFetchDate));
+                } catch (InvalidProtocolBufferException invalid) { throw new IllegalStateException("Invalid stored URL metadata", invalid); }
             }
         }
-        int from = (int) Math.min(Math.max(0L, start), snapshot.size());
-        int count = (int) Math.min(Math.max(0L, maxURLs), snapshot.size() - from);
-        return snapshot.subList(from, from + count).iterator();
+        return page.iterator();
+    }
+
+    @Override public void listURLs(crawlercommons.urlfrontier.Urlfrontier.ListUrlParams request, StreamObserver<URLItem> output) {
+        List<URLItem> page = new ArrayList<>();
+        long skip = Math.max(0, request.getStart()), remaining = request.getSize() == 0 ? 100 : Math.max(0, request.getSize());
+        try {
+            synchronized (getQueues()) {
+                var entries = new ArrayList<>(getQueues().entrySet());
+                entries.sort(Map.Entry.comparingByKey());
+                for (var entry : entries) {
+                    if (remaining == 0) break;
+                    if (!entry.getKey().getCrawlid().equals(crawlercommons.urlfrontier.CrawlID.normaliseCrawlID(request.getCrawlID()))
+                            || (!request.getKey().isEmpty() && !entry.getKey().getQueue().equals(request.getKey()))) continue;
+                    URLQueue queue = (URLQueue) entry.getValue();
+                    synchronized (queue) {
+                        long size = (long) queue.size() + queue.getCountCompleted();
+                        if (skip >= size) { skip -= size; continue; }
+                        var cursor = urlIterator(entry, skip, remaining); skip = 0;
+                        while (cursor.hasNext()) { page.add(cursor.next()); remaining--; }
+                    }
+                }
+            }
+        } catch (RuntimeException invalid) { output.onError(io.grpc.Status.INTERNAL.withDescription("Memory listing unavailable").asRuntimeException()); return; }
+        for (URLItem item : page) output.onNext(item);
+        output.onCompleted();
     }
 }

@@ -361,6 +361,7 @@ public class FrontierBuild {
                 "rocksdb.AdmissionRpcBoundaryConformance",
                 "rocksdb.ServerLifecycleConformance",
                 "memory.MemorySchedulingConformance",
+                "memory.MemoryStateConformance",
                 "cluster.HeartbeatConformance",
                 "cluster.ClusterLifecycleConformance",
                 "cluster.ShardWriteConformance",

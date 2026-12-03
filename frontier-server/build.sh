@@ -38,6 +38,7 @@ if [[ ${1:-} == --test ]]; then
         rocksdb.AdmissionRpcBoundaryConformance \
         rocksdb.ServerLifecycleConformance \
         memory.MemorySchedulingConformance \
+        memory.MemoryStateConformance \
         cluster.HeartbeatConformance \
         cluster.ClusterLifecycleConformance \
         cluster.ShardWriteConformance \

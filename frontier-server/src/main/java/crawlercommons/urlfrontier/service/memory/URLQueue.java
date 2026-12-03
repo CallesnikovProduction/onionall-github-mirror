@@ -46,7 +46,7 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
 
     @Override
     public synchronized boolean contains(Object iu) {
-        // been fetched before?
+        if (!(iu instanceof InternalURL)) return false;
         if (completed.contains(((InternalURL) iu).url)) {
             return true;
         }
@@ -54,6 +54,7 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
     }
 
     public synchronized void addToCompleted(String url) {
+        super.removeIf(item -> item.url.equals(url));
         completed.add(url);
     }
 
@@ -103,6 +104,7 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
 
     @Override
     public synchronized void setCrawlLimit(int crawlLimit) {
+        if (crawlLimit < 0) throw new IllegalArgumentException("Crawl limit must not be negative");
         if (crawlLimit == 0) {
             limit = Optional.empty();
         } else {
@@ -122,4 +124,19 @@ public class URLQueue extends PriorityQueue<InternalURL> implements QueueInterfa
     public synchronized Set<String> getCompleted() {
         return Collections.unmodifiableSet(new HashSet<>(completed));
     }
+    synchronized void reschedule(InternalURL item) {
+        super.remove(item);
+        completed.remove(item.url);
+        super.add(item);
+    }
+
+    synchronized int capacity(long now, int requested) {
+        int held = getInProcess(now);
+        int available = Math.max(0, requested - held);
+        return limit.isPresent() ? Math.min(available, Math.max(0, limit.get() - completed.size() - held)) : available;
+    }
+
+    // The caller holds the queue monitor; no copy of the complete set is retained for a page.
+    synchronized void visitCompleted(java.util.function.Consumer<String> visitor) { completed.forEach(visitor); }
+
 }

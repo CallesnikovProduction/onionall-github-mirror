@@ -302,3 +302,23 @@ Heartbeat retains Thread inheritance and its optional backend-specific no-op hoo
 Intervals use monotonic time; recoverable hook exceptions retry at the configured
 positive delay. `close()` requests cancellation; callers use `join` to establish actual
 termination, and an uncooperative hook cannot be forcibly terminated safely.
+
+## Memory backend state and readback
+
+Memory URL identity remains URL-only; scheduling order is `(nextFetchDate, URL)`.
+Scheduling/identity fields are immutable while leases remain queue-owned. Active and
+completed state are disjoint across status updates, including completed-to-scheduled
+transitions. The legacy serialized field identities and explicit UIDs are retained.
+
+Memory batches reserve earliest eligible URLs under the queue monitor, counting existing
+leases and remaining crawl limit. Payload conversion precedes lease publication; response
+callbacks run outside queue/registry locks. A failed attempted delivery has an ambiguous
+outcome and keeps its lease; unattempted batch entries are released.
+
+Memory pages are detached, ordered by queue identity then lexical URL, and decode only
+requested rows. Selection retains at most `offset + page size` lightweight candidates,
+not the complete Protobuf snapshot; deep offsets still require scanning the queue.
+Separate requests do not constitute a versioned snapshot during concurrent writes.
+The service keeps registry-to-queue lock order because inherited deletion uses the
+registry monitor. Direct inherited PriorityQueue operations remain caller-synchronized;
+they are not a general concurrent collection API.
