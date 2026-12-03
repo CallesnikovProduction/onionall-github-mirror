@@ -274,3 +274,31 @@ listing and iteration. Defining cross-node aggregation/ownership is a separate p
 feature, not a local lifecycle fix; the canonical Admission entrypoint excludes it.
 Network binding still relies on Compose isolation. Tokens are immutable printable ASCII
 for a server lifetime; changing credentials requires a restart, not per-stream revocation.
+
+## Alternative cluster coordination
+
+The cluster backend remains separate from authenticated Admission and is not enabled by
+the canonical runtime. Valid sorted membership retains the upstream
+`abs(queueIdentity.hashCode() % nodeCount)` routing. Each operation uses one immutable
+membership snapshot; empty, duplicate, blank or missing-local membership is rejected.
+
+`ShardWriteCoordinator` owns write-stream generations and per-incoming-stream pending
+ACKs. Wire IDs are unique correlations; client IDs (including the URL fallback) are
+restored in replies. Cancellation detaches only the originating stream. Half-close is
+asynchronous and completes only after pending writes drain. The default ACK deadline is
+60 seconds with at most 1024 pending writes per incoming stream. A failed/timed-out
+write has an unknown remote outcome: no exactly-once persistence or automatic retry is
+promised. Stream generations are keyed by address, not a mutable membership index.
+
+`ClusterOperations` owns bounded fan-out aggregation with one five-second budget capped
+by the caller deadline. Administrative operations are sequential, not transactional;
+failure explicitly warns that earlier shards may have applied the change. Global queue
+listing collects a bounded complete union (10000 distinct values), sorts/deduplicates it,
+then applies zero-based pagination (default size100). Overflow returns an error rather
+than an incomplete page. Explicit local requests keep the existing local implementation
+and its pagination semantics; this does not create a distributed snapshot or consensus.
+
+Heartbeat retains Thread inheritance and its optional backend-specific no-op hook.
+Intervals use monotonic time; recoverable hook exceptions retry at the configured
+positive delay. `close()` requests cancellation; callers use `join` to establish actual
+termination, and an uncooperative hook cannot be forcibly terminated safely.

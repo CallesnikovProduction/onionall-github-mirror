@@ -19,7 +19,9 @@ public final class ClusterLifecycleConformance {
     private static final class Service extends DistributedFrontierService {
         final CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
         boolean block;
-        Service() { super(Map.of("read.thread.num", "1", "write.thread.num", "1"), "localhost", 0); setNodes(new ArrayList<>(List.of(getAddress()))); }
+        boolean hideMembership;
+        @Override protected List<String> getNodes() { return hideMembership ? null : super.getNodes(); }
+        Service() { super(Map.of("read.thread.num", "1", "write.thread.num", "1"), "localhost", 0); setNodes(new ArrayList<>(List.of(getAddress()))); clusterMode = true; }
 
         protected int deleteLocalQueue(QueueWithinCrawl key) { return 0; }
         protected long deleteLocalCrawl(String id) { return 0; }
@@ -44,7 +46,8 @@ public final class ClusterLifecycleConformance {
         public void onCompleted() { completed.incrementAndGet(); }
         public boolean isCancelled() { return false; }
         public boolean isReady() { return true; }
-        public void setOnCancelHandler(Runnable handler) {}
+        Runnable cancel = () -> {};
+        public void setOnCancelHandler(Runnable handler) { cancel = handler; }
         public void setOnReadyHandler(Runnable handler) {}
         public void setCompression(String name) {}
         public void disableAutoInboundFlowControl() {}
@@ -58,38 +61,47 @@ public final class ClusterLifecycleConformance {
         stream.onNext(URLItem.newBuilder().setDiscovered(DiscoveredURLItem.newBuilder()
             .setInfo(URLInfo.newBuilder().setUrl("http://example.org/a").setKey("q").setCrawlID("c"))).build());
         if (!service.entered.await(3, TimeUnit.SECONDS)) throw new AssertionError("worker not started");
-        Thread completion = new Thread(stream::onCompleted); completion.setDaemon(true);
-        completion.start();
-        if (interrupt) completion.interrupt();
+        long start = System.nanoTime();
+        stream.onCompleted();
+        if (System.nanoTime() - start > TimeUnit.MILLISECONDS.toNanos(100)) throw new AssertionError("half-close blocked");
+        if (interrupt) response.cancel.run();
         try {
-            completion.join(1000);
-            if (completion.isAlive()) throw new AssertionError("cluster completion hung after " + (interrupt ? "interrupt" : "worker failure"));
+            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while (response.errors.get() == 0 && System.nanoTime() < end) Thread.sleep(5);
             if (response.errors.get() != 1 || response.completed.get() != 0) throw new AssertionError("exactly one terminal error required");
-            if (interrupt && !completion.isInterrupted()) throw new AssertionError("lost interrupt status");
         } finally {
-            service.release.countDown(); completion.interrupt(); service.close();
+            service.release.countDown(); service.close();
         }
     }
     @SuppressWarnings("unchecked")
     public static void main(String[] args) throws Exception {
         failedOrInterrupted(false); failedOrInterrupted(true);
+        try (Service local = new Service()) {
+            local.clusterMode = false; local.hideMembership = true; local.block = true; local.release.countDown();
+            Response result = new Response(); var stream = local.putURLs(result);
+            stream.onNext(URLItem.newBuilder().setID("local").setDiscovered(DiscoveredURLItem.newBuilder()
+                    .setInfo(URLInfo.newBuilder().setUrl("http://example.org/local"))).build());
+            stream.onCompleted();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while (result.completed.get() == 0 && System.nanoTime() < deadline) Thread.sleep(5);
+            if (result.completed.get() != 1 || result.errors.get() != 0) throw new AssertionError("local mode required shard membership");
+        }
+        for (int invalid = 0; invalid < 3; invalid++) {
+            try (Service broken = new Service()) {
+                broken.setNodes(invalid == 0 ? List.of() : invalid == 1 ? List.of(" ")
+                        : List.of(broken.getAddress(), broken.getAddress()));
+                Response result = new Response();var stream = broken.putURLs(result);
+                stream.onNext(URLItem.newBuilder().setDiscovered(DiscoveredURLItem.newBuilder()
+                        .setInfo(URLInfo.newBuilder().setUrl("http://example.org/a").setKey("q"))).build());
+                if (result.errors.get() != 1 || broken.entered.getCount() != 1) throw new AssertionError("invalid membership mutated storage");
+            }
+        }
         Service service = new Service();
         var field = DistributedFrontierService.class.getDeclaredField("channelCache");
         field.setAccessible(true);
         LoadingCache<String, ManagedChannel> cache = (LoadingCache<String, ManagedChannel>) field.get(service);
         ManagedChannel channel = cache.getUnchecked("localhost:1");
-        var observersField = DistributedFrontierService.class.getDeclaredField("observercache");
-        observersField.setAccessible(true);
-        LoadingCache<Integer, StreamObserver<URLItem>> observers =
-            (LoadingCache<Integer, StreamObserver<URLItem>>) observersField.get(service);
-        AtomicInteger streamsClosed = new AtomicInteger();
-        observers.put(0, new StreamObserver<URLItem>() {
-            public void onNext(URLItem item) {}
-            public void onError(Throwable error) {}
-            public void onCompleted() { streamsClosed.incrementAndGet(); }
-        });
         service.close();
-        if (streamsClosed.get() != 1) throw new AssertionError("close must finish cached forwarded stream");
         if (!channel.isTerminated()) throw new AssertionError("close must finish termination of owned channel");
         ManagedChannel late = null;
         try {

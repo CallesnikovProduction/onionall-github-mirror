@@ -363,6 +363,8 @@ public class FrontierBuild {
                 "memory.MemorySchedulingConformance",
                 "cluster.HeartbeatConformance",
                 "cluster.ClusterLifecycleConformance",
+                "cluster.ShardWriteConformance",
+                "cluster.ClusterOperationsConformance",
                 "StreamObserverConformance",
                 "ExecutorLifecycleConformance",
                 "QueueIdentityConformance",

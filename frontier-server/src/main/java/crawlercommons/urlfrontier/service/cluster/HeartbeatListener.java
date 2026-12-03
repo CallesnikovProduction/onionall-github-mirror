@@ -10,6 +10,9 @@ public interface HeartbeatListener {
     /** Used by heartbeat to identify a Frontier * */
     String getAddress();
 
-    /** Report back to the assigner with the list of nodes in the cluster * */
+    /**
+     * Reports observed cluster membership. Implementations retaining the list must take their own
+     * snapshot and safely publish it to request-processing threads.
+     */
     void setNodes(List<String> n);
 }

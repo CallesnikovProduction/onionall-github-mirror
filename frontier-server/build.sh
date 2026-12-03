@@ -40,6 +40,8 @@ if [[ ${1:-} == --test ]]; then
         memory.MemorySchedulingConformance \
         cluster.HeartbeatConformance \
         cluster.ClusterLifecycleConformance \
+        cluster.ShardWriteConformance \
+        cluster.ClusterOperationsConformance \
         StreamObserverConformance \
         ExecutorLifecycleConformance \
         QueueIdentityConformance \
