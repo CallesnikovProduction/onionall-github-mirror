@@ -34,6 +34,25 @@ final class AdmissionState {
         if (reserved != 0 && queue == null) throw new IllegalStateException("Session queue unavailable");
         long now = Instant.now().getEpochSecond();
         Map<String, Long> held = queue == null ? Collections.emptyMap() : queue.leaseExpiresAt(now);
+        List<JsonObject> rows = validatedRows(session);
+        for (JsonObject row : rows) {
+            row.remove("outcome"); row.remove("enqueued");
+            row.add("scheduler", owner.schedulingObservation(id,row.get("url").getAsString(),now,held));
+        }
+        JsonObject result = new JsonObject();
+        boolean listing = "list".equals(request.get("action").getAsString());
+        result.addProperty("outcome", listing ? "STATE_LIST" : "STATE_COUNTS");
+        result.addProperty("state_version", 1);
+        result.addProperty("session_id", id);
+        result.addProperty("readback_at", Instant.ofEpochSecond(now).toString());
+        if (listing) paginate(request, rows, result, reserved, id);
+        else count(rows, result, reserved);
+        return result;
+    }
+    /** Authoritative bounded v1 validation only: no scheduling observation, leases or projection writes. */
+    List<JsonObject> validatedRows(JsonObject session) throws RocksDBException {
+        String id=AdmissionLedger.text(session.getAsJsonObject("spec"),"session_id",64);
+        int reserved=AdmissionLedger.number(session,"reserved_count",0,100);
         List<JsonObject> rows = new ArrayList<>();
         byte[] prefix = AdmissionLedger.key("reservation", id);
         try (RocksIterator it = db.newIterator(ledger)) {
@@ -43,14 +62,11 @@ final class AdmissionState {
                 if (rows.size() >= 100) throw new IllegalStateException("Reservation limit exceeded");
                 JsonObject row = AdmissionLedger.persistedJson(it.value());
                 final String url;
-                try { url=AdmissionLedger.text(row,"url",2048); }
+                try { url=AdmissionLedger.text(row,"url",AdmissionLedger.MAX_STORED_URL); }
                 catch (RuntimeException invalid) { throw new IllegalStateException("Invalid persisted reservation URL",invalid); }
                 AdmissionLedger.validateReservation(row,id,url,session);
                 if (!Arrays.equals(key,AdmissionLedger.key("reservation",id,url)))
                     throw new IllegalStateException("Reservation key/value mismatch");
-                // Historical enqueue acknowledgement isn't current scheduling state.
-                row.remove("outcome"); row.remove("enqueued");
-                row.add("scheduler", owner.schedulingObservation(id, row.get("url").getAsString(), now, held));
                 rows.add(row);
             }
             it.status();
@@ -69,15 +85,7 @@ final class AdmissionState {
         if (rows.size() != reserved) throw new IllegalStateException("Incomplete reservation readback");
         for (int i = 0; i < rows.size(); i++)
             if (rows.get(i).get("ordinal").getAsInt() != i + 1) throw new IllegalStateException("Invalid reservation ordinal");
-        JsonObject result = new JsonObject();
-        boolean listing = "list".equals(request.get("action").getAsString());
-        result.addProperty("outcome", listing ? "STATE_LIST" : "STATE_COUNTS");
-        result.addProperty("state_version", 1);
-        result.addProperty("session_id", id);
-        result.addProperty("readback_at", Instant.ofEpochSecond(now).toString());
-        if (listing) paginate(request, rows, result, reserved, id);
-        else count(rows, result, reserved);
-        return result;
+        return rows;
     }
     private static void paginate(JsonObject request, List<JsonObject> rows, JsonObject result, int reserved, String id) {
         int limit = request.has("limit") ? AdmissionLedger.number(request, "limit", 1, 200) : 100;

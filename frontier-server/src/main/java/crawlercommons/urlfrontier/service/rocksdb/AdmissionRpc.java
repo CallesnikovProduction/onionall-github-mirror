@@ -110,6 +110,8 @@ public final class AdmissionRpc {
                 .addMethod(
                         COMMAND,
                         ServerCalls.asyncUnaryCall((request,observer) -> {
+                            BytesValue reply = null;
+                            Status rejection = null;
                             try {
                                 if (!request.getValue().isValidUtf8() || request.getValue().size() > 32768) {
                                     throw new IllegalArgumentException("Require bounded UTF8 command");
@@ -120,17 +122,24 @@ public final class AdmissionRpc {
                                 byte[] response = result.toString().getBytes(StandardCharsets.UTF_8);
                                 // State pages already budget 60000 bytes to fit the clients' 64KiB envelope.
                                 if (response.length > 65536) {
-                                    observer.onError(Status.RESOURCE_EXHAUSTED.withDescription("Admission response limit64KiB").asRuntimeException());
-                                    return;
+                                    rejection = Status.RESOURCE_EXHAUSTED.withDescription("Admission response limit64KiB");
+                                } else {
+                                    reply = BytesValue.of(ByteString.copyFrom(response));
                                 }
-                                observer.onNext(BytesValue.of(ByteString.copyFrom(response)));
-                                observer.onCompleted();
                             } catch (IllegalArgumentException | JsonParseException rejected) {
-                                observer.onError(Status.INVALID_ARGUMENT.withDescription("Admission request rejected").asRuntimeException());
+                                rejection = Status.INVALID_ARGUMENT.withDescription("Admission request rejected");
                             } catch (RuntimeException failed) {
                                 org.slf4j.LoggerFactory.getLogger(AdmissionRpc.class).error("Admission command failed", failed);
-                                observer.onError(Status.INTERNAL.withDescription("Admission command failed").asRuntimeException());
+                                rejection = Status.INTERNAL.withDescription("Admission command failed");
                             }
+                            // Delivery is a transport responsibility: never reinterpret callback failures
+                            // as command errors or send a second terminal event after completion/error.
+                            if (rejection != null) {
+                                observer.onError(rejection.asRuntimeException());
+                                return;
+                            }
+                            observer.onNext(reply);
+                            observer.onCompleted();
                         })
                 )
                 .build();

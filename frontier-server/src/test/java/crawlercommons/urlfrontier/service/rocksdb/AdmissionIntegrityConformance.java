@@ -65,7 +65,8 @@ public final class AdmissionIntegrityConformance {
             catch(IllegalStateException expected){check(expected.getSuppressed().length==1,"lost repair failure");}
             try{s.admissionCommand(command("session"));throw new AssertionError("dirty projection returned success");}
             catch(IllegalStateException expected){check(expected.getMessage().contains("repair"),"wrong dirty failure");}
-            s.repairFail=false;checkProjection(s);
+            try{s.admission.ensureHealthyProjection("integrity");throw new AssertionError("dirty projection allowed scheduler");}catch(IllegalStateException expected){}
+            s.repairFail=false;s.admission.ensureHealthyProjection("integrity");checkProjection(s);
             check(s.admissionCommand(reserve()).get("outcome").getAsString().equals("ALREADY_RESERVED"),"dirty replay spent quota");
         }
     }
@@ -91,11 +92,89 @@ public final class AdmissionIntegrityConformance {
             check(Arrays.equals(db.get(cf,corruptKey),corrupted),"rejected corruption mutated authoritative rows");
         }
     }
+    static void rejectedReopen(Path path) {
+        for(int i=0;i<2;i++) {
+            try(RocksDBService s=service(path)){throw new AssertionError("corrupt ledger reopened");}
+            catch(IllegalStateException expected){check(!expected.toString().contains("LOCK"),"startup failure leaked native lock");}
+            catch(java.io.IOException failure){throw new AssertionError(failure);}
+        }
+    }
+    static void undercount(Path path)throws Exception {
+        try(RocksDBService s=service(path)) {
+            JsonObject spec=open();spec.addProperty("max_pages",2);s.admissionCommand(spec);s.admissionCommand(reserve());
+            JsonObject child=reserve();child.addProperty("url",BASE+"/child");child.addProperty("source_url",BASE+"/seed");child.addProperty("depth",1);s.admissionCommand(child);
+            Field field=AdmissionLedger.class.getDeclaredField("db");field.setAccessible(true);RocksDB db=(RocksDB)field.get(s.admission);
+            field=AdmissionLedger.class.getDeclaredField("cf");field.setAccessible(true);ColumnFamilyHandle cf=(ColumnFamilyHandle)field.get(s.admission);
+            JsonObject state=s.admissionCommand(command("session"));state.addProperty("reserved_count",1);
+            byte[] key=AdmissionLedger.key("session","integrity"),corrupt=state.toString().getBytes(StandardCharsets.UTF_8);db.put(cf,key,corrupt);
+            child.addProperty("url",BASE+"/third");
+            try{s.admissionCommand(child);throw new AssertionError("integer undercount bypassed quota");}catch(IllegalStateException expected){}
+            check(s.getQueues().values().iterator().next().countActive()==2,"rejected undercount enqueued a third URL");
+            check(Arrays.equals(db.get(cf,key),corrupt),"rejection rewrote authoritative session");
+        }
+        rejectedReopen(path);
+    }
+    static void malformedKeys(Path path,boolean orphan)throws Exception {
+        try(RocksDBService s=service(path)) {
+            Field field=AdmissionLedger.class.getDeclaredField("db");field.setAccessible(true);RocksDB db=(RocksDB)field.get(s.admission);
+            field=AdmissionLedger.class.getDeclaredField("cf");field.setAccessible(true);ColumnFamilyHandle cf=(ColumnFamilyHandle)field.get(s.admission);
+            db.put(cf,orphan?AdmissionLedger.key("reservation","missing",BASE+"/seed"):AdmissionLedger.key("unknown","x"),"{}".getBytes(StandardCharsets.UTF_8));
+            try{s.admission.validateStoredState();throw new AssertionError("orphan/unknown ledger key accepted");}catch(IllegalStateException expected){}
+        }
+        rejectedReopen(path);
+    }
+    static void unicodeCompatibility(Path path)throws Exception {
+        String raw=BASE+"/"+"é".repeat(500);
+        try(RocksDBService s=service(path)) {
+            JsonObject spec=open();JsonArray seeds=new JsonArray();seeds.add(raw);spec.add("seeds",seeds);
+            s.admissionCommand(spec);JsonObject request=reserve();request.addProperty("url",raw);
+            JsonObject row=s.admissionCommand(request);
+            check(row.get("url").getAsString().length()>2048,"Unicode canonical expansion setup");
+            checkProjection(s);s.admissionCommand(command("list"));
+            check(s.admissionCommand(request).get("outcome").getAsString().equals("ALREADY_RESERVED"),"Unicode replay");
+        }
+        try(RocksDBService s=service(path)){checkProjection(s);}
+        try{AdmissionLedger.canonical(BASE+"/"+"a".repeat(2048));throw new AssertionError("raw command URL bound weakened");}
+        catch(IllegalArgumentException expected){}
+    }
+    static void schedulingMembership(Path path,boolean foreign)throws Exception {
+        try(RocksDBService s=service(path)) {
+            s.admissionCommand(open());s.admissionCommand(reserve());
+            Field field=RocksDBService.class.getDeclaredField("storage");field.setAccessible(true);
+            FrontierStorage store=(FrontierStorage)field.get(s);
+            UrlIndex index=new UrlIndex(store.db,store.urls,store.scheduled,store.metadata);
+            String url=foreign?"http://example.org/foreign":BASE+"/unreserved";
+            String host=java.net.URI.create(url).getHost();
+            var queue=crawlercommons.urlfrontier.service.QueueWithinCrawl.get(host,"integrity");
+            URLInfo info=URLInfo.newBuilder().setCrawlID("integrity").setKey(host).setUrl(url).build();
+            try(WriteBatch batch=new WriteBatch();WriteOptions options=new WriteOptions().setSync(true)) {
+                byte[] key=index.schedulingKey(queue,1,url);
+                batch.put(store.urls,index.existenceKey(queue,url),key);
+                batch.put(store.scheduled,key,info.toByteArray());store.db.write(options,batch);
+            }
+            s.reconcileAdmissionProjection("integrity",host);
+            var observer=(crawlercommons.urlfrontier.service.SynchronizedStreamObserver<URLInfo>)
+                    crawlercommons.urlfrontier.service.SynchronizedStreamObserver.<URLInfo>wrapping(
+                        new io.grpc.stub.StreamObserver<URLInfo>() {
+                            public void onNext(URLInfo value){throw new AssertionError("unadmitted URL issued");}
+                            public void onError(Throwable error){throw new AssertionError(error);}
+                            public void onCompleted(){}
+                        },1);
+            try{s.sendURLsForQueue(s.getQueues().get(queue),queue,10,30,
+                    java.time.Instant.now().getEpochSecond(),observer);
+                throw new AssertionError("unadmitted scheduling row accepted");}
+            catch(IllegalStateException expected){}
+            check(((QueueMetadata)s.getQueues().get(queue)).getInProcess(java.time.Instant.now().getEpochSecond())==0,
+                    "rejected membership published leases");
+        }
+        rejectedReopen(path);
+    }
+
     public static void main(String[] args)throws Exception{
         Path root=Files.createTempDirectory(Path.of(args[0]),"admission-integrity-");
         if(args.length>1&&args[1].equals("postcommit")){postcommit(root);return;}
         if(args.length>1){corrupt(root,args[1]);return;}
-        postcommit(root.resolve("hook"));publication(root.resolve("publication-before"),false);publication(root.resolve("publication-after"),true);failedRepair(root.resolve("repair-failure"));for(String s:List.of("fractional","wrong-url","wrong-id","fractional-count"))corrupt(root.resolve(s),s);
-        System.out.println("ADMISSION_INTEGRITY_PASS hook-replay-live-projection publication-before-after-repair reopen fractional-ordinal key-value-identity reservation-id");
+        postcommit(root.resolve("hook"));publication(root.resolve("publication-before"),false);publication(root.resolve("publication-after"),true);failedRepair(root.resolve("repair-failure"));undercount(root.resolve("integer-undercount"));malformedKeys(root.resolve("orphan"),true);malformedKeys(root.resolve("unknown-key"),false);unicodeCompatibility(root.resolve("unicode"));schedulingMembership(root.resolve("membership"),false);schedulingMembership(root.resolve("foreign-membership"),true);for(String s:List.of("fractional","wrong-url","wrong-id","fractional-count"))corrupt(root.resolve(s),s);
+        System.out.println("ADMISSION_INTEGRITY_PASS hook-replay-live-projection publication-before-after-repair reopen fractional-ordinal key-value-identity reservation-id integer-undercount startup-orphan-unknown-key unicode-canonical-compatibility");
     }
 }

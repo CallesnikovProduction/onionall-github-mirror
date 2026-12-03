@@ -22,6 +22,8 @@ final class AdmissionLedger {
     private final RocksDBService owner;
     private final RocksDB db;
     private final ColumnFamilyHandle cf;
+    // Canonical ASCII can expand a permitted 2048-char Unicode command URL by up to 9x.
+    static final int MAX_STORED_URL = 2048 * 9;
     private final Gson json = new Gson();
     private final Set<String> dirtyProjections = new HashSet<>();
     boolean readOnly;
@@ -79,7 +81,7 @@ final class AdmissionLedger {
             for (JsonElement seed:seeds) {
                 if (!seed.isJsonPrimitive() || !seed.getAsJsonPrimitive().isString()) throw new IllegalArgumentException("Seed type");
                 String url=seed.getAsString();
-                if (!canonical(url).equals(url) || !origin(url).equals(allowed) || !unique.add(url))
+                if (!canonicalStored(url).equals(url) || !origin(url).equals(allowed) || !unique.add(url))
                     throw new IllegalArgumentException("Session seed identity");
             }
         } catch (RuntimeException invalid) { throw new IllegalStateException("Invalid persisted admission session",invalid); }
@@ -93,8 +95,8 @@ final class AdmissionLedger {
     static void validateReservation(JsonObject row,String id,String expectedUrl,JsonObject session) {
         try {
             JsonObject spec=session.getAsJsonObject("spec");
-            String url=text(row,"url",2048), source=text(row,"source_url",2048);
-            if (!id.equals(text(row,"session_id",64)) || !url.equals(expectedUrl) || !canonical(url).equals(url)
+            String url=text(row,"url",MAX_STORED_URL), source=text(row,"source_url",MAX_STORED_URL);
+            if (!id.equals(text(row,"session_id",64)) || !url.equals(expectedUrl) || !canonicalStored(url).equals(url)
                     || !origin(url).equals(text(spec,"origin",256))) throw new IllegalArgumentException("Reservation identity");
             if (!"RESERVED".equals(text(row,"outcome",32)) || !bool(row,"enqueued"))
                 throw new IllegalArgumentException("Reservation acknowledgement");
@@ -106,7 +108,7 @@ final class AdmissionLedger {
             if (source.isEmpty()) {
                 if (depth!=0 || !spec.getAsJsonArray("seeds").contains(new JsonPrimitive(url)))
                     throw new IllegalArgumentException("Reservation seed");
-            } else if (depth==0 || !canonical(source).equals(source) || !origin(source).equals(origin(url))) {
+            } else if (depth==0 || !canonicalStored(source).equals(source) || !origin(source).equals(origin(url))) {
                 throw new IllegalArgumentException("Reservation source");
             }
         } catch (RuntimeException invalid) { throw new IllegalStateException("Invalid persisted admission reservation",invalid); }
@@ -124,8 +126,15 @@ final class AdmissionLedger {
         int n=Integer.parseInt(v);if(n<min||n>max)throw new IllegalArgumentException("Invalid "+field);return n;
     }
     static String canonical(String value) {
+        if(value.length()>2048)throw new IllegalArgumentException("URL bound");
+        return canonicalUrl(value);
+    }
+    private static String canonicalStored(String value) {
+        if(value.length()>MAX_STORED_URL)throw new IllegalArgumentException("Stored URL bound");
+        return canonicalUrl(value);
+    }
+    private static String canonicalUrl(String value) {
         try {
-            if(value.length()>2048)throw new IllegalArgumentException("URL bound");
             URI u=new URI(value);String h=u.getHost();String s=u.getScheme();
             if(!Set.of("http","https").contains(s)||h==null||!validOnion(h)||u.getRawUserInfo()!=null||u.getRawFragment()!=null)throw new IllegalArgumentException("Invalid onion URL");
             if(u.getPort()!=-1&&u.getPort()!=(s.equals("http")?80:443))throw new IllegalArgumentException("Invalid port");
@@ -152,7 +161,11 @@ final class AdmissionLedger {
             String action=text(command,"action",20), id=text(command,"session_id",64);
             if(!id.matches("[A-Za-z0-9-]{1,64}"))throw new IllegalArgumentException("Invalid session id");
             JsonObject state=get("session",id);
-            if (state != null && dirtyProjections.contains(id)) reconcile(id,state);
+            if (state != null) {
+                if (!action.equals("list") && !action.equals("counts"))
+                    new AdmissionState(owner,db,cf).validatedRows(state);
+                if (dirtyProjections.contains(id)) reconcile(id,state);
+            }
             if(readOnly && Set.of("open","reserve","seal").contains(action))return outcome("ADMISSION_READ_ONLY");
             if(action.equals("open"))return open(id,state,command);
             if(state==null)return outcome("SESSION_NOT_FOUND");
@@ -206,6 +219,54 @@ final class AdmissionLedger {
         }
         return r;
     }
+    /** Fail closed before exposing the scheduler; no ledger or scheduling writes are performed. */
+    void validateStoredState() {
+        Map<String,JsonObject> sessions=new HashMap<>();
+        Set<String> reservationOwners=new HashSet<>();
+        try(RocksIterator rows=db.newIterator(cf)) {
+            for(rows.seekToFirst();rows.isValid();rows.next()) {
+                List<String> parts=storedKey(rows.key());
+                if(parts.equals(List.of("schema"))) {
+                    if(!Arrays.equals(rows.value(),new byte[]{1})) throw new IllegalStateException("Unsupported admission schema");
+                } else if(parts.size()==2 && parts.get(0).equals("session")) {
+                    String id=parts.get(1);
+                    if(!id.matches("[A-Za-z0-9-]{1,64}")) throw new IllegalStateException("Invalid persisted session ID");
+                    JsonObject session=persistedJson(rows.value());validateSession(id,session);sessions.put(id,session);
+                } else if(parts.size()==3 && parts.get(0).equals("reservation")) {
+                    reservationOwners.add(parts.get(1));
+                } else throw new IllegalStateException("Unknown admission key structure");
+            }
+            rows.status();
+            if(!sessions.keySet().containsAll(reservationOwners)) throw new IllegalStateException("Orphan admission reservation");
+            AdmissionState reader=new AdmissionState(owner,db,cf);
+            for(JsonObject session:sessions.values())reader.validatedRows(session);
+        } catch(RocksDBException failure) { throw new IllegalStateException("Cannot validate persisted admission",failure); }
+    }
+    private static List<String> storedKey(byte[] bytes) {
+        try {
+            DataInputStream input=new DataInputStream(new ByteArrayInputStream(bytes));
+            if(input.readUnsignedByte()!=1)throw new IllegalStateException("Unknown admission key version");
+            List<String> parts=new ArrayList<>();
+            while(input.available()>0) {
+                if(parts.size()==3 || input.available()<4)throw new IllegalStateException("Invalid admission key structure");
+                int length=input.readInt();
+                if(length<0 || length>MAX_STORED_URL || length>input.available())throw new IllegalStateException("Invalid admission key length");
+                byte[] text=new byte[length];input.readFully(text);
+                parts.add(StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(text)).toString());
+            }
+            return parts;
+        } catch(IOException failure) { throw new IllegalStateException("Invalid admission key encoding",failure); }
+    }
+    /** Called under admissionLock before lease issuance; dirty projections must never be used. */
+    void ensureHealthyProjection(String id) {
+        if(!dirtyProjections.contains(id))return;
+        try {
+            JsonObject session=get("session",id);
+            if(session==null)throw new IllegalStateException("Dirty admission session missing");
+            new AdmissionState(owner,db,cf).validatedRows(session);
+            reconcile(id,session);
+        } catch(RocksDBException failure) { throw new IllegalStateException("Cannot repair admission projection",failure); }
+    }
     private void reconcile(String id,JsonObject session) {
         String host=URI.create(session.getAsJsonObject("spec").get("origin").getAsString()).getHost();
         owner.reconcileAdmissionProjection(id,host);
@@ -230,6 +291,22 @@ final class AdmissionLedger {
     boolean hasSession(String id) {
         try { return get("session", id) != null; }
         catch (RocksDBException e) { throw new IllegalStateException("Admission storage failed", e); }
+    }
+
+    /** Existing rows in an admitted crawl must belong to its immutable origin and reservation set. */
+    void validateStoredMembership(crawlercommons.urlfrontier.service.QueueWithinCrawl queue, String url) {
+        try {
+            String id = queue.getCrawlid();
+            JsonObject session = get("session", id);
+            if (session == null) return; // Unadmitted upstream legacy queues retain their existing semantics.
+            String allowed = session.getAsJsonObject("spec").get("origin").getAsString();
+            if (!canonicalStored(url).equals(url) || !origin(url).equals(allowed)
+                    || !queue.getQueue().equals(URI.create(allowed).getHost())
+                    || get("reservation", id, url) == null)
+                throw new IllegalStateException("Scheduling row is outside admitted membership");
+        } catch (RocksDBException | IllegalArgumentException invalid) {
+            throw new IllegalStateException("Cannot validate admitted scheduling membership", invalid);
+        }
     }
 
     boolean permitsLegacy(URLItem item) {

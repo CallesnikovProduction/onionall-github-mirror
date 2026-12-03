@@ -90,6 +90,47 @@ final class UrlIndex {
         return result;
     }
 
+    /** Bounded immutable payload page; no native iterator escapes the read operation. */
+    static final class DuePage {
+        final java.util.List<crawlercommons.urlfrontier.Urlfrontier.URLInfo> rows;
+        final byte[] cursor;
+        final boolean exhausted;
+        DuePage(java.util.List<crawlercommons.urlfrontier.Urlfrontier.URLInfo> rows,
+                byte[] cursor, boolean exhausted) {
+            this.rows = java.util.Collections.unmodifiableList(rows);
+            this.cursor = cursor;
+            this.exhausted = exhausted;
+        }
+    }
+
+    /** Caller holds admissionLock and queue monitor. Lease ownership remains with the service. */
+    DuePage duePage(QueueWithinCrawl queue, QueueMetadata metadata, int capacity, long now, byte[] after) {
+        byte[] prefix = queuePrefix(queue), cursor = after;
+        String prefixText = text(prefix);
+        java.util.List<crawlercommons.urlfrontier.Urlfrontier.URLInfo> selected = new java.util.ArrayList<>();
+        try (org.rocksdb.RocksIterator rows = rocksDB.newIterator(scheduled)) {
+            rows.seek(after == null ? prefix : after);
+            if (after != null && rows.isValid() && java.util.Arrays.equals(rows.key(), after)) rows.next();
+            while (rows.isValid() && selected.size() < capacity) {
+                byte[] key = rows.key();
+                if (!text(key).startsWith(prefixText)) break;
+                cursor = key;
+                String url = scheduledUrl(queue, key);
+                if (scheduledEpoch(queue, key) <= now && !metadata.isHeld(url, now)) {
+                    if (!java.util.Arrays.equals(rocksDB.get(urls, existenceKey(queue, url)), key))
+                        throw new IllegalStateException("Scheduling row has no matching URL pointer");
+                    selected.add(validatePayload(queue, url, rows.value()));
+                }
+                rows.next();
+            }
+            boolean exhausted = !rows.isValid() || !text(rows.key()).startsWith(prefixText);
+            rows.status();
+            return new DuePage(selected, cursor, exhausted);
+        } catch (RocksDBException | com.google.protobuf.InvalidProtocolBufferException failure) {
+            throw new IllegalStateException("Cannot scan scheduled URLs", failure);
+        }
+    }
+
     byte[] existenceKey(QueueWithinCrawl queue, String url) {
         requireQueueIdentity(queue);
         if (url.isEmpty())

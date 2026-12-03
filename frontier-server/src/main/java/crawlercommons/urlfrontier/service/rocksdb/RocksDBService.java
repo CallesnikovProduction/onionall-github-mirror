@@ -21,7 +21,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.HashMap;
@@ -123,6 +122,8 @@ public class RocksDBService extends AbstractFrontierService {
             admission = new AdmissionLedger(this, rocksDB, storage.ledger);
             admission.readOnly = "true".equals(configuration.get("admission.readonly"));
             queueRecovery.scan(true);
+            admission.validateStoredState();
+            validateStoredScheduling();
         } catch (RuntimeException | Error failure) {
             if (opened != null) try { opened.close(); }
             catch (IOException cleanup) { failure.addSuppressed(cleanup); }
@@ -319,8 +320,10 @@ public class RocksDBService extends AbstractFrontierService {
         QueueMetadata metadata = (QueueMetadata) queue;
         Object dispatch;
         synchronized (admissionLock) {
+            if (admissionStopping || isClosing()) return 0;
+            admission.ensureHealthyProjection(queueID.getCrawlid());
             synchronized (getQueues()) {
-                if (admissionStopping || isClosing() || getQueues().get(queueID) != queue) return 0;
+                if (getQueues().get(queueID) != queue) return 0;
                 dispatch = metadata.beginDispatch();
             }
         }
@@ -385,6 +388,8 @@ public class RocksDBService extends AbstractFrontierService {
 
     private boolean ownsReservation(QueueMetadata queue, QueueWithinCrawl key, ReservedURL row, long now) {
         synchronized (admissionLock) {
+            if (admissionStopping || isClosing()) return false;
+            admission.ensureHealthyProjection(key.getCrawlid());
             synchronized (getQueues()) {
                 return !admissionStopping && !isClosing() && getQueues().get(key) == queue
                         && queue.ownsLease(row.info.getUrl(), row.owner, now);
@@ -397,6 +402,7 @@ public class RocksDBService extends AbstractFrontierService {
         SchedulingBatch batch = new SchedulingBatch();
         synchronized (admissionLock) {
             if (admissionStopping || isClosing()) return batch;
+            admission.ensureHealthyProjection(queueID.getCrawlid());
             synchronized (getQueues()) {
                 if (getQueues().get(queueID) != queue) return batch;
                 synchronized (queue) {
@@ -406,36 +412,35 @@ public class RocksDBService extends AbstractFrontierService {
                     int capacity = Math.min(DELIVERY_BATCH_SIZE,
                             Math.min(remaining, Math.max(0, maximum - queue.getInProcess(now))));
                     if (capacity == 0) return batch;
-                    byte[] prefix = UrlIndex.queuePrefix(queueID);
-                    List<URLInfo> selected = new ArrayList<>();
-                    try (RocksIterator rows = rocksDB.newIterator(storage.scheduled)) {
-                        rows.seek(after == null ? prefix : after);
-                        if (after != null && rows.isValid() && Arrays.equals(rows.key(), after)) rows.next();
-                        while (rows.isValid() && selected.size() < capacity) {
-                            byte[] key = rows.key();
-                            if (!UrlIndex.text(key).startsWith(UrlIndex.text(prefix))) break;
-                            batch.cursor = key;
-                            String url = UrlIndex.scheduledUrl(queueID, key);
-                            if (UrlIndex.scheduledEpoch(queueID, key) <= now && !queue.isHeld(url, now)) {
-                                if (!Arrays.equals(rocksDB.get(storage.urls,
-                                        urlIndex.existenceKey(queueID, url)), key))
-                                    throw new IllegalStateException("Scheduling row has no matching URL pointer");
-                                selected.add(UrlIndex.validatePayload(queueID, url, rows.value()));
-                            }
-                            rows.next();
-                        }
-                        batch.exhausted = !rows.isValid()
-                                || !UrlIndex.text(rows.key()).startsWith(UrlIndex.text(prefix));
-                        rows.status();
-                    } catch (RocksDBException | InvalidProtocolBufferException failure) {
-                        throw new IllegalStateException("Cannot scan scheduled URLs", failure);
-                    }
-                    for (URLInfo info : selected)
+                    UrlIndex.DuePage page = urlIndex.duePage(queueID, queue, capacity, now, after);
+                    batch.cursor = page.cursor;
+                    batch.exhausted = page.exhausted;
+                    for (URLInfo info : page.rows) admission.validateStoredMembership(queueID, info.getUrl());
+                    for (URLInfo info : page.rows)
                         batch.rows.add(new ReservedURL(info, queue.reserve(info.getUrl(), until)));
                 }
             }
         }
         return batch;
+    }
+
+    /** Startup-only cross-check; missing pointers remain observable UNKNOWN, never repaired implicitly. */
+    private void validateStoredScheduling() {
+        for (QueueWithinCrawl queue : getQueues().keySet()) {
+            if (!admission.hasSession(queue.getCrawlid())) continue;
+            byte[] prefix = UrlIndex.queuePrefix(queue);
+            String prefixText = UrlIndex.text(prefix);
+            try (RocksIterator rows = rocksDB.newIterator(storage.urls)) {
+                for (rows.seek(prefix); rows.isValid(); rows.next()) {
+                    byte[] key = rows.key();
+                    if (!UrlIndex.text(key).startsWith(prefixText)) break;
+                    admission.validateStoredMembership(queue, UrlIndex.existenceUrl(queue, key));
+                }
+                rows.status();
+            } catch (RocksDBException failure) {
+                throw new IllegalStateException("Cannot validate admitted scheduling rows", failure);
+            }
+        }
     }
 
     /**
