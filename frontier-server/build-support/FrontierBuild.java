@@ -358,6 +358,7 @@ public class FrontierBuild {
         for (String name : List.of(
                 "rocksdb.QueueMetadataConformance",
                 "rocksdb.StorageLifecycleConformance",
+                "rocksdb.SchedulingDeliveryConformance",
                 "rocksdb.AdmissionIntegrityConformance",
                 "rocksdb.StorageIntegrityConformance",
                 "rocksdb.AdmissionRpcBoundaryConformance",

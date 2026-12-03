@@ -16,6 +16,8 @@ import io.grpc.stub.StreamObserver;
 public class SynchronizedStreamObserver<V> implements StreamObserver<V> {
     private final StreamObserver<V> underlying;
 
+    private final io.grpc.Context context = io.grpc.Context.current();
+
     private int tokens;
     private boolean terminated;
 
@@ -33,7 +35,7 @@ public class SynchronizedStreamObserver<V> implements StreamObserver<V> {
     }
 
     public synchronized boolean tryTakingToken() {
-        if (terminated) return false;
+        if (!canDeliver()) return false;
         if (tokens < 0) return true;
         if (tokens == 0) return false;
         tokens--;
@@ -42,7 +44,20 @@ public class SynchronizedStreamObserver<V> implements StreamObserver<V> {
 
     @Override
     public synchronized void onNext(V value) {
-        if (!terminated) underlying.onNext(value);
+        tryOnNext(value);
+    }
+
+    /** Returns false when data was suppressed; transport exceptions remain ambiguous delivery. */
+    public synchronized boolean tryOnNext(V value) {
+        if (!canDeliver()) return false;
+        underlying.onNext(value);
+        return true;
+    }
+
+    private boolean canDeliver() {
+        return !terminated && !context.isCancelled()
+                && (!(underlying instanceof io.grpc.stub.ServerCallStreamObserver)
+                    || !((io.grpc.stub.ServerCallStreamObserver<?>) underlying).isCancelled());
     }
 
     @Override

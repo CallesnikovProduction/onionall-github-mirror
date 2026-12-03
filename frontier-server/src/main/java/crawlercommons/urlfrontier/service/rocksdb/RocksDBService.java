@@ -7,6 +7,7 @@ import com.google.protobuf.InvalidProtocolBufferException;
 import crawlercommons.urlfrontier.CrawlID;
 import crawlercommons.urlfrontier.Urlfrontier.AckMessage.Status;
 import crawlercommons.urlfrontier.Urlfrontier.KnownURLItem;
+import crawlercommons.urlfrontier.Urlfrontier.GetParams;
 import crawlercommons.urlfrontier.Urlfrontier.Stats;
 import crawlercommons.urlfrontier.Urlfrontier.URLInfo;
 import crawlercommons.urlfrontier.Urlfrontier.URLItem;
@@ -19,6 +20,10 @@ import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -278,80 +283,159 @@ public class RocksDBService extends AbstractFrontierService {
         return Status.OK;
     }
 
-    @Override protected int sendURLsForQueue(
-            QueueInterface queue,
-            QueueWithinCrawl queueID,
-            int maxURLsPerQueue,
-            int secsUntilRequestable,
-            long now,
-            SynchronizedStreamObserver<URLInfo> responseObserver
-    ) {
+    /** Rejects negative bounds before the shared RPC path can reserve URLs. */
+    @Override
+    public void getURLs(GetParams request,
+            StreamObserver<URLInfo> observer) {
+        if (request.getMaxQueues() < 0 || request.getMaxUrlsPerQueue() < 0
+                || request.getDelayRequestable() < 0) {
+            observer.onError(io.grpc.Status.INVALID_ARGUMENT.withDescription("Negative scheduling bounds")
+                    .asRuntimeException());
+            return;
+        }
+        super.getURLs(request, observer);
+    }
+
+    private static final int DELIVERY_BATCH_SIZE = 256;
+
+    private static final class ReservedURL {
+        final URLInfo info;
+        final QueueMetadata.Lease owner;
+        ReservedURL(URLInfo info, QueueMetadata.Lease owner) { this.info = info; this.owner = owner; }
+    }
+
+    private static final class SchedulingBatch {
+        final List<ReservedURL> rows = new ArrayList<>();
+        byte[] cursor;
+        boolean exhausted;
+    }
+
+    @Override protected int sendURLsForQueue(QueueInterface queue, QueueWithinCrawl queueID,
+            int maxURLsPerQueue, int secsUntilRequestable, long now,
+            SynchronizedStreamObserver<URLInfo> responseObserver) {
+        if (maxURLsPerQueue <= 0 || secsUntilRequestable <= 0)
+            throw new IllegalArgumentException("Positive scheduling bounds required");
+        long until = Math.addExact(now, secsUntilRequestable);
+        QueueMetadata metadata = (QueueMetadata) queue;
+        Object dispatch;
         synchronized (admissionLock) {
-            if (admissionStopping || getQueues().get(queueID) != queue) return 0;
-            synchronized (queue) {
-                // После начала остановки новые URL не выдаются.
-                if (isClosing()) {
-                    return 0;
-                }
-
-                int alreadySent = 0;
-                int capacity = Math.max(0, maxURLsPerQueue - queue.getInProcess(now));
-                final byte[] prefixKey = (queueID.toString() + "_").getBytes(StandardCharsets.UTF_8);
-                // Обход таблицы запланированных URL.
-                try (
-                        final RocksIterator rocksIterator =
-                        rocksDB.newIterator(storage.scheduled)
-                ) {
-                    for (rocksIterator.seek(prefixKey);
-                            rocksIterator.isValid() && alreadySent < capacity;
-                            rocksIterator.next()) {
-
-                        final String currentKey = new String(
-                                rocksIterator.key(),
-                                StandardCharsets.UTF_8
-                        );
-
-                        if (!currentKey.startsWith(queueID + "_")) return alreadySent;
-                        final String urlPart = UrlIndex.scheduledUrl(queueID, rocksIterator.key());
-                        long scheduled = UrlIndex.scheduledEpoch(queueID, rocksIterator.key());
-                        if (scheduled > now) {
-                            // Legacy minimum-width epochs are not lexicographically ordered beyond ten digits.
-                            continue;
-                        }
-
-                        // Действующее резервирование исключает повторную выдачу URL.
-                        if (((QueueMetadata) queue).isHeld(urlPart, now)) {
-                            continue;
-                        }
-
-                        // URL доступен для выдачи в рамках текущего запроса.
-                        try {
-                            // Первая выдача из очереди требует свободного места в лимите очередей ответа.
-                            if (alreadySent == 0 && !responseObserver.tryTakingToken()) {
-                                return 0;
-                            }
-
-                            responseObserver.onNext(URLInfo.parseFrom(rocksIterator.value()));
-
-                            // Временное резервирование запрещает следующую выдачу
-                            // до указанного срока.
-                            ((QueueMetadata) queue).holdUntil(
-                                    urlPart, now + secsUntilRequestable
-                            );
-
-                            alreadySent++;
-                        } catch (InvalidProtocolBufferException e) {
-                            throw new IllegalStateException("Invalid scheduled URL", e);
-                        }
-                    }
-                    rocksIterator.status();
-                } catch (RocksDBException failure) {
-                    throw new IllegalStateException("Cannot scan scheduled URLs", failure);
-                }
-
-                return alreadySent;
+            synchronized (getQueues()) {
+                if (admissionStopping || isClosing() || getQueues().get(queueID) != queue) return 0;
+                dispatch = metadata.beginDispatch();
             }
         }
+        if (dispatch == null) return 0;
+        long started = System.nanoTime();
+        try {
+            int sent = 0;
+            boolean token = false;
+            byte[] cursor = null;
+            while (sent < maxURLsPerQueue) {
+                long currentNow = Math.addExact(now, TimeUnit.NANOSECONDS
+                        .toSeconds(System.nanoTime() - started));
+                if (currentNow >= until) return sent;
+                SchedulingBatch batch = reserveBatch(metadata, queueID, maxURLsPerQueue,
+                        maxURLsPerQueue - sent, currentNow, until, cursor, token);
+                if (batch.rows.isEmpty()) return sent;
+                int retained = 0;
+                try {
+                    // Observer monitors and callbacks are never acquired under storage/queue locks.
+                    if (!token && !responseObserver.tryTakingToken()) return sent;
+                    token = true;
+                    for (int i = 0; i < batch.rows.size(); i++) {
+                        if (admissionStopping || isClosing()) return sent;
+                        ReservedURL row = batch.rows.get(i);
+                        long deliveryTime = Math.addExact(now, TimeUnit.NANOSECONDS
+                                .toSeconds(System.nanoTime() - started));
+                        if (!ownsReservation(metadata, queueID, row, deliveryTime)) {
+                            metadata.release(row.info.getUrl(), row.owner);
+                            retained = i + 1;
+                            continue;
+                        }
+                        retained = i + 1; // A throwing transport may already have delivered this row.
+                        try {
+                            if (!responseObserver.tryOnNext(row.info)) {
+                                retained = i;
+                                return sent;
+                            }
+                        } catch (RuntimeException | Error ambiguous) {
+                            metadata.setLastProduced(deliveryTime);
+                            throw ambiguous;
+                        }
+                        sent++;
+                        metadata.setLastProduced(deliveryTime);
+                    }
+                } finally {
+                    // Identity protects a newer reservation, including one created reentrantly by a callback.
+                    synchronized (metadata) {
+                        for (int i = retained; i < batch.rows.size(); i++) {
+                            ReservedURL row = batch.rows.get(i);
+                            metadata.release(row.info.getUrl(), row.owner);
+                        }
+                    }
+                }
+                if (batch.exhausted) return sent;
+                cursor = batch.cursor;
+            }
+            return sent;
+        } finally {
+            metadata.endDispatch(dispatch);
+        }
+    }
+
+    private boolean ownsReservation(QueueMetadata queue, QueueWithinCrawl key, ReservedURL row, long now) {
+        synchronized (admissionLock) {
+            synchronized (getQueues()) {
+                return !admissionStopping && !isClosing() && getQueues().get(key) == queue
+                        && queue.ownsLease(row.info.getUrl(), row.owner, now);
+            }
+        }
+    }
+
+    private SchedulingBatch reserveBatch(QueueMetadata queue, QueueWithinCrawl queueID,
+            int maximum, int remaining, long now, long until, byte[] after, boolean continuing) {
+        SchedulingBatch batch = new SchedulingBatch();
+        synchronized (admissionLock) {
+            if (admissionStopping || isClosing()) return batch;
+            synchronized (getQueues()) {
+                if (getQueues().get(queueID) != queue) return batch;
+                synchronized (queue) {
+                    if (queue.getBlockedUntil() >= now || queue.isLimitReached()) return batch;
+                    int delay = queue.getDelay() == -1 ? getDefaultDelayForQueues() : queue.getDelay();
+                    if (!continuing && queue.getLastProduced() > now - (long) delay - 1) return batch;
+                    int capacity = Math.min(DELIVERY_BATCH_SIZE,
+                            Math.min(remaining, Math.max(0, maximum - queue.getInProcess(now))));
+                    if (capacity == 0) return batch;
+                    byte[] prefix = UrlIndex.queuePrefix(queueID);
+                    List<URLInfo> selected = new ArrayList<>();
+                    try (RocksIterator rows = rocksDB.newIterator(storage.scheduled)) {
+                        rows.seek(after == null ? prefix : after);
+                        if (after != null && rows.isValid() && Arrays.equals(rows.key(), after)) rows.next();
+                        while (rows.isValid() && selected.size() < capacity) {
+                            byte[] key = rows.key();
+                            if (!UrlIndex.text(key).startsWith(UrlIndex.text(prefix))) break;
+                            batch.cursor = key;
+                            String url = UrlIndex.scheduledUrl(queueID, key);
+                            if (UrlIndex.scheduledEpoch(queueID, key) <= now && !queue.isHeld(url, now)) {
+                                if (!Arrays.equals(rocksDB.get(storage.urls,
+                                        urlIndex.existenceKey(queueID, url)), key))
+                                    throw new IllegalStateException("Scheduling row has no matching URL pointer");
+                                selected.add(UrlIndex.validatePayload(queueID, url, rows.value()));
+                            }
+                            rows.next();
+                        }
+                        batch.exhausted = !rows.isValid()
+                                || !UrlIndex.text(rows.key()).startsWith(UrlIndex.text(prefix));
+                        rows.status();
+                    } catch (RocksDBException | InvalidProtocolBufferException failure) {
+                        throw new IllegalStateException("Cannot scan scheduled URLs", failure);
+                    }
+                    for (URLInfo info : selected)
+                        batch.rows.add(new ReservedURL(info, queue.reserve(info.getUrl(), until)));
+                }
+            }
+        }
+        return batch;
     }
 
     /**

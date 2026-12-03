@@ -25,19 +25,22 @@ public class QueueMetadata implements QueueInterface {
     private long blockedUntil = -1;
     private int delay = -1;
     private long lastProduced;
-    private Map<String, Long> beingProcessed;
+    private Map<String, Lease> beingProcessed;
+    private Object dispatchOwner;
 
     public QueueMetadata() {}
 
     /** A lease is live strictly before its expiration second, across every observation API. */
     public synchronized Map<String, Long> leaseExpiresAt(long now) {
         expireLeases(now);
-        return beingProcessed == null ? new HashMap<>() : new HashMap<>(beingProcessed);
+        Map<String, Long> snapshot = new HashMap<>();
+        if (beingProcessed != null) beingProcessed.forEach((url, lease) -> snapshot.put(url, lease.until));
+        return snapshot;
     }
 
     private void expireLeases(long now) {
         if (beingProcessed != null) {
-            beingProcessed.entrySet().removeIf(entry -> entry.getValue() <= now);
+            beingProcessed.entrySet().removeIf(entry -> entry.getValue().until <= now);
             if (beingProcessed.isEmpty()) beingProcessed = null;
         }
     }
@@ -48,17 +51,47 @@ public class QueueMetadata implements QueueInterface {
         return beingProcessed == null ? 0 : beingProcessed.size();
     }
 
-    public synchronized void holdUntil(String url, long timeInSec) {
+    /** Identity, rather than expiration equality, owns rollback of a temporary reservation. */
+    static final class Lease {
+        final long until;
+        private Lease(long until) { this.until = until; }
+    }
+
+    synchronized Lease reserve(String url, long until) {
         Objects.requireNonNull(url, "url");
         if (beingProcessed == null) beingProcessed = new LinkedHashMap<>();
-        beingProcessed.put(url, timeInSec);
+        Lease lease = new Lease(until);
+        beingProcessed.put(url, lease);
+        return lease;
+    }
+
+    synchronized Object beginDispatch() {
+        if (dispatchOwner != null) return null;
+        dispatchOwner = new Object();
+        return dispatchOwner;
+    }
+
+    synchronized void endDispatch(Object owner) {
+        if (dispatchOwner == owner) dispatchOwner = null;
+    }
+
+    synchronized boolean ownsLease(String url, Lease owner, long now) {
+        return owner.until > now && beingProcessed != null && beingProcessed.get(url) == owner;
+    }
+
+    synchronized void release(String url, Lease owner) {
+        if (beingProcessed != null && beingProcessed.get(url) == owner) removeFromProcessed(url);
+    }
+
+    public synchronized void holdUntil(String url, long timeInSec) {
+        reserve(url, timeInSec);
     }
 
     public synchronized boolean isHeld(String url, long now) {
         if (beingProcessed == null) return false;
-        Long timeout = beingProcessed.get(url);
-        if (timeout == null) return false;
-        if (timeout <= now) {
+        Lease lease = beingProcessed.get(url);
+        if (lease == null) return false;
+        if (lease.until <= now) {
             removeFromProcessed(url);
             return false;
         }
