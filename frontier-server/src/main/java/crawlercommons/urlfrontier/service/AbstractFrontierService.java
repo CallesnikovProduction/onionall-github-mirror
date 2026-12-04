@@ -22,7 +22,8 @@ import crawlercommons.urlfrontier.Urlfrontier.Stats;
 import crawlercommons.urlfrontier.Urlfrontier.StringList;
 import crawlercommons.urlfrontier.Urlfrontier.URLInfo;
 import crawlercommons.urlfrontier.Urlfrontier.URLItem;
-import io.grpc.StatusRuntimeException;
+import io.grpc.Context;
+import io.grpc.Contexts;
 import io.grpc.stub.StreamObserver;
 import io.prometheus.client.Counter;
 import io.prometheus.client.Summary;
@@ -41,14 +42,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.apache.commons.io.FileUtils;
 import org.slf4j.LoggerFactory;
 
+/**
+ * Shared RPC orchestration and queue policy; storage transitions belong to the selected backend.
+ * Worker pools outlive admitted tasks. No response callback may run under the queue registry monitor.
+ *
+ * @author Стефан Колесников
+ * @author GPT-6.1 Sol
+ */
 public abstract class AbstractFrontierService
         extends crawlercommons.urlfrontier.URLFrontierGrpc.URLFrontierImplBase
         implements Closeable {
@@ -137,16 +145,29 @@ public abstract class AbstractFrontierService
         final int rthreadNum =
                 Integer.parseInt(configuration.getOrDefault("read.thread.num", defaultParallelism));
         LOG.info("Using {} threads for reading from queues", rthreadNum);
-        readExecutorService = Executors.newFixedThreadPool(rthreadNum);
         final int wthreadNum =
                 Integer.parseInt(
                         configuration.getOrDefault("write.thread.num", defaultParallelism));
+        if (rthreadNum <= 0 || wthreadNum <= 0)
+            throw new IllegalArgumentException("Worker counts must be positive");
+        readExecutorService = Executors.newFixedThreadPool(rthreadNum);
         writeExecutorService = Executors.newFixedThreadPool(wthreadNum);
         LOG.info("Using {} threads for writing to queues", wthreadNum);
     }
 
     public Map<QueueWithinCrawl, QueueInterface> getQueues() {
         return queues;
+    }
+
+    /** Reentrant reads from a backend callback must not wait on their own saturated pool. */
+    private final ThreadLocal<java.lang.Boolean> dispatchingRead = new ThreadLocal<>();
+
+    private void executeRead(Runnable work) {
+        if (java.lang.Boolean.TRUE.equals(dispatchingRead.get())) { work.run(); return; }
+        readExecutorService.execute(() -> {
+            dispatchingRead.set(true);
+            try { work.run(); } finally { dispatchingRead.remove(); }
+        });
     }
 
     private volatile boolean closing = false;
@@ -164,6 +185,7 @@ public abstract class AbstractFrontierService
     }
 
     public void setDefaultDelayForQueues(int defaultDelayForQueues) {
+        if (defaultDelayForQueues < 0) throw new IllegalArgumentException("Negative default queue delay");
         this.defaultDelayForQueues = defaultDelayForQueues;
     }
 
@@ -328,8 +350,11 @@ public abstract class AbstractFrontierService
                 include_inactive);
 
         long now = Instant.now().getEpochSecond();
-        int pos = -1;
-        int sent = 0;
+        long skip = start;
+        long sent = 0;
+        if (start < 0 || maxQueues < 0) {
+            responseObserver.onError(io.grpc.Status.INVALID_ARGUMENT.asRuntimeException()); return;
+        }
 
         crawlercommons.urlfrontier.Urlfrontier.QueueList.Builder list = QueueList.newBuilder();
 
@@ -337,9 +362,8 @@ public abstract class AbstractFrontierService
             Iterator<Entry<QueueWithinCrawl, QueueInterface>> iterator =
                     getQueues().entrySet().iterator();
 
-            while (iterator.hasNext() && sent <= maxQueues) {
+            while (iterator.hasNext() && sent < maxQueues) {
                 Entry<QueueWithinCrawl, QueueInterface> e = iterator.next();
-                pos++;
 
                 // check that it is within the right crawlID
                 if (!e.getKey().getCrawlid().equals(normalisedCrawlID)) {
@@ -353,10 +377,9 @@ public abstract class AbstractFrontierService
 
                 // ignore the nextfetchdate
                 if (include_inactive || e.getValue().countActive() > 0) {
-                    if (pos >= start) {
-                        list.addValues(e.getKey().getQueue());
-                        sent++;
-                    }
+                    if (skip > 0) { skip--; continue; }
+                    list.addValues(e.getKey().getQueue());
+                    sent++;
                 }
             }
         }
@@ -379,6 +402,9 @@ public abstract class AbstractFrontierService
 
     @Override
     public void setDelay(QueueDelayParams request, StreamObserver<Empty> responseObserver) {
+        if (request.getDelayRequestable() < (request.getKey().isEmpty() ? 0 : -1)) {
+            responseObserver.onError(io.grpc.Status.INVALID_ARGUMENT.asRuntimeException()); return;
+        }
         if (!isClosing()) {
             if (request.getKey().isEmpty()) {
                 setDefaultDelayForQueues(request.getDelayRequestable());
@@ -410,7 +436,7 @@ public abstract class AbstractFrontierService
         if (!isClosing()) {
             QueueWithinCrawl qwc = QueueWithinCrawl.get(request.getKey(), request.getCrawlID());
             QueueInterface q = getQueues().remove(qwc);
-            countActive = q.countActive();
+            countActive = q == null ? 0 : q.countActive();
         }
         responseObserver.onNext(
                 crawlercommons.urlfrontier.Urlfrontier.Long.newBuilder()
@@ -427,9 +453,9 @@ public abstract class AbstractFrontierService
 
         final Map<String, Long> s = new HashMap<>();
 
-        int inProc = 0;
+        long inProc = 0;
         int numQueues = 0;
-        int size = 0;
+        long size = 0;
         long completed = 0;
         long activeQueues = 0;
 
@@ -464,8 +490,6 @@ public abstract class AbstractFrontierService
                 }
             }
         }
-        // backed by the queues so can result in a
-        // ConcurrentModificationException
 
         long now = Instant.now().getEpochSecond();
 
@@ -491,11 +515,15 @@ public abstract class AbstractFrontierService
         // same for active_queues
         s.put("active_queues", activeQueues);
 
+        if (inProc > Integer.MAX_VALUE) {
+            responseObserver.onError(io.grpc.Status.RESOURCE_EXHAUSTED
+                    .withDescription("In-process count exceeds the protobuf range").asRuntimeException()); return;
+        }
         Stats stats =
                 Stats.newBuilder()
                         .setNumberOfQueues(numQueues)
                         .setSize(size)
-                        .setInProcess(inProc)
+                        .setInProcess((int) inProc)
                         .putAllCounts(s)
                         .setCrawlID(normalisedCrawlID)
                         .build();
@@ -503,256 +531,116 @@ public abstract class AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /** Copies identities/metadata, never live map entries; membership changes cannot extend a request. */
+    private List<Entry<QueueWithinCrawl, QueueInterface>> queueSnapshot() {
+        List<Entry<QueueWithinCrawl, QueueInterface>> result = new ArrayList<>();
+        synchronized (getQueues()) {
+            for (Entry<QueueWithinCrawl, QueueInterface> entry : getQueues().entrySet())
+                result.add(new java.util.AbstractMap.SimpleImmutableEntry<>(entry));
+        }
+        return result;
+    }
+
+    private boolean requestable(QueueInterface queue, long now, int maximum) {
+        synchronized (queue) {
+            int delay = queue.getDelay() == -1 ? getDefaultDelayForQueues() : queue.getDelay();
+            return queue.getBlockedUntil() < now && !queue.isLimitReached()
+                    && queue.getLastProduced() < now - (long) delay && queue.getInProcess(now) < maximum;
+        }
+    }
+
+    private static void workFinished(AtomicInteger pending, Object monitor) {
+        synchronized (monitor) { pending.decrementAndGet(); monitor.notifyAll(); }
+    }
+
+    /** Shutdown may discard queued tasks; cancellation must not wait for backend completion. */
+    private boolean awaitWork(AtomicInteger pending, Object monitor,
+            SynchronizedStreamObserver<?> output, Context context) {
+        while (pending.get() != 0) {
+            if (context.isCancelled()) {
+                output.onError(Contexts.statusFromCancelled(context).asRuntimeException()); return false;
+            }
+            if (isClosing()) {
+                output.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException()); return false;
+            }
+            if (output.isStopped()) return false;
+            try {
+                synchronized (monitor) { if (pending.get() != 0) monitor.wait(100); }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                output.onError(io.grpc.Status.CANCELLED.asRuntimeException()); return false;
+            }
+        }
+        if (context.isCancelled()) {
+            output.onError(Contexts.statusFromCancelled(context).asRuntimeException()); return false;
+        }
+        if (isClosing()) {
+            output.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException()); return false;
+        }
+        return !output.isStopped();
+    }
+
     @Override
     public void getURLs(GetParams request, StreamObserver<URLInfo> responseObserver) {
-        if (isClosing()) {
-            responseObserver.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException()); return;
+        if (isClosing()) { responseObserver.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException()); return; }
+        if (request.getMaxQueues() < 0 || request.getMaxUrlsPerQueue() < 0 || request.getDelayRequestable() < 0) {
+            responseObserver.onError(io.grpc.Status.INVALID_ARGUMENT.asRuntimeException()); return;
         }
-        // A deliberately paused service has no currently fetchable work.
-        if (!isActive()) {
-            responseObserver.onCompleted();
-            return;
-        }
-
+        if (!isActive()) { responseObserver.onCompleted(); return; }
         getURLs_calls.inc();
-
-        UUID requestID = UUID.randomUUID();
-
-        Summary.Timer requestTimer = getURLs_Latency.startTimer();
-
-        final int maxQueues;
-
-        // 0 by default
-        if (request.getMaxQueues() == 0) {
-            maxQueues = Integer.MAX_VALUE;
-        } else {
-            maxQueues = request.getMaxQueues();
-        }
-
-        final int maxURLsPerQueue;
-
-        if (request.getMaxUrlsPerQueue() == 0) {
-            maxURLsPerQueue = Integer.MAX_VALUE;
-        } else {
-            maxURLsPerQueue = request.getMaxUrlsPerQueue();
-        }
-
-        final int secsUntilRequestable;
-
-        if (request.getDelayRequestable() == 0) {
-            secsUntilRequestable = 30;
-        } else {
-            secsUntilRequestable = request.getDelayRequestable();
-        }
-
-        LOG.info(
-                "Received request to get fetchable URLs [max queues {}, max URLs {}, delay {}] {}",
-                maxQueues,
-                maxURLsPerQueue,
-                secsUntilRequestable,
-                requestID.toString());
-
-        long start = System.currentTimeMillis();
-
-        // if null -> don't care about a particular crawl
-        String crawlID = null;
-
-        // default is an empty string
-        if (request.hasCrawlID()) crawlID = request.getCrawlID();
-
-        String key = request.getKey();
-
-        long now = Instant.now().getEpochSecond();
-
-        final SynchronizedStreamObserver<URLInfo> synchStreamObs =
-                (SynchronizedStreamObserver<URLInfo>)
-                        SynchronizedStreamObserver.wrapping(responseObserver, maxQueues);
-
-        // want a specific key only?
-        // default is an empty string so should never be null
-        if (key != null && key.length() >= 1) {
-
-            // if want a specific queue - must be in a crawlID
-            // even the default one
-
-            if (crawlID == null) {
-                LOG.error("Want URLs from a specific queue but the crawlID is not set");
-                synchStreamObs.onCompleted();
-                return;
-            }
-
-            QueueWithinCrawl qwc = QueueWithinCrawl.get(key, crawlID);
-            QueueInterface queue = getQueues().get(qwc);
-
-            // the queue does not exist
-            if (queue == null) {
-                synchStreamObs.onCompleted();
-                return;
-            }
-
-            // it is locked
-            if (queue.getBlockedUntil() >= now) {
-                synchStreamObs.onCompleted();
-                return;
-            }
-
-            // too early?
-            int delay = queue.getDelay();
-            if (delay == -1) delay = getDefaultDelayForQueues();
-            if (queue.getLastProduced() + delay >= now) {
-                responseObserver.onCompleted();
-                return;
-            }
-
-            // already has its fill of URLs in process
-            if (queue.getInProcess(now) >= maxURLsPerQueue) {
-                responseObserver.onCompleted();
-                return;
-            }
-
-            final int totalSent;
-            try {
-                totalSent = sendURLsForQueue(queue, qwc, maxURLsPerQueue, secsUntilRequestable, now, synchStreamObs);
-            } catch (RuntimeException failure) {
-                synchStreamObs.onError(io.grpc.Status.INTERNAL.withDescription("Queue read failed").asRuntimeException());
-                return;
-            }
-            synchStreamObs.onCompleted();
-
-            getURLs_urls_count.inc(totalSent);
-
-            LOG.info(
-                    "Sent {} from queue {} in {} msec {}",
-                    totalSent,
-                    key,
-                    (System.currentTimeMillis() - start),
-                    requestID.toString());
-
-            if (totalSent != 0) {
-                queue.setLastProduced(now);
-            }
-
-            requestTimer.observeDuration();
-
-            return;
-        }
-
-        final AtomicInteger numQueuesTried = new AtomicInteger();
-        final AtomicInteger numQueuesSent = new AtomicInteger();
-        final AtomicInteger totalSent = new AtomicInteger();
-        final AtomicInteger inProcess = new AtomicInteger();
-
-        QueueWithinCrawl firstCrawlQueue = null;
-
-        if (getQueues().isEmpty()) {
-            LOG.info("No queues to get URLs from! {}", requestID.toString());
-            responseObserver.onCompleted();
-            return;
-        }
-
-        while (numQueuesSent.get() < maxQueues) {
-
-            final QueueInterface currentQueue;
-            final QueueWithinCrawl currentCrawlQueue;
-
-            synchronized (getQueues()) {
-                Iterator<Entry<QueueWithinCrawl, QueueInterface>> iterator =
-                        getQueues().entrySet().iterator();
-                if (!iterator.hasNext()) break;
-                Entry<QueueWithinCrawl, QueueInterface> e = iterator.next();
-                currentQueue = e.getValue();
-                currentCrawlQueue = e.getKey();
-
-                // to make sure we don't loop over the ones we already processed
-                if (firstCrawlQueue == null) {
-                    firstCrawlQueue = currentCrawlQueue;
-                } else if (firstCrawlQueue.equals(currentCrawlQueue)) {
-                    break;
+        Summary.Timer timer = getURLs_Latency.startTimer();
+        try {
+            int maxQueues = request.getMaxQueues() == 0 ? Integer.MAX_VALUE : request.getMaxQueues();
+            int maxURLs = request.getMaxUrlsPerQueue() == 0 ? Integer.MAX_VALUE : request.getMaxUrlsPerQueue();
+            int leaseSeconds = request.getDelayRequestable() == 0 ? 30 : request.getDelayRequestable();
+            String crawl = request.hasCrawlID() ? CrawlID.normaliseCrawlID(request.getCrawlID()) : null;
+            SynchronizedStreamObserver<URLInfo> output = (SynchronizedStreamObserver<URLInfo>)
+                    SynchronizedStreamObserver.wrapping(responseObserver, maxQueues);
+            if (!request.getKey().isEmpty() && crawl == null) { output.onCompleted(); return; }
+            Context context = Context.current();
+            AtomicInteger pending = new AtomicInteger(), queuesSent = new AtomicInteger();
+            AtomicLong sent = new AtomicLong();
+            Object monitor = new Object();
+            for (Entry<QueueWithinCrawl, QueueInterface> entry : queueSnapshot()) {
+                if (queuesSent.get() >= maxQueues || output.isStopped()) break;
+                QueueWithinCrawl identity = entry.getKey();
+                QueueInterface queue = entry.getValue();
+                if (crawl != null && !identity.getCrawlid().equals(crawl)) continue;
+                if (!request.getKey().isEmpty() && !identity.getQueue().equals(request.getKey())) continue;
+                synchronized (getQueues()) {
+                    if (getQueues().get(identity) != queue) continue;
+                    getQueues().remove(identity); getQueues().put(identity, queue);
                 }
-                // We remove the entry and put it at the end of the map
-                iterator.remove();
-                getQueues().put(currentCrawlQueue, currentQueue);
+                if (!requestable(queue, Instant.now().getEpochSecond(), maxURLs)) continue;
+                pending.incrementAndGet();
+                try {
+                    executeRead(() -> {
+                        try {
+                            if (isClosing() || output.isStopped()) return;
+                            synchronized (getQueues()) {
+                                if (getQueues().get(identity) != queue) return;
+                            }
+                            if (!requestable(queue, Instant.now().getEpochSecond(), maxURLs)) return;
+                            int count = sendURLsForQueue(queue, identity, maxURLs, leaseSeconds,
+                                    Instant.now().getEpochSecond(), output);
+                            if (count > 0) {
+                                synchronized (queue) {
+                                    queue.setLastProduced(Math.max(queue.getLastProduced(), Instant.now().getEpochSecond()));
+                                }
+                                sent.addAndGet(count); queuesSent.incrementAndGet();
+                            }
+                        } catch (RuntimeException failure) {
+                            output.onError(io.grpc.Status.INTERNAL.withDescription("Queue read failed").asRuntimeException());
+                        } finally { workFinished(pending, monitor); }
+                    });
+                } catch (java.util.concurrent.RejectedExecutionException stopping) {
+                    workFinished(pending, monitor);
+                    output.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException()); break;
+                }
             }
-
-            // if a crawlID has been specified make sure it matches
-            if (crawlID != null && !currentCrawlQueue.getCrawlid().equals(crawlID)) {
-                continue;
-            }
-
-            // it is locked
-            if (currentQueue.getBlockedUntil() >= now) {
-                continue;
-            }
-
-            // Max urls reached
-            if (currentQueue.isLimitReached()) {
-                continue;
-            }
-
-            // too early?
-            int delay = currentQueue.getDelay();
-            if (delay == -1) delay = getDefaultDelayForQueues();
-            if (currentQueue.getLastProduced() + delay >= now) {
-                continue;
-            }
-
-            // already has its fill of URLs in process
-            if (currentQueue.getInProcess(now) >= maxURLsPerQueue) {
-                continue;
-            }
-
-            inProcess.incrementAndGet();
-
-            try {
-                readExecutorService.execute(() -> {
-                    try {
-                        int sentForQ = sendURLsForQueue(currentQueue, currentCrawlQueue,
-                                maxURLsPerQueue, secsUntilRequestable, now, synchStreamObs);
-                        if (sentForQ > 0) {
-                            currentQueue.setLastProduced(now);
-                            totalSent.addAndGet(sentForQ);
-                            numQueuesSent.incrementAndGet();
-                        }
-                    } catch (RuntimeException failure) {
-                        synchStreamObs.onError(io.grpc.Status.INTERNAL.withDescription("Queue read failed").asRuntimeException());
-                    } finally {
-                        inProcess.decrementAndGet(); numQueuesTried.incrementAndGet();
-                    }
-                });
-            } catch (java.util.concurrent.RejectedExecutionException stopping) {
-                inProcess.decrementAndGet();
-                synchStreamObs.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException());
-                break;
-            }
-        }
-
-        // wait for all threads to have finished
-        while (inProcess.get() != 0) {
-            if (isClosing()) {
-                synchStreamObs.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException()); return;
-            }
-            try {
-                Thread.sleep(10);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                synchStreamObs.onError(io.grpc.Status.CANCELLED.asRuntimeException());
-                return;
-            }
-        }
-
-        LOG.info(
-                "Sent {} from {} queue(s) in {} msec; tried {} queues. {}",
-                totalSent,
-                numQueuesSent,
-                (System.currentTimeMillis() - start),
-                numQueuesTried,
-                requestID.toString());
-
-        getURLs_urls_count.inc(totalSent.get());
-
-        requestTimer.observeDuration();
-
-        synchStreamObs.onCompleted();
+            if (awaitWork(pending, monitor, output, context)) output.onCompleted();
+            getURLs_urls_count.inc(sent.get());
+        } finally { timer.observeDuration(); }
     }
 
     protected abstract int sendURLsForQueue(
@@ -783,77 +671,55 @@ public abstract class AbstractFrontierService
     }
 
     @Override
-    public StreamObserver<URLItem> putURLs(
-            StreamObserver<crawlercommons.urlfrontier.Urlfrontier.AckMessage> responseObserver) {
-
+    public StreamObserver<URLItem> putURLs(StreamObserver<AckMessage> responseObserver) {
         putURLs_calls.inc();
-
-        StreamObserver<crawlercommons.urlfrontier.Urlfrontier.AckMessage> sso =
+        SynchronizedStreamObserver<AckMessage> output = (SynchronizedStreamObserver<AckMessage>)
                 SynchronizedStreamObserver.wrapping(responseObserver, -1);
-
+        Context context = Context.current();
         return new StreamObserver<URLItem>() {
+            private final AtomicInteger pending = new AtomicInteger();
+            private final Object monitor = new Object();
+            private boolean inputClosed;
 
-            final AtomicInteger unacked = new AtomicInteger();
-
-            @Override
             public void onNext(URLItem value) {
-                String url;
-                if (value.hasDiscovered()) {
-                    url = value.getDiscovered().getInfo().getUrl();
-                } else {
-                    url = value.getKnown().getInfo().getUrl();
+                synchronized (this) {
+                    if (inputClosed) return;
+                    pending.incrementAndGet();
                 }
-
-                final Builder ack = AckMessage.newBuilder();
-                if (value.getID() == null || value.getID().isEmpty()) {
-                    ack.setID(url);
-                } else {
-                    ack.setID(value.getID());
-                }
-
-                // do not add new stuff if we are in the process of closing
-                if (isClosing()) {
-                    sso.onNext(ack.setStatus(Status.FAIL).build());
+                String url = value.hasDiscovered() ? value.getDiscovered().getInfo().getUrl()
+                        : value.getKnown().getInfo().getUrl();
+                Builder ack = AckMessage.newBuilder().setID(value.getID().isEmpty() ? url : value.getID());
+                if (isClosing() || output.isStopped()) {
+                    workFinished(pending, monitor);
+                    if (isClosing()) output.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException());
                     return;
                 }
-
-                unacked.incrementAndGet();
-
                 try {
                     writeExecutorService.execute(() -> {
                         try {
-                            Status status = putURLItem(value);
-                            sso.onNext(ack.setStatus(status).build());
-                        } catch (RuntimeException failure) {
-                            sso.onError(io.grpc.Status.INTERNAL.withDescription("URL write failed").asRuntimeException());
-                        } finally { unacked.decrementAndGet(); }
+                            if (isClosing() || output.isStopped()) return;
+                            final Status status;
+                            try { status = putURLItem(value); }
+                            catch (RuntimeException failure) {
+                                output.onError(io.grpc.Status.INTERNAL.withDescription("URL write failed").asRuntimeException()); return;
+                            }
+                            output.onNext(ack.setStatus(status).build());
+                        } finally { workFinished(pending, monitor); }
                     });
                 } catch (java.util.concurrent.RejectedExecutionException stopping) {
-                    unacked.decrementAndGet();
-                    sso.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException());
+                    workFinished(pending, monitor);
+                    output.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException());
                 }
             }
 
-            @Override
-            public void onError(Throwable t) { sso.onError(t); }
+            public void onError(Throwable failure) {
+                synchronized (this) { inputClosed = true; }
+                output.onError(failure);
+            }
 
-            @Override
             public void onCompleted() {
-                // will this ever get called if the client is constantly streaming?
-                // check that all the work for this stream has ended
-                while (unacked.get() != 0) {
-                    if (isClosing()) {
-                        sso.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException()); return;
-                    }
-                    try {
-                        Thread.sleep(10);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        sso.onError(io.grpc.Status.CANCELLED.asRuntimeException());
-                        return;
-                    }
-                }
-                sso.onCompleted();
+                synchronized (this) { if (inputClosed) return; inputClosed = true; }
+                if (awaitWork(pending, monitor, output, context)) output.onCompleted();
             }
         };
     }
@@ -893,65 +759,35 @@ public abstract class AbstractFrontierService
             crawlercommons.urlfrontier.Urlfrontier.URLStatusRequest request,
             io.grpc.stub.StreamObserver<URLItem> responseObserver);
 
-    public void listURLs(
-            crawlercommons.urlfrontier.Urlfrontier.ListUrlParams request,
-            io.grpc.stub.StreamObserver<crawlercommons.urlfrontier.Urlfrontier.URLItem>
-                    responseObserver) {
-
-        long maxURLs = request.getSize();
-        long start = request.getStart();
-        String key = request.getKey();
-
-        final String normalisedCrawlID = CrawlID.normaliseCrawlID(request.getCrawlID());
-
-        // 100 by default
-        if (maxURLs == 0) {
-            maxURLs = 100;
+    /** Streams a weakly consistent queue snapshot without holding registry locks during delivery. */
+    public void listURLs(crawlercommons.urlfrontier.Urlfrontier.ListUrlParams request,
+            StreamObserver<URLItem> responseObserver) {
+        if (request.getStart() < 0 || request.getSize() < 0) {
+            responseObserver.onError(io.grpc.Status.INVALID_ARGUMENT.asRuntimeException()); return;
         }
-
-        LOG.info(
-                "Received request to list URLs [size {}; start {}; crawlId {}, key {}]",
-                maxURLs,
-                start,
-                normalisedCrawlID,
-                key);
-
-        long totalCount = -1;
-        long sentCount = 0;
-
-        synchronized (getQueues()) {
-            Iterator<Entry<QueueWithinCrawl, QueueInterface>> qiterator =
-                    getQueues().entrySet().iterator();
-
-            while (qiterator.hasNext() && sentCount < maxURLs) {
-                Entry<QueueWithinCrawl, QueueInterface> e = qiterator.next();
-
-                // check that it is within the right crawlID
-                if (!e.getKey().getCrawlid().equals(normalisedCrawlID)) {
-                    continue;
-                }
-
-                // check that it is within the right key/queue
-                if (key != null && !key.isEmpty() && !e.getKey().getQueue().equals(key)) {
-                    continue;
-                }
-
-                Iterator<URLItem> urliter = urlIterator(e);
-
-                while (urliter.hasNext()) {
-                    totalCount++;
-                    if (totalCount < start) {
-                        urliter.next();
-                    } else if (sentCount < maxURLs) {
-                        responseObserver.onNext(urliter.next());
-                        sentCount++;
-                    } else {
-                        break;
-                    }
-                }
+        long skip = request.getStart(), sent = 0;
+        long maximum = request.getSize() == 0 ? 100 : request.getSize();
+        String crawl = CrawlID.normaliseCrawlID(request.getCrawlID());
+        for (Entry<QueueWithinCrawl, QueueInterface> entry : queueSnapshot()) {
+            if (!entry.getKey().getCrawlid().equals(crawl)
+                    || (!request.getKey().isEmpty() && !entry.getKey().getQueue().equals(request.getKey()))) continue;
+            final Iterator<URLItem> cursor;
+            try { cursor = urlIterator(entry); }
+            catch (RuntimeException failure) {
+                responseObserver.onError(io.grpc.Status.INTERNAL.withDescription("URL listing unavailable").asRuntimeException()); return;
             }
+            while (sent < maximum) {
+                if (Context.current().isCancelled()) return;
+                final URLItem item;
+                try { if (!cursor.hasNext()) break; item = cursor.next(); }
+                catch (RuntimeException failure) {
+                    responseObserver.onError(io.grpc.Status.INTERNAL.withDescription("URL listing unavailable").asRuntimeException()); return;
+                }
+                if (skip > 0) { skip--; continue; }
+                responseObserver.onNext(item); sent++;
+            }
+            if (sent >= maximum) break;
         }
-
         responseObserver.onCompleted();
     }
 

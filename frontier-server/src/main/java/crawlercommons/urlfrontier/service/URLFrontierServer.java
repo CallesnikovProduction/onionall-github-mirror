@@ -114,6 +114,9 @@ public class URLFrontierServer implements Callable<Integer> {
      */
     private Server server;
 
+    /** Guards one start invocation and all resource publication under this monitor. */
+    private boolean startingOrRunning;
+
     /**
      * Созданная реализация службы Frontier.
      *
@@ -181,59 +184,66 @@ public class URLFrontierServer implements Callable<Integer> {
     public void start() throws Exception {
         Thread shutdownHook = null;
         Throwable startupFailure = null;
+        boolean ownsLifecycle = false;
         try {
-            Map<String, String> configuration = new HashMap<>();
-            if (config != null) {
-                List<String> lines = Files.readAllLines(Paths.get(config));
-                for (int i = 0; i < lines.size(); i++) {
-                    try {
-                        addToConfig(configuration, lines.get(i));
-                    } catch (IllegalArgumentException invalid) {
-                        throw new IllegalArgumentException("Invalid configuration at line " + (i + 1), invalid);
+            synchronized (this) {
+                if (startingOrRunning || server != null || service != null || prometheus != null)
+                    throw new IllegalStateException("Frontier server lifecycle is already owned");
+                startingOrRunning = true;
+                ownsLifecycle = true;
+                Map<String, String> configuration = new HashMap<>();
+                if (config != null) {
+                    List<String> lines = Files.readAllLines(Paths.get(config));
+                    for (int i = 0; i < lines.size(); i++) {
+                        try {
+                            addToConfig(configuration, lines.get(i));
+                        } catch (IllegalArgumentException invalid) {
+                            throw new IllegalArgumentException("Invalid configuration at line " + (i + 1), invalid);
+                        }
                     }
                 }
-            }
-            if (positional != null) {
-                for (int i = 0; i < positional.size(); i++) {
-                    try {
-                        addToConfig(configuration, positional.get(i));
-                    } catch (IllegalArgumentException invalid) {
-                        throw new IllegalArgumentException("Invalid configuration argument " + (i + 1), invalid);
+                if (positional != null) {
+                    for (int i = 0; i < positional.size(); i++) {
+                        try {
+                            addToConfig(configuration, positional.get(i));
+                        } catch (IllegalArgumentException invalid) {
+                            throw new IllegalArgumentException("Invalid configuration argument " + (i + 1), invalid);
+                        }
                     }
                 }
-            }
-            String implementation = configuration.getOrDefault("implementation", RocksDBService.class.getName());
-            Class<?> implementationClass = Class.forName(implementation);
-            if (!RocksDBService.class.isAssignableFrom(implementationClass)) {
-                throw new IllegalArgumentException("Admission candidate requires RocksDBService");
-            }
-            io.grpc.ServerInterceptor guard =
-                    crawlercommons.urlfrontier.service.rocksdb.AdmissionRpc.guard(System.getenv("ONIONALL_ADMISSION_TOKEN"));
-            if (prometheus_server > 0) {
-                DefaultExports.initialize();
-                prometheus = new HTTPServer.Builder().withPort(prometheus_server).build();
-            }
-            try {
-                Constructor<?> constructor = implementationClass.getConstructor(Map.class, String.class, int.class);
-                service = (AbstractFrontierService) constructor.newInstance(configuration, host, port);
-            } catch (NoSuchMethodException absent) {
-                if (configuration.keySet().stream().anyMatch(key -> !key.equals("implementation"))) {
-                    throw new IllegalArgumentException("Configured implementation requires a Map constructor", absent);
+                String implementation = configuration.getOrDefault("implementation", RocksDBService.class.getName());
+                Class<?> implementationClass = Class.forName(implementation);
+                if (!RocksDBService.class.isAssignableFrom(implementationClass)) {
+                    throw new IllegalArgumentException("Admission candidate requires RocksDBService");
                 }
-                service = (AbstractFrontierService) implementationClass.getConstructor(String.class, int.class).newInstance(host, port);
+                io.grpc.ServerInterceptor guard =
+                        crawlercommons.urlfrontier.service.rocksdb.AdmissionRpc.guard(System.getenv("ONIONALL_ADMISSION_TOKEN"));
+                if (prometheus_server > 0) {
+                    DefaultExports.initialize();
+                    prometheus = new HTTPServer.Builder().withPort(prometheus_server).build();
+                }
+                try {
+                    Constructor<?> constructor = implementationClass.getConstructor(Map.class, String.class, int.class);
+                    service = (AbstractFrontierService) constructor.newInstance(configuration, host, port);
+                } catch (NoSuchMethodException absent) {
+                    if (configuration.keySet().stream().anyMatch(key -> !key.equals("implementation"))) {
+                        throw new IllegalArgumentException("Configured implementation requires a Map constructor", absent);
+                    }
+                    service = (AbstractFrontierService) implementationClass.getConstructor(String.class, int.class).newInstance(host, port);
+                }
+                // forPort intentionally listens on the deployment interfaces. --hostname is only
+                // an advertised identity; canonical Compose supplies the private internal network.
+                // Capability authorization complements that isolation and does not provide TLS.
+                server = ServerBuilder.forPort(port)
+                        .addService(io.grpc.ServerInterceptors.intercept(service, guard))
+                        .addService(io.grpc.ServerInterceptors.intercept(
+                                crawlercommons.urlfrontier.service.rocksdb.AdmissionRpc.bind((RocksDBService) service), guard))
+                        .maxInboundMessageSize(131072).build();
+                server.start();
+                LOG.info("Started URLFrontierServer [{}] on port {} as {}",
+                        service.getClass().getSimpleName(), server.getPort(), service.getAddress());
+                shutdownHook = registerShutdownHook();
             }
-            // forPort intentionally listens on the deployment interfaces. --hostname is only
-            // an advertised identity; canonical Compose supplies the private internal network.
-            // Capability authorization complements that isolation and does not provide TLS.
-            server = ServerBuilder.forPort(port)
-                    .addService(io.grpc.ServerInterceptors.intercept(service, guard))
-                    .addService(io.grpc.ServerInterceptors.intercept(
-                            crawlercommons.urlfrontier.service.rocksdb.AdmissionRpc.bind((RocksDBService) service), guard))
-                    .maxInboundMessageSize(131072).build();
-            server.start();
-            LOG.info("Started URLFrontierServer [{}] on port {} as {}",
-                    service.getClass().getSimpleName(), server.getPort(), service.getAddress());
-            shutdownHook = registerShutdownHook();
             blockUntilShutdown();
         } catch (InterruptedException interrupted) {
             startupFailure = interrupted;
@@ -243,15 +253,21 @@ public class URLFrontierServer implements Callable<Integer> {
             startupFailure = failed;
             throw failed;
         } finally {
-            try {
-                stop();
-            } catch (RuntimeException cleanupFailure) {
-                if (startupFailure == null) throw cleanupFailure;
-                startupFailure.addSuppressed(cleanupFailure);
-            } finally {
-                if (shutdownHook != null) {
-                    try { Runtime.getRuntime().removeShutdownHook(shutdownHook); }
-                    catch (IllegalStateException shutdownInProgress) { /* The hook owns shutdown now. */ }
+            if (ownsLifecycle) {
+                try {
+                    stop();
+                } catch (RuntimeException cleanupFailure) {
+                    if (startupFailure == null) throw cleanupFailure;
+                    startupFailure.addSuppressed(cleanupFailure);
+                } finally {
+                    try {
+                        if (shutdownHook != null) {
+                            try { Runtime.getRuntime().removeShutdownHook(shutdownHook); }
+                            catch (IllegalStateException shutdownInProgress) { /* The hook owns shutdown now. */ }
+                        }
+                    } finally {
+                        synchronized (this) { startingOrRunning = false; }
+                    }
                 }
             }
         }
@@ -329,9 +345,9 @@ public class URLFrontierServer implements Callable<Integer> {
      * @throws InterruptedException если ожидающий поток прерван
      */
     private void blockUntilShutdown() throws InterruptedException {
-        if (server != null) {
-            server.awaitTermination();
-        }
+        final Server running;
+        synchronized (this) { running = server; }
+        if (running != null) running.awaitTermination();
     }
 
     /**

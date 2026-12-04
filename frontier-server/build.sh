@@ -48,6 +48,8 @@ if [[ ${1:-} == --test ]]; then
         cluster.ClusterLifecycleConformance \
         cluster.ShardWriteConformance \
         cluster.ClusterOperationsConformance \
+        RootServiceConformance \
+        ServerStartupConformance \
         StreamObserverConformance \
         ExecutorLifecycleConformance \
         QueueIdentityConformance \

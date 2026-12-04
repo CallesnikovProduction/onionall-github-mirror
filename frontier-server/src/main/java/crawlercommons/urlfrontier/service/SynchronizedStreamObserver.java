@@ -9,7 +9,7 @@ import io.grpc.stub.StreamObserver;
  * A {@link StreamObserver} which provides synchronous access to an underlying {@link
  * StreamObserver}.
  *
- * <p>Exactly one terminal event is forwarded; later data and queue tokens are ignored.
+ * <p>At most one terminal event is forwarded; terminal or failed delivery suppresses later data and tokens.
  *
  * <p>The underlying {@link StreamObserver} must not be used by any other clients.
  */
@@ -50,9 +50,12 @@ public class SynchronizedStreamObserver<V> implements StreamObserver<V> {
     /** Returns false when data was suppressed; transport exceptions remain ambiguous delivery. */
     public synchronized boolean tryOnNext(V value) {
         if (!canDeliver()) return false;
-        underlying.onNext(value);
+        try { underlying.onNext(value); }
+        catch (RuntimeException | Error delivery) { terminated = true; throw delivery; }
         return true;
     }
+
+    public synchronized boolean isStopped() { return !canDeliver(); }
 
     private boolean canDeliver() {
         return !terminated && !context.isCancelled()

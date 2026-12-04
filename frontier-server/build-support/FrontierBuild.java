@@ -371,6 +371,8 @@ public class FrontierBuild {
                 "cluster.ClusterLifecycleConformance",
                 "cluster.ShardWriteConformance",
                 "cluster.ClusterOperationsConformance",
+                "RootServiceConformance",
+                "ServerStartupConformance",
                 "StreamObserverConformance",
                 "ExecutorLifecycleConformance",
                 "QueueIdentityConformance",
