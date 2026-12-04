@@ -361,6 +361,7 @@ public class FrontierBuild {
                 "rocksdb.SchedulingDeliveryConformance",
                 "rocksdb.AdmissionIntegrityConformance",
                 "rocksdb.StorageIntegrityConformance",
+                "rocksdb.ServerDeliveryConformance",
                 "rocksdb.AdmissionRpcDeliveryConformance",
                 "rocksdb.AdmissionRpcBoundaryConformance",
                 "rocksdb.ServerLifecycleConformance",

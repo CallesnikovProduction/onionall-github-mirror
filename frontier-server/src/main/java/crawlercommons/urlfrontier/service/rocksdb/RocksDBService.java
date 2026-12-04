@@ -547,13 +547,15 @@ public class RocksDBService extends AbstractFrontierService {
             crawlercommons.urlfrontier.Urlfrontier.QueueWithinCrawlParams request,
             StreamObserver<crawlercommons.urlfrontier.Urlfrontier.Long> responseObserver
     ) {
+        final long count;
         try {
-            int count = deleteLocalQueue(QueueWithinCrawl.get(request.getKey(), request.getCrawlID()));
-            responseObserver.onNext(crawlercommons.urlfrontier.Urlfrontier.Long.newBuilder().setValue(count).build());
-            responseObserver.onCompleted();
+            count = deleteLocalQueue(QueueWithinCrawl.get(request.getKey(), request.getCrawlID()));
         } catch (RuntimeException failure) {
             responseObserver.onError(io.grpc.Status.INTERNAL.withDescription("Queue deletion failed").asRuntimeException());
+            return;
         }
+        responseObserver.onNext(crawlercommons.urlfrontier.Urlfrontier.Long.newBuilder().setValue(count).build());
+        responseObserver.onCompleted();
     }
 
     // Package-only deterministic failure injection; never configured or exposed over RPC.
@@ -576,20 +578,34 @@ public class RocksDBService extends AbstractFrontierService {
         }
     }
 
+    /** Captures a synchronous unary result; only delivery invokes the external observer. */
+    private static final class UnaryReply<T> implements StreamObserver<T> {
+        private T value;
+        private Throwable error;
+        public void onNext(T value) { this.value = value; }
+        public void onError(Throwable error) { this.error = error; }
+        public void onCompleted() {}
+        void deliver(StreamObserver<T> observer) {
+            if (error != null) { observer.onError(error); return; }
+            observer.onNext(value);
+            observer.onCompleted();
+        }
+    }
+
     @Override public void getStats(
             crawlercommons.urlfrontier.Urlfrontier.QueueWithinCrawlParams request,
-            StreamObserver<Stats> responseObserver
-    ) {
+            StreamObserver<Stats> responseObserver) {
+        UnaryReply<Stats> reply = new UnaryReply<>();
         synchronized (admissionLock) {
             try {
                 requireOpen();
                 if (storage.statistics != null) LOG.info("RocksDB stats: {}", storage.statistics);
+                super.getStats(request, reply);
             } catch (RuntimeException failure) {
-                responseObserver.onError(io.grpc.Status.UNAVAILABLE.withDescription("Frontier is stopping").asRuntimeException());
-                return;
+                reply.onError(io.grpc.Status.UNAVAILABLE.withDescription("Frontier is stopping").asRuntimeException());
             }
-            super.getStats(request, responseObserver);
         }
+        reply.deliver(responseObserver);
     }
 
     /**
@@ -632,13 +648,15 @@ public class RocksDBService extends AbstractFrontierService {
             crawlercommons.urlfrontier.Urlfrontier.DeleteCrawlMessage crawlID,
             io.grpc.stub.StreamObserver<crawlercommons.urlfrontier.Urlfrontier.Long> responseObserver
     ) {
+        final long count;
         try {
-            long count = deleteLocalCrawl(crawlID.getValue());
-            responseObserver.onNext(crawlercommons.urlfrontier.Urlfrontier.Long.newBuilder().setValue(count).build());
-            responseObserver.onCompleted();
+            count = deleteLocalCrawl(crawlID.getValue());
         } catch (RuntimeException failure) {
             responseObserver.onError(io.grpc.Status.INTERNAL.withDescription("Crawl deletion failed").asRuntimeException());
+            return;
         }
+        responseObserver.onNext(crawlercommons.urlfrontier.Urlfrontier.Long.newBuilder().setValue(count).build());
+        responseObserver.onCompleted();
     }
 
     protected long deleteLocalCrawl(String crawl) {
@@ -669,36 +687,65 @@ public class RocksDBService extends AbstractFrontierService {
     }
 
     @Override
-    public void getURLStatus(
-            URLStatusRequest request,
-            StreamObserver<URLItem> responseObserver
-    ) {
-
+    public void getURLStatus(URLStatusRequest request, StreamObserver<URLItem> responseObserver) {
+        UnaryReply<URLItem> reply = new UnaryReply<>();
         synchronized (admissionLock) {
             try {
                 requireOpen();
                 String key = request.getKey().isEmpty() ? provideMissingKey(request.getUrl()) : request.getKey();
-                if (key == null) {
-                    responseObserver.onError(io.grpc.Status.INVALID_ARGUMENT.asRuntimeException()); return;
+                if (key == null) reply.onError(io.grpc.Status.INVALID_ARGUMENT.asRuntimeException());
+                else {
+                    URLItem item = urlIndex.read(QueueWithinCrawl.get(key, request.getCrawlID()), request.getUrl());
+                    if (item == null) reply.onError(io.grpc.Status.NOT_FOUND.asRuntimeException());
+                    else reply.onNext(item);
                 }
-                URLItem item = urlIndex.read(QueueWithinCrawl.get(key, request.getCrawlID()), request.getUrl());
-                if (item == null) { responseObserver.onError(io.grpc.Status.NOT_FOUND.asRuntimeException()); return; }
-                responseObserver.onNext(item);
-                responseObserver.onCompleted();
             } catch (RocksDBException | InvalidProtocolBufferException | RuntimeException failure) {
-                responseObserver.onError(io.grpc.Status.INTERNAL.withDescription("URL status unavailable").asRuntimeException());
+                reply.onError(io.grpc.Status.INTERNAL.withDescription("URL status unavailable").asRuntimeException());
             }
         }
+        reply.deliver(responseObserver);
     }
 
+    /** Weakly consistent queue snapshot; cursor steps own their native resources, delivery owns no locks. */
     @Override public void listURLs(crawlercommons.urlfrontier.Urlfrontier.ListUrlParams request,
                                   StreamObserver<URLItem> observer) {
-        synchronized (admissionLock) {
-            try { requireOpen(); super.listURLs(request, observer); }
-            catch (RuntimeException failure) {
-                observer.onError(io.grpc.Status.INTERNAL.withDescription("URL listing unavailable").asRuntimeException());
-            }
+        if (request.getSize() < 0 || request.getStart() < 0) {
+            observer.onError(io.grpc.Status.INVALID_ARGUMENT.asRuntimeException()); return;
         }
+        List<Entry<QueueWithinCrawl, QueueInterface>> entries = new ArrayList<>();
+        try {
+            synchronized (admissionLock) {
+                requireOpen();
+                synchronized (getQueues()) {
+                    for (Entry<QueueWithinCrawl, QueueInterface> entry : getQueues().entrySet()) {
+                        if (entry.getKey().getCrawlid().equals(CrawlID.normaliseCrawlID(request.getCrawlID()))
+                                && (request.getKey().isEmpty() || entry.getKey().getQueue().equals(request.getKey())))
+                            entries.add(new java.util.AbstractMap.SimpleImmutableEntry<>(entry));
+                    }
+                }
+            }
+        } catch (RuntimeException failure) {
+            observer.onError(io.grpc.Status.INTERNAL.withDescription("URL listing unavailable").asRuntimeException()); return;
+        }
+        long skip = request.getStart(), sent = 0, maximum = request.getSize() == 0 ? 100 : request.getSize();
+        for (Entry<QueueWithinCrawl, QueueInterface> entry : entries) {
+            Iterator<URLItem> cursor = urlIterator(entry, 0, Long.MAX_VALUE);
+            while (sent < maximum) {
+                if (io.grpc.Context.current().isCancelled()) return;
+                final URLItem item;
+                try {
+                    if (!cursor.hasNext()) break;
+                    item = cursor.next();
+                } catch (RuntimeException failure) {
+                    observer.onError(io.grpc.Status.INTERNAL.withDescription("URL listing unavailable").asRuntimeException()); return;
+                }
+                if (skip > 0) { skip--; continue; }
+                observer.onNext(item);
+                sent++;
+            }
+            if (sent >= maximum) break;
+        }
+        observer.onCompleted();
     }
 
     @Override public Iterator<URLItem> urlIterator(Entry<QueueWithinCrawl, QueueInterface> entry, long start, long max) {

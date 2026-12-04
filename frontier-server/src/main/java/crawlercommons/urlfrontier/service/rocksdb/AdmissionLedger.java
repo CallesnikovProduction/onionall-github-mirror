@@ -313,7 +313,7 @@ final class AdmissionLedger {
         URLInfo info=item.hasDiscovered()?item.getDiscovered().getInfo():item.getKnown().getInfo();
         try {
             String id=CrawlID.normaliseCrawlID(info.getCrawlID());if(get("session",id)==null)return true;
-            String u=canonical(info.getUrl());JsonObject r=get("reservation",id,u);
+            String u=canonicalStored(info.getUrl());JsonObject r=get("reservation",id,u);
             return r!=null&&u.equals(info.getUrl())&&URI.create(u).getHost().equals(info.getKey());
         }catch(RocksDBException|IllegalArgumentException e){return false;}
     }

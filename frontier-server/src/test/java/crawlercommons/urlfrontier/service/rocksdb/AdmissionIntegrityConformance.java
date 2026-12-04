@@ -134,6 +134,12 @@ public final class AdmissionIntegrityConformance {
             check(s.admissionCommand(request).get("outcome").getAsString().equals("ALREADY_RESERVED"),"Unicode replay");
         }
         try(RocksDBService s=service(path)){checkProjection(s);}
+        try(RocksDBService s=service(path)) {
+            URLInfo info=URLInfo.newBuilder().setCrawlID("integrity").setKey(HOST).setUrl(AdmissionLedger.canonical(raw)).build();
+            check(s.putURLItem(URLItem.newBuilder().setKnown(KnownURLItem.newBuilder().setInfo(info)
+                    .setRefetchableFromDate(0)).build())==AckMessage.Status.OK,"canonical Unicode completion rejected");
+            check(s.admissionCommand(command("counts")).getAsJsonObject("counts").get("unscheduled").getAsInt()==1,"Unicode completion state");
+        }
         try{AdmissionLedger.canonical(BASE+"/"+"a".repeat(2048));throw new AssertionError("raw command URL bound weakened");}
         catch(IllegalArgumentException expected){}
     }

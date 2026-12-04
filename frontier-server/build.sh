@@ -38,6 +38,7 @@ if [[ ${1:-} == --test ]]; then
         rocksdb.SchedulingDeliveryConformance \
         rocksdb.AdmissionIntegrityConformance \
         rocksdb.StorageIntegrityConformance \
+        rocksdb.ServerDeliveryConformance \
         rocksdb.AdmissionRpcDeliveryConformance \
         rocksdb.AdmissionRpcBoundaryConformance \
         rocksdb.ServerLifecycleConformance \
