@@ -398,6 +398,23 @@ public final class ArchiveStore implements AutoCloseable {
     }
 
     /**
+     * <b>Проверяет сохранность версии до отправки FETCHED.</b>
+     *
+     * <p>Не изменяет latest и не подтверждает состояние lease или попытки.
+     *
+     * @param job идентификатор одобренного плана
+     * @param url URL из статуса
+     * @param receipt ссылка из parser callback
+     * @throws IOException если точную версию и её содержимое нельзя подтвердить
+     */
+    void verifyReceipt(String job, String url, ArchiveReceipt receipt) throws IOException {
+        archiveNode.context.serializableRead(() -> {
+            archiveNode.queries.verifyReceipt(job, url, receipt);
+            return null;
+        });
+    }
+
+    /**
      * <b>Читает bounded historical directed edges одного job.</b>
      * <p>Сохраняет rejected/foreign targets; target_page разрешается внутри job.
      * @param jobId UUID плана

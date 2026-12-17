@@ -1,5 +1,6 @@
 package dev.onionall.brawler.archive.internal;
 
+import dev.onionall.brawler.archive.ArchiveReceipt;
 import dev.onionall.brawler.tor.TorPolicy;
 import java.io.IOException;
 import java.sql.*;
@@ -38,6 +39,48 @@ public final class ArchiveQueryService {
         this.snapshots = snapshots;
         this.graph = graph;
         this.documents = new DocumentRepository(context, plans);
+    }
+
+    /**
+     * <b>Проверяет точную версию CRAWLER независимо от порядка доставки статусов.</b>
+     *
+     * <p>Ровно одна immutable запись по первичному ключу и один bounded blob.
+     * Не загружает историю и не подменяет старую версию последним снимком.
+     *
+     * @param job одобренное задание
+     * @param url URL из статуса, нормализуемый по тем же правилам, что и при записи
+     * @param receipt ссылка на версию HTML либо текстового документа
+     * @throws IOException при расхождении идентичности, области или байтов
+     * @throws SQLException при ошибке чтения каталога
+     */
+    public void verifyReceipt(String job, String url, ArchiveReceipt receipt) throws IOException, SQLException {
+        String canonical = normalize(url, (String) plans.approved(job).get("origin"));
+        boolean text = receipt.getDocumentFormat() != null;
+        String tables = text
+                ? "archive_document_pages_v1 p JOIN archive_document_versions_v1 s"
+                : "pages p JOIN snapshots s";
+        String sql = "SELECT s.content_size FROM " + tables + " ON s.page_id=p.id"
+                + " WHERE p.job_id=? AND p.canonical_url=? AND p.id=? AND s.id=? AND s.content_hash=?"
+                + " AND s.source_kind='CRAWLER' AND s.http_status BETWEEN 200 AND 299"
+                + (text ? " AND s.document_format=?" : "");
+        int size;
+        try (var query = context.connection().prepareStatement(sql)) {
+            query.setString(1, job);
+            query.setString(2, canonical);
+            query.setString(3, receipt.getPageId());
+            query.setString(4, receipt.getSnapshotId());
+            query.setString(5, receipt.getDigest());
+            if (text) {
+                query.setString(6, receipt.getDocumentFormat());
+            }
+            try (var rows = query.executeQuery()) {
+                if (!rows.next()) {
+                    throw new IOException("Archive receipt does not match a crawler snapshot");
+                }
+                size = rows.getInt(1);
+            }
+        }
+        new BlobStore(context.objects(), text ? ".txt" : ".html").verify(receipt.getDigest(), size);
     }
 
     /**

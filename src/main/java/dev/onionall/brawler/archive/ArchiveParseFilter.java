@@ -104,7 +104,8 @@ public final class ArchiveParseFilter extends ParseFilter {
     /**
      * <b>Сохраняет bounded успешный HTML в каталог.</b>
      *
-     * <p>После commit записывает archive.page.id и archive.committed в metadata; ошибка сохраняет штатный ERROR-путь parser.
+     * <p>Сбрасывает предыдущую ссылку до проверки ответа; новый снимок публикует
+     * только после readback и close. Ошибка сохраняет штатный ERROR-путь parser.
      *
      * @param url URL страницы
      * @param content байты HTML
@@ -121,9 +122,10 @@ public final class ArchiveParseFilter extends ParseFilter {
         if (root == null) {
             throw new IllegalStateException("Archive filter not configured");
         }
+        Metadata md = Objects.requireNonNull(parse.get(url), "Missing parent").getMetadata();
+        ArchiveReceipt.clear(md);
         try {
             String canonical = policy.normalize(url);
-            Metadata md = Objects.requireNonNull(parse.get(url), "Missing parent").getMetadata();
             int status = Integer.parseInt(Objects.requireNonNull(md.getFirstValue("fetch.statusCode"),
                 "Missing HTTP status"));
             String type = md.getFirstValue(prefix + "content-type");
@@ -149,20 +151,17 @@ public final class ArchiveParseFilter extends ParseFilter {
                     }));
                 }
             }
+            Map<String, Object> archived;
             try (var store = new ArchiveStore(root)) {
-                Map<String, Object> archived = media.equals("text/html")
+                archived = media.equals("text/html")
                     ? store.archive(job, canonical, depth, source, status, type, content, links)
                     : store.archiveDocument(job, canonical, depth, source, status, type, content);
-                if (media.equals("text/html")) {
-                    md.setValue("archive.page.id", Objects.toString(archived.get("page_id")));
-                } else {
-                    md.setValue("archive.document.id", Objects.toString(archived.get("document_id")));
-                    md.setValue("archive.document.format", Objects.toString(archived.get("document_format")));
-                }
-                md.setValue("archive.committed", "true");
             }
-        } catch (IOException | IllegalArgumentException e) {
-            throw new IllegalStateException("Archive commit failed; fetched success must not be acknowledged", e);
+            ArchiveReceipt.publish(md, archived);
+        } catch (IOException | RuntimeException e) {
+            ArchiveReceipt.failed(md);
+            // JSoupParser переносит текст ошибки в metadata. Не раскрываем URL, тело или путь каталога.
+            throw new IllegalStateException("Archive commit failed; fetched success must not be acknowledged");
         }
     }
 }
