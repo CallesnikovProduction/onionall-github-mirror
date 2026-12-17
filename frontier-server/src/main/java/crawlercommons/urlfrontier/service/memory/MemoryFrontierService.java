@@ -54,7 +54,7 @@ public class MemoryFrontierService extends AbstractFrontierService {
         Iterator<InternalURL> iter = ((PriorityQueue<InternalURL>) queue).iterator();
         int alreadySent = 0;
 
-        while (iter.hasNext() && alreadySent < maxURLsPerQueue) {
+        while (iter.hasNext() && alreadySent < maxURLsPerQueue && responseObserver.canDeliver()) {
             InternalURL item = iter.next();
 
             // check that is is due
@@ -75,10 +75,10 @@ public class MemoryFrontierService extends AbstractFrontierService {
                     return 0;
                 }
 
-                responseObserver.onNext(item.toURLInfo(prefixed_key));
-
-                // mark it as not processable for N secs
+                URLInfo info = item.toURLInfo(prefixed_key);
                 item.heldUntil = now + secsUntilRequestable;
+                if (alreadySent == 0) queue.setLastProduced(now);
+                responseObserver.onNext(info);
 
                 alreadySent++;
             } catch (InvalidProtocolBufferException e) {

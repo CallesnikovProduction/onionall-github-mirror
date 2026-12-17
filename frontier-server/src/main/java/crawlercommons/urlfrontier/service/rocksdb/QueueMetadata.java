@@ -6,7 +6,6 @@ package crawlercommons.urlfrontier.service.rocksdb;
 import crawlercommons.urlfrontier.service.QueueInterface;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class QueueMetadata implements QueueInterface {
@@ -20,73 +19,91 @@ public class QueueMetadata implements QueueInterface {
 
     public synchronized java.util.Map<String, Long> leaseExpiriesAt(long now) {
         java.util.Map<String, Long> result = new java.util.HashMap<>();
-        if (beingProcessed != null) beingProcessed.forEach((url, until) -> {
-            if (until > now) result.put(url, until);
+        beingProcessed.forEach((url, hold) -> {
+            if (hold.until > now) result.put(url, hold.until);
         });
         return result;
     }
 
     /** number of URLs that are not scheduled anymore * */
-    private AtomicInteger completed = new AtomicInteger(0);
+    private final AtomicInteger completed = new AtomicInteger(0);
 
     /** number of URLs scheduled in the queue * */
-    private AtomicInteger active = new AtomicInteger(0);
+    private final AtomicInteger active = new AtomicInteger(0);
 
-    private Optional<Integer> limit = Optional.empty();
+    private volatile int limit;
 
-    private long blockedUntil = -1;
+    private volatile long blockedUntil = -1;
 
-    private int delay = -1;
+    private volatile int delay = -1;
 
-    private long lastProduced = 0;
+    private volatile long lastProduced = 0;
 
-    private Map<String, Long> beingProcessed = null;
+    private final Map<String, Hold> beingProcessed = new LinkedHashMap<>();
+
+    /**
+     * Идентичность объекта различает две выдачи даже при совпадающем сроке.
+     * Только локальная запись v1: она не переживает перезапуск и не является
+     * доказательством запуска задания или версией результата, полученного по RPC.
+     */
+    static final class Hold {
+        final String url;
+        final long until;
+        final long issued;
+        final long previous;
+
+        Hold(String url, long until, long issued, long previous) {
+            this.url = url;
+            this.until = until;
+            this.issued = issued;
+            this.previous = previous;
+        }
+    }
 
     @Override
-    public int getInProcess(long now) {
-        synchronized (this) {
-            if (beingProcessed == null) return 0;
-            // check that the content of beingProcessed is still valid
-            beingProcessed
-                    .entrySet()
-                    .removeIf(
-                            e -> {
-                                return e.getValue().longValue() <= now;
-                            });
-            return beingProcessed.size();
+    public synchronized int getInProcess(long now) {
+        beingProcessed.values().removeIf(hold -> hold.until <= now);
+        return beingProcessed.size();
+    }
+
+    /** Полный обход истёкших записей нужен лишь при возможном исчерпании лимита. */
+    synchronized boolean hasCapacity(int maximum, long now) {
+        return beingProcessed.size() < maximum || getInProcess(now) < maximum;
+    }
+
+    public synchronized void holdUntil(String url, long timeinSec) {
+        beingProcessed.put(url, new Hold(url, timeinSec, lastProduced, lastProduced));
+    }
+
+    public synchronized boolean isHeld(String url, long now) {
+        Hold hold = beingProcessed.get(url);
+        if (hold == null) return false;
+        if (hold.until > now) return true;
+        beingProcessed.remove(url);
+        return false;
+    }
+
+    /** Вызывающий проверяет доступность URL под тем же монитором. */
+    synchronized Hold reserve(String url, long now, int seconds) {
+        Hold hold = new Hold(url, Math.addExact(now, seconds), now, lastProduced);
+        beingProcessed.put(url, hold);
+        lastProduced = now;
+        return hold;
+    }
+
+    synchronized boolean owns(Hold hold) {
+        return beingProcessed.get(hold.url) == hold;
+    }
+
+    /** Только до попытки уведомления. Не затрагивает последующий статус или новую выдачу. */
+    synchronized void releaseUnsent(Hold hold) {
+        if (beingProcessed.remove(hold.url, hold) && lastProduced == hold.issued) {
+            lastProduced = hold.previous;
         }
     }
 
-    public void holdUntil(String url, long timeinSec) {
-        synchronized (this) {
-            if (beingProcessed == null) beingProcessed = new LinkedHashMap<>();
-            beingProcessed.put(url, timeinSec);
-        }
-    }
-
-    public boolean isHeld(String url, long now) {
-        synchronized (this) {
-            if (beingProcessed == null) return false;
-            Long timeout = beingProcessed.get(url);
-            if (timeout != null) {
-                if (timeout.longValue() < now) {
-                    // release!
-                    beingProcessed.remove(url);
-                    return false;
-                } else return true;
-            }
-            return false;
-        }
-    }
-
-    public void removeFromProcessed(String url) {
-        synchronized (this) {
-            // should not happen
-            if (beingProcessed == null) return;
-
-            // remove from ephemeral cache of URLs in process
-            beingProcessed.remove(url);
-        }
+    public synchronized void removeFromProcessed(String url) {
+        beingProcessed.remove(url);
     }
 
     @Override
@@ -153,18 +170,12 @@ public class QueueMetadata implements QueueInterface {
 
     @Override
     public void setCrawlLimit(int crawlLimit) {
-        if (crawlLimit == 0) {
-            limit = Optional.empty();
-        } else {
-            limit = Optional.of(crawlLimit);
-        }
+        limit = crawlLimit;
     }
 
     @Override
     public Boolean isLimitReached() {
-        if (limit.isEmpty()) {
-            return false;
-        }
-        return getCountCompleted() >= limit.get();
+        int currentLimit = limit;
+        return currentLimit != 0 && getCountCompleted() >= currentLimit;
     }
 }

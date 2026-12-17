@@ -228,6 +228,12 @@ public class RocksDBService extends AbstractFrontierService {
         }
     }
 
+    /**
+     * Одна строка в полёте. Порядок блокировок: admissionLock, поиск в карте
+     * очередей, затем монитор очереди. Точка публикации v1 — reserve до onNext.
+     * После попытки внешнего вызова результат доставки неоднозначен: не снимаем
+     * hold и не восстанавливаем его поверх статуса, записанного из callback.
+     */
     @Override
     protected int sendURLsForQueue(
             QueueInterface queue,
@@ -236,69 +242,60 @@ public class RocksDBService extends AbstractFrontierService {
             int secsUntilRequestable,
             long now,
             SynchronizedStreamObserver<URLInfo> responseObserver) {
-
-        // После начала остановки новые URL не выдаются.
-        if (isClosing()) {
-            return 0;
-        }
-
-        int alreadySent = 0;
-        final byte[] prefixKey = (queueID.toString() + "_").getBytes(StandardCharsets.UTF_8);
-        // Обход таблицы запланированных URL.
-        try (final RocksIterator rocksIterator =
-                rocksDB.newIterator(columnFamilyHandleList.get(1))) {
-            for (rocksIterator.seek(prefixKey);
-                    rocksIterator.isValid() && alreadySent < maxURLsPerQueue;
-                    rocksIterator.next()) {
-
-                final String currentKey = new String(rocksIterator.key(), StandardCharsets.UTF_8);
-
-                // Разбираем только служебные разделители: URL может содержать подчёркивания.
-                final int pos = currentKey.indexOf('_');
-                final int pos2 = currentKey.indexOf('_', pos + 1);
-                final int pos3 = currentKey.indexOf('_', pos2 + 1);
-
-                final String crawlPart = currentKey.substring(0, pos);
-                final String queuePart = currentKey.substring(pos + 1, pos2);
-                final String urlPart = currentKey.substring(pos3 + 1);
-
-                // Выход из непрерывного диапазона текущей очереди.
-                if (!queueID.equals(crawlPart, queuePart)) {
-                    return alreadySent;
-                }
-
-                // Будущая дата ещё не допускает выдачу URL.
-                long scheduled = Long.parseLong(currentKey.substring(pos2 + 1, pos3));
-                if (scheduled > now) {
-                    // Последующие записи упорядочены по дате; продолжать обход не требуется.
-                    return alreadySent;
-                }
-
-                // Действующее резервирование исключает повторную выдачу URL.
-                if (((QueueMetadata) queue).isHeld(urlPart, now)) {
-                    continue;
-                }
-
-                // URL доступен для выдачи в рамках текущего запроса.
-                try {
-                    // Первая выдача из очереди требует свободного места в лимите очередей ответа.
-                    if (alreadySent == 0 && !responseObserver.tryTakingToken()) {
-                        return 0;
+        QueueMetadata metadata = (QueueMetadata) queue;
+        UrlIndex.DueRow row = null;
+        QueueMetadata.Hold previous = null;
+        int sent = 0;
+        while (sent < maxURLsPerQueue && responseObserver.canDeliver()) {
+            QueueMetadata.Hold hold;
+            synchronized (admissionLock) {
+                if (!available(queueID, metadata)) break;
+                synchronized (metadata) {
+                    long issued = Instant.now().getEpochSecond();
+                    if (issued < now || metadata.getBlockedUntil() >= issued
+                            || metadata.isLimitReached()) break;
+                    if (previous == null) {
+                        if (!eligible(metadata, now)) break;
+                    } else if (!metadata.owns(previous) || metadata.getLastProduced() != previous.issued
+                            || previous.until <= issued) {
+                        break;
                     }
-
-                    responseObserver.onNext(URLInfo.parseFrom(rocksIterator.value()));
-
-                    // Временное резервирование запрещает следующую выдачу до указанного срока.
-                    ((QueueMetadata) queue).holdUntil(urlPart, now + secsUntilRequestable);
-
-                    alreadySent++;
-                } catch (Throwable e) {
-                    LOG.error("Caught unlikely error ", e);
+                    row = urlIndex.nextDue(queueID, row, now);
+                    if (row == null) break;
+                    String url = row.info.getUrl();
+                    if (metadata.isHeld(url, issued)) continue;
+                    if (!metadata.hasCapacity(maxURLsPerQueue, issued)) break;
+                    hold = metadata.reserve(url, issued, secsUntilRequestable);
                 }
             }
-        }
 
-        return alreadySent;
+            boolean attempted = false;
+            try {
+                if (!responseObserver.canDeliver()) break;
+                if (sent == 0 && !responseObserver.tryTakingToken()) break;
+                synchronized (admissionLock) {
+                    if (!available(queueID, metadata) || !metadata.owns(hold)
+                            || hold.until <= Instant.now().getEpochSecond()) break;
+                }
+                attempted = true;
+                responseObserver.onNext(row.info);
+            } finally {
+                if (!attempted) {
+                    synchronized (admissionLock) {
+                        metadata.releaseUnsent(hold);
+                    }
+                }
+            }
+            previous = hold;
+            sent++;
+        }
+        return sent;
+    }
+
+    /** Проверяется под admissionLock до обращения к native ресурсам и перед выдачей. */
+    private boolean available(QueueWithinCrawl id, QueueMetadata queue) {
+        return !admissionStopping && !isClosing() && isActive()
+                && !queuesBeingDeleted.containsKey(id) && getQueues().get(id) == queue;
     }
 
     @Override
