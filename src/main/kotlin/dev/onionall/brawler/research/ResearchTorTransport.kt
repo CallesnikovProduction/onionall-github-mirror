@@ -12,6 +12,8 @@ import org.apache.storm.Config
 import org.apache.stormcrawler.Metadata
 
 /**
+ * **Адаптер транспорта исследования.**
+ *
  * Tor-only транспорт для явно разрешённых запросов
  * к поисковому провайдеру Research Discovery.
  *
@@ -48,19 +50,22 @@ import org.apache.stormcrawler.Metadata
  * @see ProviderResponse
  * @see TorProtocol
  * @see AhmiaDiscoveryProvider
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 class ResearchTorTransport(
     runtime: Path
 ) : ProviderTransport, Closeable {
 
     /**
-     * Существующий протокол сетевого взаимодействия через Tor.
+     * **Существующий протокол сетевого взаимодействия через Tor.**
      *
      * Research не создаёт альтернативный HTTP transport
      * и использует общую инфраструктуру приложения.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val protocol = TorProtocol()
 
@@ -172,7 +177,7 @@ class ResearchTorTransport(
     }
 
     /**
-     * Выполняет запрос через сконфигурированный [TorProtocol].
+     * **Выполняет запрос через сконфигурированный [TorProtocol].**
      *
      * Передаёт URL в существующий механизм StormCrawler
      * вместе с новым пустым объектом [Metadata].
@@ -195,6 +200,8 @@ class ResearchTorTransport(
      * @param url URL запроса к discovery-провайдеру.
      * @return ответ провайдера с кодом, MIME metadata,
      *         телом ответа и переданным URL.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun get(url: String): ProviderResponse {
 
@@ -217,11 +224,14 @@ class ResearchTorTransport(
     }
 
     /**
-     * Освобождает ресурсы [TorProtocol].
+     * **Освобождает ресурсы [TorProtocol].**
      *
      * Предназначен для использования через use { ... },
      * в том числе при возникновении исключения
      * во время обращения к провайдеру.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun close() = protocol.cleanup()
 }

@@ -6,7 +6,7 @@ import java.nio.file.Path
 import java.util.UUID
 
 /**
- * Агрегатор форумных дискуссий из проверенных архивных HTML snapshots.
+ * **Агрегатор форумных дискуссий из проверенных архивных HTML snapshots.**
  *
  * Объединяет страницы, принадлежащие одной discussion identity,
  * извлекает сообщения и сохраняет происхождение каждого наблюдения.
@@ -39,39 +39,52 @@ import java.util.UUID
  * @see ForumExtractor
  * @see ResearchFiles
  * @see ResearchWorkflow
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 object ResearchThreads {
 
     /**
+     * **Предельное число сообщений.**
+     *
      * Максимальное число сохраняемых наблюдений сообщений
      * за один вызов extract().
      *
      * Лимит общий для всех обрабатываемых дискуссий,
      * а не отдельный для каждой темы.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private const val MAX_POSTS = 1000
 
     /**
+     * **Предел длины пакета в байтах.**
+     *
      * Максимальный суммарный размер сериализованных
      * сохраняемых сообщений и их provenance.
      *
      * Бюджет общий для всех дискуссий одного вызова extract().
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private const val MAX_BYTES = 1572864
 
     /**
-     * JSON-сериализатор для оценки размера сообщений.
+     * **JSON-сериализатор для оценки размера сообщений.**
      *
      * Используется для контроля объёма результирующих
      * post records, а не для записи файлов архива.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val json = ObjectMapper()
 
     /**
-     * Извлекает и агрегирует форумные дискуссии из архива.
+     * **Извлекает и агрегирует форумные дискуссии из архива.**
      *
      * Для каждой страницы:
      * 1. Проверяет принадлежность явно выбранной теме,
@@ -101,6 +114,8 @@ object ResearchThreads {
      * @param details подробные metadata архивных страниц.
      * @param root корневой каталог архивного хранилища.
      * @return список агрегированных дискуссий.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun extract(
         session: Map<String, Any?>,
@@ -113,12 +128,38 @@ object ResearchThreads {
         page to (ForumExtractor.extract(source, html) + mapOf("pagination" to ForumPagination.observations(source, html)))
     })
 
+    /**
+     * **Выбор явно указанного источника.**
+     *
+     * @param session сессия допуска
+     * @return исходное значение, указанное явно
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun explicitSeed(session: Map<String, Any?>): String? =
         (session["thread_seed_url"] as? String)?.takeIf { session["mode"] == "THREAD" }
 
+    /**
+     * **Проверка принадлежности к выборке.**
+     *
+     * @param session сессия допуска
+     * @param source исходное значение
+     * @return true, если запись удовлетворяет условию отбора
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     internal fun includes(session: Map<String, Any?>, source: String): Boolean =
         explicitSeed(session)?.let { ForumPagination.identity(source) == ForumPagination.identity(it) } ?: true
 
+    /**
+     * **Сведение доступных наблюдений.**
+     *
+     * @param session сессия допуска
+     * @param captures сохранённые результаты разбора
+     * @return агрегированные наблюдения об обсуждениях
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     internal fun aggregate(
         session: Map<String, Any?>,
         captures: List<Pair<Map<String, Any?>, Map<String, Any?>>>
@@ -530,7 +571,7 @@ object ResearchThreads {
     }
 
     /**
-     * Связывает файловые кандидаты с наблюдениями сообщений.
+     * **Связывает файловые кандидаты с наблюдениями сообщений.**
      *
      * Для каждого файла ищет сообщения, удовлетворяющие
      * одновременно двум условиям:
@@ -551,16 +592,51 @@ object ResearchThreads {
      * @param files файловые кандидаты из архивных страниц.
      * @param threads агрегированные форумные дискуссии.
      * @return файловые кандидаты с привязкой к сообщениям.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun attachPostSources(
         files: List<Map<String, Any?>>,
         threads: List<Map<String, Any?>>
     ): List<Map<String, Any?>> {
+        /**
+         * **Сопоставление с найденной записью.**
+         *
+         * Связывает сохранённые наблюдения; не придумывает пропущенные сообщения.
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         class Match {
+            /**
+             * **Ранее встреченные элементы.**
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             var seen = false
+            /**
+             * **Идентификатор источника.**
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             var sourceId: Any? = null
+            /**
+             * **Наблюдения.**
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             val observations = linkedSetOf<Any?>()
 
+            /**
+             * **Добавление записи в локальную выборку.**
+             *
+             * @param post сообщение обсуждения
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             fun add(post: Map<String, Any?>) {
                 sourceId = if (seen) null else post["source_post_id"]
                 seen = true
@@ -593,7 +669,7 @@ object ResearchThreads {
     }
 
     /**
-     * Формирует детерминированный внутренний UUID.
+     * **Формирует детерминированный внутренний UUID.**
      *
      * Использует UUID.nameUUIDFromBytes() и UTF-8.
      * При одинаковой входной строке возвращает
@@ -603,6 +679,8 @@ object ResearchThreads {
      *
      * @param value строковая основа идентификатора.
      * @return внутренний UUID в строковом представлении.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun identifier(value: String) =
         UUID.nameUUIDFromBytes(
@@ -610,7 +688,7 @@ object ResearchThreads {
         ).toString()
 
     /**
-     * Приводит URL вложения к сопоставимому виду.
+     * **Приводит URL вложения к сопоставимому виду.**
      *
      * Проверяет возможность разбора URI, отсутствие
      * userinfo и применяет общую onion canonicalization.
@@ -624,6 +702,8 @@ object ResearchThreads {
      *
      * @param value предполагаемый URL вложения.
      * @return канонический URL либо null.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun comparable(value: Any?): String? = try {
 
@@ -650,12 +730,19 @@ object ResearchThreads {
         null
     }
 
-    /** Нельзя подтвердить совпадение кода по одному усечённому префиксу. */
+    /**
+     * **Нельзя подтвердить совпадение кода по одному усечённому префиксу.**
+     *
+     * @param post сообщение обсуждения
+     * @return true при усечении представления кода
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun codeTruncated(post: Map<String, Any?>): Boolean =
         (post["evidence"] as? Map<*, *>)?.get("code_blocks_truncated") == true
 
     /**
-     * Формирует содержательную сигнатуру сообщения.
+     * **Формирует содержательную сигнатуру сообщения.**
      *
      * Используется для проверки эквивалентности
      * повторных наблюдений с одинаковым ключом.
@@ -675,12 +762,21 @@ object ResearchThreads {
      *
      * @param post извлечённое сообщение форума.
      * @return упорядоченная сигнатура его содержимого.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun semantics(
         post: Map<String, Any?>
     ): List<Any?> {
 
         // Игнорируем элементы, которые не являются Map.
+        /**
+         * **Последовательность записей отчёта.**
+         *
+         * @param value передаваемое значение
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun records(value: Any?) =
             (value as? Iterable<*>)
                 ?.filterIsInstance<Map<*, *>>()

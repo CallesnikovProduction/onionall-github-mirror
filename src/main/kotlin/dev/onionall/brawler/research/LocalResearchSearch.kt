@@ -4,33 +4,138 @@ import java.net.URI
 import java.util.Locale
 
 /**
- * Ranks documents for a local query qualified by a JVM major release.
+ * **Ranks documents for a local query qualified by a JVM major release.**
  *
  * Text and URLs supply a bounded pool of candidates. A versioned result needs a
  * topic match in the title and consistent release evidence from the title or
  * a Java/JDK documentation path. An incidental mention in body text does not
  * identify the document's release. Evidence describes stored metadata.
+ * Сопоставляет запрос с сохранёнными записями; не вызывает внешние источники.
  *
  * @author Стефан Колесников
  * @author GPT-6.2 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 internal object LocalResearchSearch {
+    /**
+     * **Предел числа кандидатов.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val MAX_CANDIDATES = 100
+    /**
+     * **Предел длины запроса.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val MAX_QUERY_CHARS = 256
+    /**
+     * **Шаблон версии.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val releasePattern = Regex(
         """(?<![\p{L}\p{N}])(?:java(?:\s+se)?|jdk)\s+([1-9][0-9]{0,2})(?![\p{L}\p{N}._])""",
         RegexOption.IGNORE_CASE
     )
+    /**
+     * **Компонент пути версии.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val releasePath = Regex(
         """/(?:(?:java|jdk)[-_]|(?:java|javase|jdk)/)([1-9][0-9]{0,2})(?=/|$)""",
         RegexOption.IGNORE_CASE
     )
+    /**
+     * **Конечный признак формата.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val trailingKind = Regex("""\s+(?:documentation|docs|guide|reference)$""", RegexOption.IGNORE_CASE)
+    /**
+     * **Отдельное слово.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val word = Regex("""[\p{L}\p{N}]+""")
 
-    private data class Query(val release: Int, val topic: String, val words: String)
-    private data class Match(val row: Map<String, Any?>, val versionEvidence: List<String>)
+    /**
+     * **Нормализованные параметры поиска.**
+     *
+     * Сопоставляет запрос с сохранёнными записями; не вызывает внешние источники.
+     *
+     * @property release обозначение версии
+     * @property topic тема запроса
+     * @property words слова запроса
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private data class Query(
+        /**
+         * **Обозначение версии.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        val release: Int,
+        /**
+         * **Тема запроса.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        val topic: String,
+        /**
+         * **Слова запроса.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        val words: String)
+    /**
+     * **Сопоставление с найденной записью.**
+     *
+     * Сопоставляет запрос с сохранёнными записями; не вызывает внешние источники.
+     *
+     * @property row строка данных
+     * @property versionEvidence свидетельство версии
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private data class Match(
+        /**
+         * **Строка данных.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        val row: Map<String, Any?>,
+        /**
+         * **Свидетельство версии.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        val versionEvidence: List<String>)
 
+    /**
+     * **Поиск соответствий заданным условиям.**
+     *
+     * @param query поисковый запрос
+     * @param limit предельное количество элементов
+     * @param retrieve функция чтения
+     * @return результаты поиска по заданным условиям
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     fun search(
         query: String,
         limit: Int,
@@ -65,6 +170,14 @@ internal object LocalResearchSearch {
         )
     }
 
+    /**
+     * **Разбор запроса о версии.**
+     *
+     * @param value передаваемое значение
+     * @return разобранный запрос о версии либо null
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun releaseQuery(value: String): Query? {
         if (value.length > MAX_QUERY_CHARS) return null
         val query = value.trim()
@@ -79,6 +192,15 @@ internal object LocalResearchSearch {
         return Query(marker.groupValues[1].toInt(), topic, words)
     }
 
+    /**
+     * **Проверка соответствия поисковому условию.**
+     *
+     * @param row строка данных
+     * @param request входящий запрос
+     * @return сведения о совпадении
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun match(row: Map<String, Any?>, request: Query): Match? {
         val title = row["title"] as? String ?: return null
         if (!(" " + normalizedWords(title) + " ").contains(" " + request.words + " ")) return null
@@ -94,18 +216,51 @@ internal object LocalResearchSearch {
         })
     }
 
+    /**
+     * **Сведения о версиях из локальных данных.**
+     *
+     * @param value передаваемое значение
+     * @param pattern шаблон сопоставления
+     * @return наблюдаемые обозначения версий
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun releases(value: String, pattern: Regex): Set<Int> =
         pattern.findAll(value).map { it.groupValues[1].toInt() }.toSet()
 
+    /**
+     * **Нормализация слов для сопоставления.**
+     *
+     * @param value передаваемое значение
+     * @return нормализованные слова текста
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun normalizedWords(value: String): String =
         word.findAll(value).joinToString(" ") { it.value.lowercase(Locale.ROOT) }
 
+    /**
+     * **Извлечение полей для сопоставления.**
+     *
+     * @param truncated признак усечения
+     * @return доступные метаданные записи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun metadata(truncated: Boolean): Map<String, Any> = mapOf(
         "network_requests" to 0,
         "search_fields" to listOf("url", "title", "text"),
         "may_be_truncated" to truncated
     )
 
+    /**
+     * **Выборка сохранённых строк.**
+     *
+     * @param result результат операции
+     * @return строки ограниченной выборки
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Suppress("UNCHECKED_CAST")
     private fun rows(result: Map<String, Any?>): List<Map<String, Any?>> =
         result.getValue("results") as List<Map<String, Any?>>

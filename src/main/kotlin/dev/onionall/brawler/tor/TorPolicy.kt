@@ -6,7 +6,7 @@ import java.security.MessageDigest
 import java.io.IOException
 
 /**
- * Политика допустимости URL-адресов для Tor-only обхода ресурсов.
+ * **Политика допустимости URL-адресов для Tor-only обхода ресурсов.**
  *
  * Отвечает за:
  * - проверку обязательных настроек Tor и SOCKS-прокси;
@@ -27,14 +27,17 @@ import java.io.IOException
  * Отклонённые URL и метаданные приводят к [IOException].
  *
  * @param config конфигурация приложения и StormCrawler.
- * @author Stephan Kolesnikov
  * @author Codex (gpt-6.1-sol-medium)
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 class TorPolicy(
     config: Map<String, Any>
 ) {
 
     /**
+     * **Адрес прокси.**
+     *
      * Имя хоста SOCKS-прокси, через который предполагается
      * выполнять Tor-соединения.
      *
@@ -45,18 +48,24 @@ class TorPolicy(
      *
      * Само наличие этого значения не обеспечивает
      * использование прокси сетевыми клиентами.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     val proxyHost = config["tor.socks.host"] as? String
                         ?: error("Missing tor.socks.host")
 
     /**
-     * TCP-порт SOCKS-прокси.
+     * **TCP-порт SOCKS-прокси.**
      *
      * Читается из `tor.socks.port` и преобразуется в число.
      * Допустимый диапазон: `1..65535`.
      *
      * Отсутствие или некорректный формат настройки
      * приводят к ошибке инициализации.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     val proxyPort = config["tor.socks.port"]
                         ?.toString()
@@ -64,7 +73,7 @@ class TorPolicy(
                         ?: error("Missing tor.socks.port")
 
     /**
-     * Множество явно разрешённых onion v3 хостов.
+     * **Множество явно разрешённых onion v3 хостов.**
      *
      * Формируется из `tor.allowed.hosts`.
      *
@@ -73,6 +82,9 @@ class TorPolicy(
      *
      * Политика требует от 1 до 16 уникальных хостов.
      * Адреса вне этого множества отклоняются методом [normalize].
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val hosts = (config["tor.allowed.hosts"] as? List<*>)
                             ?.map {
@@ -120,7 +132,7 @@ class TorPolicy(
     }
 
     /**
-     * Проверяет и нормализует целевой URL.
+     * **Проверяет и нормализует целевой URL.**
      *
      * URL допускается только при выполнении всех условий:
      * - схема строго `http` или `https`;
@@ -139,8 +151,8 @@ class TorPolicy(
      * @param url исходный URL для проверки.
      * @return нормализованный URL, прошедший проверки политики.
      * @throws IOException если URL отклонён политикой.
-     *
-     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun normalize(url: String): String {
         val u = try {
@@ -178,7 +190,7 @@ class TorPolicy(
     }
 
     /**
-     * Проверяет метаданные обнаруженной ссылки.
+     * **Проверяет метаданные обнаруженной ссылки.**
      *
      * Отклоняет метаданные, если хотя бы один ключ:
      * - содержит подстроку `proxy`;
@@ -195,6 +207,8 @@ class TorPolicy(
      * @throws IOException при обнаружении запрещённого ключа.
      *
      * TODO(TP-04): BLOCKED: audit metadata consumers and test each request-control key; current proxy-key tests do not prove an exhaustive contract.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun checkMetadata(metadata: Metadata) {
         if (
@@ -207,10 +221,18 @@ class TorPolicy(
             }) throw IOException("PROXY_POLICY_VIOLATION")
     }
 
+    /**
+     * **Общие параметры и операции типа.**
+     *
+     * Объединяет объявления на уровне типа TorPolicy; данные отдельных экземпляров здесь не создаются.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     companion object {
 
         /**
-         * Проверяет структурную корректность onion v3 hostname.
+         * **Проверяет структурную корректность onion v3 hostname.**
          *
          * Алгоритм:
          * 1. Проверяет формат: 56 символов `Base32` + `.onion`.
@@ -235,6 +257,8 @@ class TorPolicy(
          * иначе `false`.
          *
          * TODO(TP-02): BLOCKED: add externally sourced onion-v3 vectors (key/version/checksum); generated round-trips are not independent evidence.
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @JvmStatic fun validOnion(host: String): Boolean {
             if (!host.matches(Regex("[a-z2-7]{56}\\.onion"))) return false
@@ -255,6 +279,14 @@ class TorPolicy(
             return raw[32] == checksum[0] && raw[33] == checksum[1]
         }
 
+        /**
+         * **Декодирование представления Base32.**
+         *
+         * @param hostString строка адреса узла
+         * @return декодированные байты
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @JvmStatic private fun decodeBase32(hostString: String): List<Byte> {
             val alphabet = "abcdefghijklmnopqrstuvwxyz234567"
             var bits = 0

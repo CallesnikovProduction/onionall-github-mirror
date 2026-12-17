@@ -9,7 +9,7 @@ import java.net.URL
 import java.time.Instant
 
 /**
- * URL-фильтр Discovery для pipeline Apache StormCrawler.
+ * **URL-фильтр Discovery для pipeline Apache StormCrawler.**
  *
  * Проверяет контекстные metadata и нормализует целевой URL
  * с использованием централизованной политики [TorPolicy].
@@ -35,23 +35,27 @@ import java.time.Instant
  * @see TorPolicy
  * @see DiscoveryPlanner
  * @see DiscoveryParseFilter
- * @author Stephan Kolesnikov
  * @author GPT-6 Astra
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 class DiscoveryScopeFilter : URLFilter() {
 
     /**
-     * Централизованная политика проверки и нормализации URL.
+     * **Централизованная политика проверки и нормализации URL.**
      *
      * Инициализируется во время configure().
      *
      * Конкретные ограничения по host, scheme и metadata
      * определяются реализацией TorPolicy.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private lateinit var policy: TorPolicy
 
     /**
-     * Настраивает URL-фильтр из конфигурации StormCrawler.
+     * **Настраивает URL-фильтр из конфигурации StormCrawler.**
      *
      * Сначала выполняет конфигурацию базового URLFilter,
      * затем создаёт TorPolicy для последующих проверок.
@@ -59,6 +63,8 @@ class DiscoveryScopeFilter : URLFilter() {
      * @param conf конфигурация StormCrawler.
      * @param params параметры данного фильтра.
      * @param name имя фильтра в pipeline.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun configure(
         conf: MutableMap<String, Any>,
@@ -74,7 +80,7 @@ class DiscoveryScopeFilter : URLFilter() {
     }
 
     /**
-     * Проверяет целевой URL и возвращает нормализованный адрес.
+     * **Проверяет целевой URL и возвращает нормализованный адрес.**
      *
      * Последовательность:
      * 1. Если metadata присутствуют, проверить их через TorPolicy.
@@ -95,6 +101,8 @@ class DiscoveryScopeFilter : URLFilter() {
      *   null при перехваченном IOException.
      *
      * @see TorPolicy
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun filter(
         source: URL?,

@@ -1,7 +1,7 @@
 package dev.onionall.brawler.research
 
 /**
- * Контракт поискового провайдера для обнаружения кандидатов.
+ * **Контракт поискового провайдера для обнаружения кандидатов.**
  *
  * Выполняет поиск по пользовательскому запросу и возвращает
  * структурированный [DiscoveryBatch] с обнаруженными URL,
@@ -20,14 +20,14 @@ package dev.onionall.brawler.research
  *
  * @see DiscoveryBatch
  * @see DiscoveryCandidate
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 interface DiscoveryProvider {
 
     /**
-     * Выполняет ограниченный поиск кандидатов.
+     * **Выполняет ограниченный поиск кандидатов.**
      *
      * @param query поисковый запрос пользователя.
      * @param limit максимальное количество кандидатов,
@@ -39,6 +39,8 @@ interface DiscoveryProvider {
      * @throws IOException при ошибке провайдера или транспорта.
      *
      * @see DiscoveryBatch
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(java.io.IOException::class)
     fun discover(
@@ -48,7 +50,7 @@ interface DiscoveryProvider {
 }
 
 /**
- * Абстракция HTTP-транспорта поискового провайдера.
+ * **Абстракция HTTP-транспорта поискового провайдера.**
  *
  * Отделяет реализацию Discovery от конкретного механизма
  * сетевых запросов и позволяет подменять транспорт в тестах.
@@ -65,14 +67,14 @@ interface DiscoveryProvider {
  * гарантии — их обязан соблюдать конкретный транспорт.
  *
  * @see ProviderResponse
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 fun interface ProviderTransport {
 
     /**
-     * Выполняет один HTTP GET-запрос через настроенный транспорт.
+     * **Выполняет один HTTP GET-запрос через настроенный транспорт.**
      *
      * @param url адрес запрашиваемого ресурса провайдера.
      *
@@ -80,13 +82,15 @@ fun interface ProviderTransport {
      *
      * @throws IOException при сетевой ошибке, отмене
      *   или нарушении транспортного контракта.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(java.io.IOException::class)
     fun get(url: String): ProviderResponse
 }
 
 /**
- * Представление одного HTTP-ответа поискового провайдера.
+ * **Представление одного HTTP-ответа поискового провайдера.**
  *
  * Используется на границе ProviderTransport и DiscoveryProvider.
  * Не является результатом загрузки страницы архивным crawler.
@@ -99,16 +103,48 @@ fun interface ProviderTransport {
  * @property body полученные байты ответа.
  * @property responseUrl фактический URL, с которого получен ответ;
  *   используется для проверки redirects и origin.
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 data class ProviderResponse(
+    /**
+     * **Код или состояние ответа.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val status: Int,
+    /**
+     * **Тип содержимого.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val contentType: String?,
+    /**
+     * **Содержимое.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val body: ByteArray,
+    /**
+     * **Адрес ответа.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val responseUrl: String
 ) {
+    /**
+     * **Сравнение значений на равенство.**
+     *
+     * @param other сравниваемое значение
+     * @return признак равенства
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (javaClass != other?.javaClass) return false
@@ -123,6 +159,13 @@ data class ProviderResponse(
         return true
     }
 
+    /**
+     * **Хеш для размещения значения в коллекции.**
+     *
+     * @return хеш значения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     override fun hashCode(): Int {
         var result = status
         result = 31 * result + contentType.hashCode()
@@ -133,7 +176,7 @@ data class ProviderResponse(
 }
 
 /**
- * Проверенный кандидат, обнаруженный поисковым провайдером.
+ * **Проверенный кандидат, обнаруженный поисковым провайдером.**
  *
  * Хранит нормализованный URL, исходную ссылку из поисковой
  * выдачи, текстовые сведения и provenance.
@@ -161,24 +204,86 @@ data class ProviderResponse(
  *   связанные с данным кандидатом.
  *
  * @see DiscoveryBatch
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 data class DiscoveryCandidate(
+    /**
+     * **Идентификатор кандидата.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val candidateId: String,
+    /**
+     * **Исходный адрес результата.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val originalResultUrl: String,
+    /**
+     * **Канонический адрес.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val canonicalUrl: String,
+    /**
+     * **Имя узла.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val host: String,
+    /**
+     * **Заголовок.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val title: String?,
+    /**
+     * **Фрагмент текста.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val snippet: String?,
+    /**
+     * **Момент обнаружения.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val discoveredAt: String,
+    /**
+     * **Результат проверки.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val validationStatus: String,
+    /**
+     * **Группа повторов.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val duplicateGroup: String,
+    /**
+     * **Сведения о происхождении.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val provenance: List<String>
 ) {
 
     /**
+     * **Представление полей в виде словаря.**
+     *
      * Преобразует кандидата в map-представление для
      * последующей сериализации и хранения.
      *
@@ -191,6 +296,8 @@ data class DiscoveryCandidate(
      * существующих записей Research Catalog.
      *
      * @return упорядоченная карта полей кандидата.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun toMap(): Map<String, Any?> = linkedMapOf(
         "candidate_id" to candidateId,
@@ -207,7 +314,7 @@ data class DiscoveryCandidate(
 }
 
 /**
- * Результат одной ограниченной операции Discovery.
+ * **Результат одной ограниченной операции Discovery.**
  *
  * Содержит поисковый запрос, наблюдаемые результаты,
  * проверенных кандидатов, отклонённые ссылки и сведения
@@ -243,26 +350,92 @@ data class DiscoveryCandidate(
  *
  * @see DiscoveryProvider
  * @see DiscoveryCandidate
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 data class DiscoveryBatch(
+    /**
+     * **Источник результатов.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val provider: String,
+    /**
+     * **Исходный запрос.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val originalQuery: String,
+    /**
+     * **Нормализованный запрос.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val normalizedQuery: String,
+    /**
+     * **Адрес ответа.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val responseUrl: String,
+    /**
+     * **Момент получения.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val fetchedAt: String,
+    /**
+     * **Количество полученных результатов.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val actualResultCount: Int,
+    /**
+     * **Кандидаты отбора.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val candidates: List<DiscoveryCandidate>,
+    /**
+     * **Отклонённые элементы.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val rejected: List<Map<String, Any?>>,
+    /**
+     * **Число запросов.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val networkRequests: Int,
+    /**
+     * **Состояние постраничной выдачи.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val paginationState: String,
+    /**
+     * **Количество проверенных уникальных записей.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     val validUniqueCount: Int
 ) {
 
     /**
-     * Преобразует результаты Discovery в map-представление.
+     * **Преобразует результаты Discovery в map-представление.**
      *
      * Сохраняет наблюдаемые счётчики, provenance и сведения
      * о покрытии. Кандидаты сериализуются через их toMap().
@@ -280,6 +453,8 @@ data class DiscoveryBatch(
      * с существующими форматами Research Catalog.
      *
      * @return упорядоченная карта данных Discovery.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun toMap(): Map<String, Any?> = linkedMapOf(
         "provider" to provider,

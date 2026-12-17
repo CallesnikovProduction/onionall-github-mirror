@@ -20,7 +20,7 @@ import picocli.CommandLine.ParentCommand
 import picocli.CommandLine.ScopeType.INHERIT
 
 /**
- * **Назначение:** Предоставить команды настройки SOCKS и ограниченной проверки протокола.
+ * **Предоставить команды настройки SOCKS и ограниченной проверки протокола.**
  *
  * Основные обязанности:
  * - Читать и атомарно обновлять SOCKS endpoint существующего runtime descriptor.
@@ -29,54 +29,70 @@ import picocli.CommandLine.ScopeType.INHERIT
  * Команды не меняют host proxy/DNS, не запрашивают onion и не доказывают Tor bootstrap.
  *
  * @property printer Механизм вывода структурированных результатов CLI.
- *
- * @author Stephan Kolesnikov
  * @author GPT-6 Astra
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
-class RuntimeCommands(private val printer: Printer) {
-
+class RuntimeCommands(
     /**
-     * **Назначение:** Передать структурированный результат существующему механизму вывода CLI.
+     * **Обработчик вывода.**
      *
      * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private val printer: Printer) {
+
+    /**
+     * **Передать структурированный результат существующему механизму вывода CLI.**
+     *
+     * Обрабатывает аргументы и сообщения; не предоставляет полномочия сервера.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun interface Printer {
 
         /**
-         * **Назначение:** Передать структурированный результат подключённому механизму вывода CLI.
+         * **Передать структурированный результат подключённому механизму вывода CLI.**
          *
-         * @author Stephan Kolesnikov
+         * @param value передаваемое значение
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(IOException::class)
         fun print(value: Map<String, Any?>)
     }
 
     /**
-     * **Назначение:** Создать группу команд конфигурации с общим механизмом вывода.
+     * **Создать группу команд конфигурации с общим механизмом вывода.**
      *
-     * @author Stephan Kolesnikov
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun config() = Config(printer)
 
     /**
-     * **Назначение:** Создать группу диагностических команд с общим механизмом вывода.
+     * **Создать группу диагностических команд с общим механизмом вывода.**
      *
-     * @author Stephan Kolesnikov
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun system() = SystemCommands(printer)
 
     /**
-     * **Назначение:** Сгруппировать команды конфигурации с общим runtime descriptor.
+     * **Сгруппировать команды конфигурации с общим runtime descriptor.**
+     *
+     * Обрабатывает аргументы и сообщения; не предоставляет полномочия сервера.
      *
      * @property printer Механизм вывода структурированных результатов CLI.
-     *
-     * @author Stephan Kolesnikov
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "config",
@@ -85,23 +101,34 @@ class RuntimeCommands(private val printer: Printer) {
             Proxy::class
         ]
     )
-    class Config(val printer: Printer) {
-
+    class Config(
         /**
-         * **Назначение:** Указать путь к существующему runtime descriptor.
+         * **Обработчик вывода.**
          *
          * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        val printer: Printer) {
+
+        /**
+         * **Указать путь к существующему runtime descriptor.**
+         *
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--runtime"], required = true, scope = INHERIT)
         lateinit var runtime: Path
     }
 
     /**
-     * **Назначение:** Сгруппировать чтение и изменение SOCKS endpoint в runtime descriptor.
+     * **Сгруппировать чтение и изменение SOCKS endpoint в runtime descriptor.**
      *
-     * @author Stephan Kolesnikov
+     * Обрабатывает аргументы и сообщения; не предоставляет полномочия сервера.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "proxy",
@@ -114,20 +141,24 @@ class RuntimeCommands(private val printer: Printer) {
     class Proxy {
 
         /**
-         * **Назначение:** Получить родительскую команду, назначенную Picocli.
+         * **Получить родительскую команду, назначенную Picocli.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @ParentCommand
         lateinit var parent: Config
     }
 
     /**
-     * **Назначение:** Показать только настроенный SOCKS endpoint worker.
+     * **Показать только настроенный SOCKS endpoint worker.**
      *
-     * @author Stephan Kolesnikov
+     * Обрабатывает аргументы и сообщения; не предоставляет полномочия сервера.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "show",
@@ -137,19 +168,22 @@ class RuntimeCommands(private val printer: Printer) {
     class Show : Callable<Int> {
 
         /**
-         * **Назначение:** Получить родительскую команду, назначенную Picocli.
+         * **Получить родительскую команду, назначенную Picocli.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @ParentCommand
         lateinit var parent: Proxy
 
         /**
-         * **Назначение:** Прочитать runtime descriptor и вывести проверенный SOCKS endpoint.
+         * **Прочитать runtime descriptor и вывести проверенный SOCKS endpoint.**
          *
-         * @author Stephan Kolesnikov
+         * @return код завершения команды
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         override fun call(): Int {
             parent.parent.printer.print(endpoint(read(parent.parent.runtime)))
@@ -158,10 +192,13 @@ class RuntimeCommands(private val printer: Printer) {
     }
 
     /**
-     * **Назначение:** Атомарно изменить только SOCKS host и port для следующего запуска worker.
+     * **Атомарно изменить только SOCKS host и port для следующего запуска worker.**
      *
-     * @author Stephan Kolesnikov
+     * Обрабатывает аргументы и сообщения; не предоставляет полномочия сервера.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "set",
@@ -171,46 +208,52 @@ class RuntimeCommands(private val printer: Printer) {
     class Set : Callable<Int> {
 
         /**
-         * **Назначение:** Получить родительскую команду, назначенную Picocli.
+         * **Получить родительскую команду, назначенную Picocli.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @ParentCommand
         lateinit var parent: Proxy
 
         /**
-         * **Назначение:** Выбрать поддерживаемый тип прокси socks5.
+         * **Выбрать поддерживаемый тип прокси socks5.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--type"], defaultValue = "socks5")
         lateinit var type: String
 
         /**
-         * **Назначение:** Задать hostname локального gateway или IPv4 SOCKS endpoint без URL и credentials.
+         * **Задать hostname локального gateway или IPv4 SOCKS endpoint без URL и credentials.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--host"], required = true)
         lateinit var host: String
 
         /**
-         * **Назначение:** Задать порт SOCKS endpoint в диапазоне 1..65535.
+         * **Задать порт SOCKS endpoint в диапазоне 1..65535.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--port"], required = true)
         var port = 0
 
         /**
-         * **Назначение:** Проверить SOCKS endpoint, атомарно заменить descriptor и вывести результат.
+         * **Проверить SOCKS endpoint, атомарно заменить descriptor и вывести результат.**
          *
-         * @author Stephan Kolesnikov
+         * @return код завершения команды
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         override fun call(): Int {
             require(type == "socks5") { "Only socks5 is supported; DIRECT fallback is forbidden" }
@@ -235,12 +278,14 @@ class RuntimeCommands(private val printer: Printer) {
     }
 
     /**
-     * **Назначение:** Сгруппировать диагностические команды с общим runtime descriptor.
+     * **Сгруппировать диагностические команды с общим runtime descriptor.**
+     *
+     * Обрабатывает аргументы и сообщения; не предоставляет полномочия сервера.
      *
      * @property printer Механизм вывода структурированных результатов CLI.
-     *
-     * @author Stephan Kolesnikov
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "system",
@@ -249,23 +294,34 @@ class RuntimeCommands(private val printer: Printer) {
             Doctor::class
         ]
     )
-    class SystemCommands(val printer: Printer) {
-
+    class SystemCommands(
         /**
-         * **Назначение:** Указать путь к существующему runtime descriptor.
+         * **Обработчик вывода.**
          *
          * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        val printer: Printer) {
+
+        /**
+         * **Указать путь к существующему runtime descriptor.**
+         *
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--runtime"], required = true, scope = INHERIT)
         lateinit var runtime: Path
     }
 
     /**
-     * **Назначение:** Проверить SOCKS5 negotiation в сетевом пространстве текущего процесса.
+     * **Проверить SOCKS5 negotiation в сетевом пространстве текущего процесса.**
      *
-     * @author Stephan Kolesnikov
+     * Обрабатывает аргументы и сообщения; не предоставляет полномочия сервера.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "doctor",
@@ -275,19 +331,22 @@ class RuntimeCommands(private val printer: Printer) {
     class Doctor : Callable<Int> {
 
         /**
-         * **Назначение:** Получить родительскую команду, назначенную Picocli.
+         * **Получить родительскую команду, назначенную Picocli.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @ParentCommand
         lateinit var parent: SystemCommands
 
         /**
-         * **Назначение:** Выполнить ограниченную SOCKS5 negotiation и вывести отдельные диагностические статусы.
+         * **Выполнить ограниченную SOCKS5 negotiation и вывести отдельные диагностические статусы.**
          *
-         * @author Stephan Kolesnikov
+         * @return код завершения команды
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         override fun call(): Int {
             val proxy = endpoint(read(parent.runtime))
@@ -330,27 +389,32 @@ class RuntimeCommands(private val printer: Printer) {
     }
 
     /**
-     * **Назначение:** Сгруппировать общие служебные механизмы команд.
+     * **Сгруппировать общие служебные механизмы команд.**
      *
-     * @author Stephan Kolesnikov
+     * Объединяет объявления на уровне типа RuntimeCommands; данные отдельных экземпляров здесь не создаются.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     companion object {
 
         /**
-         * **Назначение:** Сериализовать и читать JSON существующего runtime descriptor.
+         * **Сериализовать и читать JSON существующего runtime descriptor.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         private val json = ObjectMapper()
         // Не более одной проверки даже при зависшем системном DNS gateway; CLI bounded, поток daemon.
 
         /**
-         * **Назначение:** Ограничить SOCKS-проверки одним daemon-потоком без очереди.
+         * **Ограничить SOCKS-проверки одним daemon-потоком без очереди.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         private val probes =
             ThreadPoolExecutor(
@@ -363,10 +427,13 @@ class RuntimeCommands(private val printer: Printer) {
                 ThreadPoolExecutor.AbortPolicy())
 
         /**
-         * **Назначение:** Прочитать JSON обычного runtime-файла без перехода по символической ссылке, в пределах 32 KiB.
+         * **Прочитать JSON обычного runtime-файла без перехода по символической ссылке, в пределах 32 KiB.**
          *
-         * @author Stephan Kolesnikov
+         * @param file файл операции
+         * @return данные, полученные из указанного источника
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         private fun read(file: Path): MutableMap<String, Any?> {
             if (!Files.isRegularFile(file, NOFOLLOW_LINKS))
@@ -381,10 +448,13 @@ class RuntimeCommands(private val printer: Printer) {
         }
 
         /**
-         * **Назначение:** Проверить host и port SOCKS endpoint и сформировать его диагностическое представление.
+         * **Проверить host и port SOCKS endpoint и сформировать его диагностическое представление.**
          *
-         * @author Stephan Kolesnikov
+         * @param value передаваемое значение
+         * @return адрес указанной службы
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         private fun endpoint(value: Map<String, Any?>): Map<String, Any?> {
             val host = value["socks_host"] as? String ?: throw IllegalArgumentException("Missing SOCKS host")

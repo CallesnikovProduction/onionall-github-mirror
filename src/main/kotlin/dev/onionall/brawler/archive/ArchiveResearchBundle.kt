@@ -12,28 +12,44 @@ import java.nio.file.StandardOpenOption
 import java.time.Instant
 
 /**
- * <b>LLM-readable immutable export проверенных Archive documents.</b>
+ * **LLM-readable immutable export проверенных Archive documents.**
  *
  * Markdown и JSON строятся из одной captured projection. Raw text сохраняется
  * отдельным .source.txt без исполнения. Export не добавляет summary или inferred
  * replies. Новый directory резервируется CREATE_NEW, manifest публикуется последним;
  * каталог без manifest не является complete bundle. Существующие файлы не заменяются.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 object ArchiveResearchBundle {
+    /**
+     * **Кодек JSON.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val json = ObjectMapper()
+    /**
+     * **Предел объёма пакета в байтах.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val MAX_BUNDLE_BYTES = 64L * 1024 * 1024
 
     /**
-     * Создаёт bounded bundle из единого catalog capture, без JDBC или сетевых запросов.
+     * **Создаёт bounded bundle из единого catalog capture, без JDBC или сетевых запросов.**
+     *
      * @param destination новый каталог под существующим доверенным parent
      * @param jobId catalog plan identity, не Frontier status
      * @param documents максимум100 verified projections
      * @param truncated есть ли не включённые documents
      * @return manifest; только его наличие означает complete export
      * @throws IOException при небезопасном пути, превышении bound или write failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic @Throws(IOException::class)
     fun write(destination: Path, jobId: String, documents: List<Map<String, Any?>>, truncated: Boolean): Map<String, Any?> {
@@ -50,6 +66,14 @@ object ArchiveResearchBundle {
         Files.createDirectory(target.resolve("threads"))
         Files.createDirectory(target.resolve("documents"))
         var used = 0L
+        /**
+         * **Запись подготовленного файла отчёта.**
+         *
+         * @param relative относительное имя
+         * @param bytes байты содержимого
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun writeFile(relative: String, bytes: ByteArray) {
             if (bytes.size > MAX_BUNDLE_BYTES - used) throw IOException("Research export64MiB bound reached")
             Files.write(target.resolve(relative), bytes, StandardOpenOption.CREATE_NEW)
@@ -105,15 +129,32 @@ object ArchiveResearchBundle {
     }
 
     /**
-     * Рендерит structured evidence, не объединяя авторские сообщения и не придумывая metadata.
+     * **Рендерит structured evidence, не объединяя авторские сообщения и не придумывая metadata.**
+     *
      * @param document verified Archive projection той же версии, что JSON
      * @return standalone Markdown с JSON-compatible YAML scalars
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic
     fun render(document: Map<String, Any?>): String = buildString {
         val thread = document["forum_thread"] as? Map<*, *>
         val posts = records(thread?.get("posts"))
+        /**
+         * **Однострочное представление значения.**
+         *
+         * @param value передаваемое значение
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun scalar(value: Any?) = json.writeValueAsString(value)
+        /**
+         * **Представление строки отчёта.**
+         *
+         * @param value передаваемое значение
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun line(value: Any?) = (value?.toString() ?: "UNKNOWN").replace("\r", " ").replace("\n", " ")
             .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
             .replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]").replace("*", "\\*").replace("`", "\\`")
@@ -157,7 +198,14 @@ object ArchiveResearchBundle {
         else for (limitation in limitations) append("- ").append(line(limitation)).append('\n')
     }
 
-    /** Source headings remain inside the enclosing document/post; code bytes stay unchanged. */
+    /**
+     * **Source headings remain inside the enclosing document/post; code bytes stay unchanged.**
+     *
+     * @param markdown текст в формате Markdown
+     * @return текст с вложенными заголовками
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun nestHeadings(markdown: String): String {
         var marker: Char? = null
         var width = 0
@@ -173,5 +221,13 @@ object ArchiveResearchBundle {
         }
     }
 
+    /**
+     * **Последовательность записей отчёта.**
+     *
+     * @param value передаваемое значение
+     * @return записи сформированного набора
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun records(value: Any?): List<Map<*, *>> = (value as? Iterable<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
 }

@@ -19,7 +19,7 @@ import java.net.*
 import java.util.concurrent.TimeUnit
 
 /**
- * Реализация сетевого протокола StormCrawler для обхода onion-ресурсов.
+ * **Реализация сетевого протокола StormCrawler для обхода onion-ресурсов.**
  *
  * Выполняет HTTP(S)-запросы через фиксированный SOCKS-прокси,
  * заданный конфигурацией Tor, с использованием OkHttp.
@@ -52,59 +52,109 @@ import java.util.concurrent.TimeUnit
  * 3. Использует [getProtocolOutput] и [getRobotRules].
  * 4. Вызывает [cleanup] при завершении работы.
  *
- * @author Stephan Kolesnikov
+ * @property nanoTime монотонный источник времени
  * @author Codex (gpt-6.1-sol-medium)
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 class TorProtocol @JvmOverloads constructor(
+    /**
+     * **Монотонный источник времени.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val nanoTime: java.util.function.LongSupplier = java.util.function.LongSupplier { System.nanoTime() }
 ) : Protocol {
 
     /**
-     * Политика допустимости целевых URL и метаданных.
+     * **Политика допустимости целевых URL и метаданных.**
      *
      * Создаётся при [configure] из конфигурации Storm.
      * Используется перед выполнением HTTP-запросов.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private lateinit var policy: TorPolicy
 
+    /**
+     * **Состояние жизненного цикла.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val lifecycle = Any()
+    /**
+     * **Признак закрытия.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Volatile private var closed = false
+    /**
+     * **Наблюдаемые вызовы.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val calls = mutableSetOf<Call>()
 
 
     /**
-     * HTTP-клиент `OkHttp` с фиксированным SOCKS-прокси.
+     * **HTTP-клиент `OkHttp` с фиксированным SOCKS-прокси.**
      *
      * Настраивается один раз при [configure].
      * Автоматические редиректы и повторы запросов отключены.
      *
      * TODO(TPR-01): BLOCKED: controlled Tor end-to-end + resolver guard and outage denial must pass; local SOCKS tests alone are insufficient.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private lateinit var client: OkHttpClient
 
     /**
-     * Имя пользовательского агента HTTP-клиента.
+     * **Имя пользовательского агента HTTP-клиента.**
      *
      * Читается из `http.agent.name`.
      * Используется в заголовке User-Agent и при разборе `robots.txt`.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private lateinit var agent: String
+    /**
+     * **Трасса операции.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private var trace: TorTrace? = null
 
     /**
-     * Максимальный допустимый размер тела HTTP-ответа в байтах.
+     * **Максимальный допустимый размер тела HTTP-ответа в байтах.**
      *
      * Значение по умолчанию: `65 536 байт`.
      *
      * Допустимый диапазон конфигурации: `1..1 048 576 байт`.
      *
      * Превышение лимита приводит к [IOException].
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private var limit = 65536
+    /**
+     * **Ограничение содержимого форматом HTML.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private var htmlOnly = false
 
     /**
-     * Локальный кеш правил `robots.txt`.
+     * **Локальный кеш правил `robots.txt`.**
      *
      * Ключ: базовый URL вида `scheme://authority`.
      *
@@ -118,14 +168,23 @@ class TorProtocol @JvmOverloads constructor(
      *
      * TPR-02: кеш защищён коротким monitor; загрузки одного origin сериализованы
      * отдельно. Медленный origin не удерживает monitor кеша во время HTTP.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val robots = LinkedHashMap<String, Pair<Long, BaseRobotRules>>()
     // Policy admits at most 16 hosts × HTTP/HTTPS × absent/default explicit port.
     // Keep load locks after cache eviction to preserve one-loader ownership.
+    /**
+     * **Запросы правил доступа.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val robotLoads = HashMap<String, Any>()
 
     /**
-     * Инициализирует сетевой протокол.
+     * **Инициализирует сетевой протокол.**
      *
      * Создаёт [TorPolicy], проверяет HTTP-настройки и формирует
      * экземпляр [OkHttpClient] с фиксированным SOCKS-прокси.
@@ -147,6 +206,8 @@ class TorProtocol @JvmOverloads constructor(
      * TODO(TPR-03): BLOCKED: inject partial prepare failure in a real topology and prove cleanup of every created protocol instance.
      *
      * TODO(TPR-04): BLOCKED: enumerate upstream configuration aliases with negative tests before claiming complete bypass prevention.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun configure(conf: Config): Unit = synchronized(lifecycle) {
         check(!closed) { "Protocol closed" }
@@ -284,7 +345,7 @@ class TorProtocol @JvmOverloads constructor(
     }
 
     /**
-     * Выполняет HTTP(S)-запрос к разрешённому onion-ресурсу.
+     * **Выполняет HTTP(S)-запрос к разрешённому onion-ресурсу.**
      *
      * Алгоритм:
      * 1. Проверяет метаданные запроса через [TorPolicy].
@@ -318,6 +379,8 @@ class TorProtocol @JvmOverloads constructor(
      * TPR-08: Непустой protocol.md.prefix обязателен при configure;
      *  prefix добавляет SimpleFetcherBolt, а не этот протокол.
      * TODO(TPR-08): BLOCKED: execute oversized aggregate-header tests against pinned OkHttp before claiming a header-memory bound.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun getProtocolOutput(
         url: String,
@@ -425,7 +488,7 @@ class TorProtocol @JvmOverloads constructor(
     }
 
     /**
-     * Возвращает правила `robots.txt` для заданного URL.
+     * **Возвращает правила `robots.txt` для заданного URL.**
      *
      * Алгоритм:
      * 1. Проверяет и нормализует URL.
@@ -453,6 +516,8 @@ class TorProtocol @JvmOverloads constructor(
      * TPR-10: Размер ограничен транспортом, явно HTML отклоняется до parser.
      *  Пустой robots и отсутствие подходящей UA-группы допускаются parser.
      * Malformed UTF-8/BOM-selected UTF-16 and parser runtime errors fail closed.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun getRobotRules(url: String): BaseRobotRules {
         if (closed) throw IOException("PROTOCOL_CLOSED")
@@ -472,6 +537,14 @@ class TorProtocol @JvmOverloads constructor(
         }
     }
 
+    /**
+     * **Чтение правил для исходного адреса.**
+     *
+     * @param base базовое значение
+     * @return правила, полученные для указанной базы
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun loadRobotRules(base: String): BaseRobotRules {
         val response = try {
             getProtocolOutput("$base/robots.txt",Metadata())
@@ -531,7 +604,7 @@ class TorProtocol @JvmOverloads constructor(
     }
 
     /**
-     * Освобождает ресурсы сетевого протокола.
+     * **Освобождает ресурсы сетевого протокола.**
      *
      * Если HTTP-клиент был инициализирован:
      * - отменяет активные запросы;
@@ -544,6 +617,9 @@ class TorProtocol @JvmOverloads constructor(
      * и отмена заблокированного SOCKS вызова. Call учитывается до execute,
      * поэтому cleanup отменяет и ещё не зарегистрированный в dispatcher Call.
      * TODO(TPR-11): BLOCKED: real Storm shutdown/partial-prepare test must prove ProtocolFactory ownership; unit cancellation alone is insufficient.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun cleanup() {
         synchronized(lifecycle) {
@@ -563,10 +639,44 @@ class TorProtocol @JvmOverloads constructor(
     }
 }
 
-/** Opt-in fixed-schema diagnostics. No URL path/query, auth, header or exception message. */
-private class TorTrace(private val timeout: Long) {
+/**
+ * **Opt-in fixed-schema diagnostics. No URL path/query, auth, header or exception message.**
+ *
+ * Фиксирует этапы вызова; не доказывает успешную запись в архив.
+ *
+ * @property timeout предельное время ожидания
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
+ */
+private class TorTrace(
+    /**
+     * **Предельное время ожидания.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private val timeout: Long) {
+    /**
+     * **Клиент операции.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val client = ids.incrementAndGet()
+    /**
+     * **Признак отправленного события.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val emitted = java.util.concurrent.atomic.AtomicInteger()
+    /**
+     * **Передача наблюдаемого события.**
+     *
+     * @param fields набор полей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun emit(fields: Map<String, Any>) {
         // Diagnostic output itself is bounded, including concurrent callbacks.
         if (emitted.getAndUpdate { current -> if (current < 256) current + 1 else current } < 256) {
@@ -581,7 +691,22 @@ private class TorTrace(private val timeout: Long) {
             System.err.println("TOR_TRACE " + json.writeValueAsString(record))
         }
     }
+    /**
+     * **Регистрация состояния жизненного цикла.**
+     *
+     * @param event тип события
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     fun lifecycle(event: String) = emit(mapOf("event" to event))
+    /**
+     * **Получатель диагностических событий.**
+     *
+     * @param call контекст вызова
+     * @return наблюдатель событий вызова
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     fun listener(call: Call): EventListener {
         val request = ids.incrementAndGet()
         val started = System.nanoTime()
@@ -589,35 +714,179 @@ private class TorTrace(private val timeout: Long) {
             .digest(call.request().url.host.toByteArray(Charsets.US_ASCII))
             .take(8).joinToString("") { "%02x".format(it.toInt() and 255) }
         return object : EventListener() {
+            /**
+             * **Признак соединения.**
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             @Volatile private var connected = false
+            /**
+             * **Формирование записи о событии.**
+             *
+             * @param name имя
+             * @param extra дополнительные данные
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             private fun event(name: String, extra: Map<String, Any> = emptyMap()) = emit(
                 mapOf("event" to name, "request" to request, "host_hash" to hostHash,
                     "elapsed_ms" to (System.nanoTime() - started) / 1_000_000) + extra)
+            /**
+             * **Начало транспортного вызова.**
+             *
+             * @param call контекст вызова
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun callStart(call: Call) = event("call_start")
+            /**
+             * **Начало подключения.**
+             *
+             * @param call контекст вызова
+             * @param address адрес узла
+             * @param proxy прокси соединения
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun connectStart(call: Call, address: InetSocketAddress, proxy: Proxy) {
                 connected = true
                 // OkHttp's callback encompasses TCP and native JDK SOCKS negotiation;
                 // it cannot distinguish greeting/authentication/CONNECT reply reads.
                 event("socks_connect_start", mapOf("proxy_type" to proxy.type().name))
             }
+            /**
+             * **Завершение подключения.**
+             *
+             * @param call контекст вызова
+             * @param address адрес узла
+             * @param proxy прокси соединения
+             * @param protocol протокол вызова
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun connectEnd(call: Call, address: InetSocketAddress, proxy: Proxy, protocol: okhttp3.Protocol?) = event("socks_connect_end")
+            /**
+             * **Ошибка подключения.**
+             *
+             * @param call контекст вызова
+             * @param address адрес узла
+             * @param proxy прокси соединения
+             * @param protocol протокол вызова
+             * @param ioe причина сбоя
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun connectFailed(call: Call, address: InetSocketAddress, proxy: Proxy, protocol: okhttp3.Protocol?, ioe: IOException) =
                 event("socks_connect_failed", mapOf("error_type" to ioe.javaClass.simpleName))
+            /**
+             * **Начало защищённого соединения.**
+             *
+             * @param call контекст вызова
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun secureConnectStart(call: Call) = event("tls_start")
+            /**
+             * **Завершение согласования защищённого соединения.**
+             *
+             * @param call контекст вызова
+             * @param handshake сведения согласования TLS
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun secureConnectEnd(call: Call, handshake: okhttp3.Handshake?) = event("tls_end")
+            /**
+             * **Получение соединения для запроса.**
+             *
+             * @param call контекст вызова
+             * @param connection переданное соединение
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun connectionAcquired(call: Call, connection: Connection) = event("connection_acquired",
                 mapOf("new_connection" to connected, "connection" to System.identityHashCode(connection)))
+            /**
+             * **Освобождение соединения после использования.**
+             *
+             * @param call контекст вызова
+             * @param connection переданное соединение
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun connectionReleased(call: Call, connection: Connection) = event("connection_released")
+            /**
+             * **Начало передачи заголовков.**
+             *
+             * @param call контекст вызова
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun requestHeadersStart(call: Call) = event("request_headers_start")
+            /**
+             * **Начало чтения заголовков ответа.**
+             *
+             * @param call контекст вызова
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun responseHeadersStart(call: Call) = event("response_headers_start")
+            /**
+             * **Штатное завершение транспортного вызова.**
+             *
+             * @param call контекст вызова
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun callEnd(call: Call) = event("call_end")
+            /**
+             * **Отказ транспортного вызова.**
+             *
+             * @param call контекст вызова
+             * @param ioe причина сбоя
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun callFailed(call: Call, ioe: IOException) = event("call_failed", mapOf("error_type" to ioe.javaClass.simpleName))
+            /**
+             * **Регистрация отмены вызова.**
+             *
+             * @param call контекст вызова
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun canceled(call: Call) = event("canceled")
         }
     }
+    /**
+     * **Общие параметры и операции типа.**
+     *
+     * Объединяет объявления на уровне типа TorTrace; данные отдельных экземпляров здесь не создаются.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     companion object {
+        /**
+         * **Идентификатор экземпляра JVM.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private val jvm = java.util.UUID.randomUUID().toString()
+        /**
+         * **Последовательность идентификаторов.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private val ids = java.util.concurrent.atomic.AtomicLong()
+        /**
+         * **Кодек JSON.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private val json = com.fasterxml.jackson.databind.ObjectMapper()
     }
 }

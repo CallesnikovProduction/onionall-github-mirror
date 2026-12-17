@@ -14,18 +14,19 @@ import picocli.CommandLine.Parameters
 import picocli.CommandLine.ParentCommand
 
 /**
- * **Назначение:** Объединить ограниченные research-команды над существующими планами и Frontier.
+ * **Объединить ограниченные research-команды над существующими планами и Frontier.**
  *
  * Основные обязанности:
  * - Связать legacy research ID с plan ID, а M6 session — с отдельными immutable child plans.
  * - Получать существующие Java-сервисы через [Backend]: Kotlin компилируется первым.
+ * Передаёт параметры в прикладной процесс; не утверждает цели автоматически.
  *
  * @property backend Адаптер существующих сервисов и вывода CLI.
  * @property workflow Необязательный workflow research-сессий.
- *
- * @author Stephan Kolesnikov
  * @author GPT-6 Astra
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 @Command(
     name = "research",
@@ -53,127 +54,190 @@ import picocli.CommandLine.ParentCommand
     ]
 )
 class ResearchCommands @JvmOverloads constructor(
+    /**
+     * **Реализация прикладных операций.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val backend: Backend,
+    /**
+     * **Процесс обработки сессии.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val workflow: ResearchWorkflow? = null
 ) : Callable<Int> {
 
     /**
-     * **Назначение:** Вернуть подключённый research workflow или отклонить вызов при его отсутствии.
+     * **Вернуть подключённый research workflow или отклонить вызов при его отсутствии.**
      *
-     * @author Stephan Kolesnikov
+     * @return интерфейс управления сессиями
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun sessions(): ResearchWorkflow = requireNotNull(workflow) { "Research session backend unavailable" }
 
     /**
-     * **Назначение:** Определить, существует ли идентификатор в подключённом workflow сессий.
+     * **Определить, существует ли идентификатор в подключённом workflow сессий.**
      *
-     * @author Stephan Kolesnikov
+     * @param id идентификатор
+     * @return результат проверки «определить, существует ли идентификатор в подключённом workflow сессий»
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun isSession(id: String): Boolean = workflow?.exists(id) == true
 
     /**
-     * **Назначение:** Изолировать Kotlin CLI от Java-сервисов через узкую границу компиляции.
+     * **Изолировать Kotlin CLI от Java-сервисов через узкую границу компиляции.**
      *
      * Реализация делегирует вызовы существующим Java services.
+     * Передаёт параметры в прикладной процесс; не утверждает цели автоматически.
      *
-     * @author Stephan Kolesnikov
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     interface Backend {
 
         /**
-         * **Назначение:** Создать и сохранить план для URL с переданными ограничениями глубины и страниц.
+         * **Создать и сохранить план для URL с переданными ограничениями глубины и страниц.**
          *
-         * @author Stephan Kolesnikov
+         * @param url адрес записи
+         * @param depth глубина относительно источника
+         * @param pages предел числа страниц
+         * @return подготовленные параметры плана
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun plan(url: String, depth: Int, pages: Int): Map<String, Any?>
 
         /**
-         * **Назначение:** Прочитать существующий план по его идентификатору.
+         * **Прочитать существующий план по его идентификатору.**
          *
-         * @author Stephan Kolesnikov
+         * @param id идентификатор
+         * @return ранее созданный план
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun existing(id: String): Map<String, Any?>
 
         /**
-         * **Назначение:** Одобрить сохранённый план по его идентификатору.
+         * **Одобрить сохранённый план по его идентификатору.**
          *
-         * @author Stephan Kolesnikov
+         * @param id идентификатор
+         * @return сведения об утверждённом плане
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun approve(id: String): Map<String, Any?>
 
         /**
-         * **Назначение:** Запустить план через существующие сервисы с runtime descriptor и capability-файлом.
+         * **Запустить план через существующие сервисы с runtime descriptor и capability-файлом.**
          *
-         * @author Stephan Kolesnikov
+         * @param id идентификатор
+         * @param runtime описание среды запуска
+         * @param token файл полномочий
+         * @return сведения о результате запуска
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun start(id: String, runtime: Path, token: Path): Map<String, Any?>
 
         /**
-         * **Назначение:** Получить состояние плана с доступными runtime-наблюдениями; сервис может сохранять reconciliation.
+         * **Получить состояние плана с доступными runtime-наблюдениями; сервис может сохранять reconciliation.**
          *
-         * @author Stephan Kolesnikov
+         * @param id идентификатор
+         * @param runtime описание среды запуска
+         * @param token файл полномочий
+         * @return статус задания и доступные наблюдения
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun status(id: String, runtime: Path?, token: Path?): Map<String, Any?>
 
         /**
-         * **Назначение:** Получить архивные страницы указанного плана.
+         * **Получить архивные страницы указанного плана.**
          *
-         * @author Stephan Kolesnikov
+         * @param id идентификатор
+         * @return ограниченная выборка страниц
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun pages(id: String): Map<String, Any?>
 
         /**
-         * **Назначение:** Получить наблюдавшиеся ссылки указанного плана.
+         * **Получить наблюдавшиеся ссылки указанного плана.**
          *
-         * @author Stephan Kolesnikov
+         * @param id идентификатор
+         * @return известные связи между записями
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun links(id: String): Map<String, Any?>
 
         /**
-         * **Назначение:** Найти архивные страницы по запросу с необязательными фильтрами job и host.
+         * **Найти архивные страницы по запросу с необязательными фильтрами job и host.**
          *
-         * @author Stephan Kolesnikov
+         * @param query поисковый запрос
+         * @param id идентификатор
+         * @param host имя узла
+         * @param limit предельное количество элементов
+         * @return результаты поиска по заданным условиям
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun search(query: String, id: String?, host: String?, limit: Int): Map<String, Any?>
 
-        /** Finds the latest verified archive projection by its stored page ID. */
+        /**
+         * **Finds the latest verified archive projection by its stored page ID.**
+         *
+         * @param pageId идентификатор страницы или документа
+         * @return данные документа для выбранного снимка
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun document(pageId: String): Map<String, Any?>
 
         /**
-         * **Назначение:** Передать структурированный результат подключённому механизму вывода CLI.
+         * **Передать структурированный результат подключённому механизму вывода CLI.**
          *
-         * @author Stephan Kolesnikov
+         * @param value передаваемое значение
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun print(value: Map<String, Any?>)
     }
 
     /**
-     * **Назначение:** Вывести доступные подкоманды и признак обязательного одобрения.
+     * **Вывести доступные подкоманды и признак обязательного одобрения.**
      *
-     * @author Stephan Kolesnikov
+     * @return код завершения команды
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun call(): Int {
         backend.print(
@@ -204,10 +268,13 @@ class ResearchCommands @JvmOverloads constructor(
     }
 
     /**
-     * **Назначение:** Создать ограниченный план для одного URL или выбранных источников сессии без запуска crawl.
+     * **Создать ограниченный план для одного URL или выбранных источников сессии без запуска crawl.**
      *
-     * @author Stephan Kolesnikov
+     * Связывает параметры Picocli с обработчиком; не обращается напрямую к JDBC или RocksDB.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "plan",
@@ -217,73 +284,82 @@ class ResearchCommands @JvmOverloads constructor(
     class Plan : Callable<Int> {
 
         /**
-         * **Назначение:** Получить родительскую команду, назначенную Picocli.
+         * **Получить родительскую команду, назначенную Picocli.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @ParentCommand
         lateinit var parent: ResearchCommands
 
         /**
-         * **Назначение:** Задать исходный URL для создания плана.
+         * **Задать исходный URL для создания плана.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--url"])
         var url: String? = null
 
         /**
-         * **Назначение:** Выбрать сессию вместо отдельного URL или legacy-плана.
+         * **Выбрать сессию вместо отдельного URL или legacy-плана.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--session"])
         var session: String? = null
 
         /**
-         * **Назначение:** Ограничить число страниц в каждом дочернем плане сессии.
+         * **Ограничить число страниц в каждом дочернем плане сессии.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--pages-per-seed"], defaultValue = "5")
         var perSeed = 5
 
         /**
-         * **Назначение:** Задать общий бюджет страниц для планирования сессии.
+         * **Задать общий бюджет страниц для планирования сессии.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--global-pages"], defaultValue = "100")
         var globalPages = 100
 
         /**
-         * **Назначение:** Задать глубину создаваемого плана в пределах выбранного workflow.
+         * **Задать глубину создаваемого плана в пределах выбранного workflow.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--depth"], defaultValue = "2")
         var depth = 2
 
         /**
-         * **Назначение:** Ограничить число страниц создаваемого плана.
+         * **Ограничить число страниц создаваемого плана.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--max-pages"], defaultValue = "20")
         var pages = 20
 
         /**
-         * **Назначение:** Проверить выбор URL или сессии, сохранить план и вывести результат.
+         * **Проверить выбор URL или сессии, сохранить план и вывести результат.**
          *
-         * @author Stephan Kolesnikov
+         * @return код завершения команды
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         override fun call(): Int {
             require((url == null) != (session == null)) { "Choose --url or --session" }
@@ -304,10 +380,13 @@ class ResearchCommands @JvmOverloads constructor(
     }
 
     /**
-     * **Назначение:** Запустить план или сессию через существующий workflow с проверкой явного одобрения.
+     * **Запустить план или сессию через существующий workflow с проверкой явного одобрения.**
      *
-     * @author Stephan Kolesnikov
+     * Передаёт параметры в прикладной процесс; не утверждает цели автоматически.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "run",
@@ -317,100 +396,112 @@ class ResearchCommands @JvmOverloads constructor(
     class Run : Callable<Int> {
 
         /**
-         * **Назначение:** Получить родительскую команду, назначенную Picocli.
+         * **Получить родительскую команду, назначенную Picocli.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @ParentCommand
         lateinit var parent: ResearchCommands
 
         /**
-         * **Назначение:** Указать идентификатор legacy-плана для запуска.
+         * **Указать идентификатор legacy-плана для запуска.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--plan"])
         var id: String? = null
 
         /**
-         * **Назначение:** Выбрать сессию вместо отдельного URL или legacy-плана.
+         * **Выбрать сессию вместо отдельного URL или legacy-плана.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--session"])
         var session: String? = null
 
         /**
-         * **Назначение:** Ограничить общее время исполнения сессии в секундах.
+         * **Ограничить общее время исполнения сессии в секундах.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--total-seconds"], defaultValue = "600")
         var totalSeconds = 600
 
         /**
-         * **Назначение:** Задать продолжительность одного интервала исполнения сессии в секундах.
+         * **Задать продолжительность одного интервала исполнения сессии в секундах.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--slice-seconds"], defaultValue = "45")
         var sliceSeconds = 45
 
         /**
-         * **Назначение:** Задать timeout сетевого запроса сессии в миллисекундах.
+         * **Задать timeout сетевого запроса сессии в миллисекундах.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--request-timeout-ms"], defaultValue = "30000")
         var requestTimeout = 30000
 
         /**
-         * **Назначение:** Запросить продолжение исполнения существующей сессии.
+         * **Запросить продолжение исполнения существующей сессии.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--resume"])
         var resume = false
 
         /**
-         * **Назначение:** Разрешить явное одобрение сохранённого scope перед запуском.
+         * **Разрешить явное одобрение сохранённого scope перед запуском.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--approve"])
         var approve = false
 
         /**
-         * **Назначение:** Указать путь к существующему runtime descriptor.
+         * **Указать путь к существующему runtime descriptor.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--runtime"], required = true)
         lateinit var runtime: Path
 
         /**
-         * **Назначение:** Указать путь к файлу capability для обращения к Admission/Frontier.
+         * **Указать путь к файлу capability для обращения к Admission/Frontier.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--admission-token-file"], required = true)
         lateinit var token: Path
 
         /**
-         * **Назначение:** Проверить scope и одобрение, запустить исполнение и вывести результат.
+         * **Проверить scope и одобрение, запустить исполнение и вывести результат.**
          *
-         * @author Stephan Kolesnikov
+         * @return код завершения команды
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         override fun call(): Int {
             require((id == null) != (session == null)) { "Choose --plan or --session" }
@@ -445,10 +536,13 @@ class ResearchCommands @JvmOverloads constructor(
     }
 
     /**
-     * **Назначение:** Показать состояние, архивные страницы, ссылки и ограниченные метрики исследования.
+     * **Показать состояние, архивные страницы, ссылки и ограниченные метрики исследования.**
      *
-     * @author Stephan Kolesnikov
+     * Передаёт параметры в прикладной процесс; не утверждает цели автоматически.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "results",
@@ -458,46 +552,52 @@ class ResearchCommands @JvmOverloads constructor(
     class Results : Callable<Int> {
 
         /**
-         * **Назначение:** Получить родительскую команду, назначенную Picocli.
+         * **Получить родительскую команду, назначенную Picocli.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @ParentCommand
         lateinit var parent: ResearchCommands
 
         /**
-         * **Назначение:** Указать идентификатор research-плана или сессии.
+         * **Указать идентификатор research-плана или сессии.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Parameters(index = "0")
         lateinit var id: String
 
         /**
-         * **Назначение:** Указать путь к существующему runtime descriptor.
+         * **Указать путь к существующему runtime descriptor.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--runtime"])
         var runtime: Path? = null
 
         /**
-         * **Назначение:** Указать путь к файлу capability для обращения к Admission/Frontier.
+         * **Указать путь к файлу capability для обращения к Admission/Frontier.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--admission-token-file"])
         var token: Path? = null
 
         /**
-         * **Назначение:** Собрать и вывести результаты сессии либо наблюдения и метрики legacy-плана.
+         * **Собрать и вывести результаты сессии либо наблюдения и метрики legacy-плана.**
          *
-         * @author Stephan Kolesnikov
+         * @return код завершения команды
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         override fun call(): Int {
             if (parent.isSession(id)) {
@@ -539,10 +639,13 @@ class ResearchCommands @JvmOverloads constructor(
     }
 
     /**
-     * **Назначение:** Показать наблюдавшиеся ссылки и результаты admission.
+     * **Показать наблюдавшиеся ссылки и результаты admission.**
      *
-     * @author Stephan Kolesnikov
+     * Передаёт параметры в прикладной процесс; не утверждает цели автоматически.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "links",
@@ -552,28 +655,32 @@ class ResearchCommands @JvmOverloads constructor(
     class Links : Callable<Int> {
 
         /**
-         * **Назначение:** Получить родительскую команду, назначенную Picocli.
+         * **Получить родительскую команду, назначенную Picocli.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @ParentCommand
         lateinit var parent: ResearchCommands
 
         /**
-         * **Назначение:** Указать идентификатор research-плана или сессии.
+         * **Указать идентификатор research-плана или сессии.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Parameters(index = "0")
         lateinit var id: String
 
         /**
-         * **Назначение:** Вывести сохранённые ссылки с признаком возможного усечения.
+         * **Вывести сохранённые ссылки с признаком возможного усечения.**
          *
-         * @author Stephan Kolesnikov
+         * @return код завершения команды
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         override fun call(): Int {
             if (parent.isSession(id)) {
@@ -593,10 +700,13 @@ class ResearchCommands @JvmOverloads constructor(
     }
 
     /**
-     * **Назначение:** Показать кандидаты файловых ссылок без скачивания бинарных данных.
+     * **Показать кандидаты файловых ссылок без скачивания бинарных данных.**
      *
-     * @author Stephan Kolesnikov
+     * Передаёт параметры в прикладной процесс; не утверждает цели автоматически.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "files",
@@ -606,28 +716,32 @@ class ResearchCommands @JvmOverloads constructor(
     class Files : Callable<Int> {
 
         /**
-         * **Назначение:** Получить родительскую команду, назначенную Picocli.
+         * **Получить родительскую команду, назначенную Picocli.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @ParentCommand
         lateinit var parent: ResearchCommands
 
         /**
-         * **Назначение:** Указать идентификатор research-плана или сессии.
+         * **Указать идентификатор research-плана или сессии.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Parameters(index = "0")
         lateinit var id: String
 
         /**
-         * **Назначение:** Вывести метаданные файловых кандидатов без загрузки файлов.
+         * **Вывести метаданные файловых кандидатов без загрузки файлов.**
          *
-         * @author Stephan Kolesnikov
+         * @return код завершения команды
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         override fun call(): Int {
             if (parent.isSession(id)) {
@@ -653,10 +767,13 @@ class ResearchCommands @JvmOverloads constructor(
     }
 
     /**
-     * **Назначение:** Выполнить локальный поиск по URL, заголовку и тексту архивных страниц.
+     * **Выполнить локальный поиск по URL, заголовку и тексту архивных страниц.**
      *
-     * @author Stephan Kolesnikov
+     * Передаёт параметры в прикладной процесс; не утверждает цели автоматически.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "search",
@@ -666,64 +783,72 @@ class ResearchCommands @JvmOverloads constructor(
     class Search : Callable<Int> {
 
         /**
-         * **Назначение:** Получить родительскую команду, назначенную Picocli.
+         * **Получить родительскую команду, назначенную Picocli.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @ParentCommand
         lateinit var parent: ResearchCommands
 
         /**
-         * **Назначение:** Задать поисковый запрос для выбранного источника поиска.
+         * **Задать поисковый запрос для выбранного источника поиска.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--query"], required = true)
         lateinit var query: String
 
         /**
-         * **Назначение:** Ограничить локальный поиск указанным crawl job.
+         * **Ограничить локальный поиск указанным crawl job.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--job"])
         var job: String? = null
 
         /**
-         * **Назначение:** Ограничить локальный поиск точным host.
+         * **Ограничить локальный поиск точным host.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--host"])
         var host: String? = null
 
         /**
-         * **Назначение:** Ограничить число возвращаемых результатов поиска.
+         * **Ограничить число возвращаемых результатов поиска.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--limit"], defaultValue = "20")
         var limit = 20
 
         /**
-         * **Назначение:** Выбрать поддерживаемый источник поиска.
+         * **Выбрать поддерживаемый источник поиска.**
          *
-         * @author Stephan Kolesnikov
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Option(names = ["--provider"], defaultValue = "local")
         lateinit var provider: String
 
         /**
-         * **Назначение:** Проверить локальный provider и вывести результаты архивного поиска.
+         * **Проверить локальный provider и вывести результаты архивного поиска.**
          *
-         * @author Stephan Kolesnikov
+         * @return код завершения команды
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         override fun call(): Int {
             require(provider == "local") {
@@ -738,11 +863,15 @@ class ResearchCommands @JvmOverloads constructor(
     }
 
     /**
-     * Reads the current verified document projection after a local search.
+     * **Reads the current verified document projection after a local search.**
+     *
      * An expected snapshot prevents silently citing a newer archive revision.
+     * Передаёт параметры в прикладной процесс; не утверждает цели автоматически.
      *
      * @author Стефан Колесников
      * @author GPT-6.2 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "document",
@@ -750,18 +879,49 @@ class ResearchCommands @JvmOverloads constructor(
         description = ["Read a bounded document from a verified local archive snapshot."]
     )
     class Document : Callable<Int> {
+        /**
+         * **Родительская команда.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @ParentCommand
         lateinit var parent: ResearchCommands
 
+        /**
+         * **Идентификатор страницы или документа.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Parameters(index = "0", paramLabel = "PAGE")
         lateinit var pageId: String
 
+        /**
+         * **Идентификатор версии.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Option(names = ["--snapshot"], description = ["Require this exact current snapshot ID."])
         var expectedSnapshot: String? = null
 
+        /**
+         * **Предел длины текста.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Option(names = ["--max-chars"], defaultValue = "16000", description = ["Limit Markdown to 1..65536 Unicode code points."])
         var maxChars: Int = 16000
 
+        /**
+         * **Выполнение выбранной команды CLI.**
+         *
+         * @return код завершения команды
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         override fun call(): Int {
             require(maxChars in 1..65_536) { "Document character limit must be between 1 and 65536" }
             val document = parent.backend.document(pageId)
@@ -787,11 +947,15 @@ class ResearchCommands @JvmOverloads constructor(
     }
 
     /**
-     * Finds a bounded evidence path through one stored archive graph.
+     * **Finds a bounded evidence path through one stored archive graph.**
+     *
      * This read never starts traversal, admission or a worker.
+     * Передаёт параметры в прикладной процесс; не утверждает цели автоматически.
      *
      * @author Стефан Колесников
      * @author GPT-6.2 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "route",
@@ -799,21 +963,58 @@ class ResearchCommands @JvmOverloads constructor(
         description = ["Find a route between two pages in one stored research graph."]
     )
     class Route : Callable<Int> {
+        /**
+         * **Родительская команда.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @ParentCommand
         lateinit var parent: ResearchCommands
 
+        /**
+         * **Задание.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Option(names = ["--job"], required = true)
         lateinit var job: String
 
+        /**
+         * **Исходная точка.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Option(names = ["--from"], required = true)
         lateinit var from: String
 
+        /**
+         * **Конечная точка.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Option(names = ["--to"], required = true)
         lateinit var to: String
 
+        /**
+         * **Предел переходов.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Option(names = ["--max-hops"], defaultValue = "4")
         var maxHops: Int = 4
 
+        /**
+         * **Выполнение выбранной команды CLI.**
+         *
+         * @return код завершения команды
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         override fun call(): Int {
             require(maxHops in 0..100) { "Route hop limit must be between 0 and 100" }
             val backend = parent.backend
@@ -823,10 +1024,14 @@ class ResearchCommands @JvmOverloads constructor(
     }
 
     /**
-     * Validates local batch intents without submitting research or authorizing sources.
+     * **Validates local batch intents without submitting research or authorizing sources.**
+     *
+     * Передаёт параметры в прикладной процесс; не утверждает цели автоматически.
      *
      * @author Стефан Колесников
      * @author GPT-6.2 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Command(
         name = "batch",
@@ -835,22 +1040,62 @@ class ResearchCommands @JvmOverloads constructor(
         subcommands = [Batch.Validate::class]
     )
     class Batch : Callable<Int> {
+        /**
+         * **Родительская команда.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @ParentCommand
         lateinit var parent: ResearchCommands
 
+        /**
+         * **Выполнение выбранной команды CLI.**
+         *
+         * @return код завершения команды
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         override fun call(): Int {
             parent.backend.print(mapOf("commands" to listOf("validate")))
             return 0
         }
 
+        /**
+         * **Команда проверки пакета.**
+         *
+         * Связывает параметры Picocli с обработчиком; не обращается напрямую к JDBC или RocksDB.
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Command(name = "validate", mixinStandardHelpOptions = true)
         class Validate : Callable<Int> {
+            /**
+             * **Пакет входных данных.**
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             @ParentCommand
             lateinit var batch: Batch
 
+            /**
+             * **Путь к данным.**
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             @Parameters(index = "0", paramLabel = "MANIFEST")
             lateinit var path: Path
 
+            /**
+             * **Выполнение выбранной команды CLI.**
+             *
+             * @return код завершения команды
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun call(): Int {
                 require(NioFiles.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
                     "Batch manifest must be a regular local file"
@@ -865,18 +1110,25 @@ class ResearchCommands @JvmOverloads constructor(
     }
 
     /**
-     * **Назначение:** Сгруппировать общие служебные механизмы команд.
+     * **Сгруппировать общие служебные механизмы команд.**
      *
-     * @author Stephan Kolesnikov
+     * Объединяет объявления на уровне типа ResearchCommands; данные отдельных экземпляров здесь не создаются.
+     *
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     companion object {
 
         /**
-         * **Назначение:** Прочитать список строк из поля документа с ожидаемой структурой.
+         * **Прочитать список строк из поля документа с ожидаемой структурой.**
          *
-         * @author Stephan Kolesnikov
+         * @param document версия документа
+         * @param key ключ записи
+         * @return строки ограниченной выборки
          * @author GPT-6.1 Sol
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Suppress("UNCHECKED_CAST")
         private fun rows(document: Map<String, Any?>, key: String): List<Map<String, Any?>> =

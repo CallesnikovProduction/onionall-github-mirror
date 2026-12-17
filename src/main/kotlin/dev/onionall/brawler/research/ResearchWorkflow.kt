@@ -16,7 +16,7 @@ import kotlinx.coroutines.*
 import org.jsoup.Jsoup
 
 /**
- * Прикладной координатор исследовательских сессий.
+ * **Прикладной координатор исследовательских сессий.**
  *
  * Управляет жизненным циклом Research:
  * 1. Discovery или ручной импорт кандидатов.
@@ -46,12 +46,24 @@ import org.jsoup.Jsoup
  * @see ForumPagination
  * @see ResearchThreads
  * @see ResearchFiles
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 class ResearchWorkflow @JvmOverloads constructor(
+    /**
+     * **Реализация прикладных операций.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val backend: Backend,
+    /**
+     * **Источник результатов.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val provider: ProviderCall = ProviderCall { runtime, query, limit ->
         ResearchTorTransport(runtime).use {
             AhmiaDiscoveryProvider(it).discover(query, limit)
@@ -60,7 +72,7 @@ class ResearchWorkflow @JvmOverloads constructor(
 ) {
 
     /**
-     * Адаптер прикладного workflow к существующим сервисам.
+     * **Адаптер прикладного workflow к существующим сервисам.**
      *
      * Изолирует Kotlin-координатор от конкретных реализаций
      * хранилища Research, Frontier, архивного каталога
@@ -68,29 +80,54 @@ class ResearchWorkflow @JvmOverloads constructor(
      *
      * Реализация обязана обеспечивать соответствующие
      * гарантии хранения, согласованности и авторизации.
+     * Координирует этапы одной сессии; не заменяет решение оператора.
      *
-     * @author Stephan Kolesnikov
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     interface Backend {
 
-        /** Возвращает корневой каталог архивного хранилища. */
+        /**
+         * **Возвращает корневой каталог архивного хранилища.**
+         *
+         * @return путь к каталогу архива
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun archiveRoot(): Path
 
-        /** Создаёт новый документ исследовательской сессии. */
+        /**
+         * **Создаёт новый документ исследовательской сессии.**
+         *
+         * @param document версия документа
+         * @return данные созданной записи
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun create(document: Map<String, Any?>): Map<String, Any?>
 
-        /** Загружает сохранённую исследовательскую сессию. */
+        /**
+         * **Загружает сохранённую исследовательскую сессию.**
+         *
+         * @param id идентификатор
+         * @return загруженное значение для заданного ключа
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun load(id: String): Map<String, Any?>
 
         /**
-         * Сохраняет документ с проверкой ожидаемой revision.
+         * **Сохраняет документ с проверкой ожидаемой revision.**
          *
          * @param id идентификатор сессии.
          * @param revision ожидаемая версия документа.
          * @param document новое содержимое документа.
+         * @return сведения о сохранённой записи
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun save(
@@ -99,17 +136,27 @@ class ResearchWorkflow @JvmOverloads constructor(
             document: Map<String, Any?>
         ): Map<String, Any?>
 
-        /** Проверяет наличие исследовательской сессии. */
+        /**
+         * **Проверяет наличие исследовательской сессии.**
+         *
+         * @param id идентификатор
+         * @return true при наличии указанной записи
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun exists(id: String): Boolean
 
         /**
-         * Создаёт отдельный Frontier-план.
+         * **Создаёт отдельный Frontier-план.**
          *
          * @param url seed URL.
          * @param depth ограничение глубины.
          * @param pages статический лимит страниц.
          * @param provider идентификатор типа плана.
+         * @return подготовленные параметры плана
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun plan(
@@ -119,11 +166,27 @@ class ResearchWorkflow @JvmOverloads constructor(
             provider: String
         ): Map<String, Any?>
 
-        /** Подтверждает конкретный дочерний Frontier-план. */
+        /**
+         * **Подтверждает конкретный дочерний Frontier-план.**
+         *
+         * @param job задание
+         * @return сведения об утверждённом плане
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun approve(job: String): Map<String, Any?>
 
-        /** Запускает worker для подтверждённого плана. */
+        /**
+         * **Запускает worker для подтверждённого плана.**
+         *
+         * @param job задание
+         * @param runtime описание среды запуска
+         * @param token файл полномочий
+         * @return сведения о результате запуска
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun start(
             job: String,
@@ -131,7 +194,16 @@ class ResearchWorkflow @JvmOverloads constructor(
             token: Path
         ): Map<String, Any?>
 
-        /** Читает наблюдаемое состояние Frontier-плана. */
+        /**
+         * **Читает наблюдаемое состояние Frontier-плана.**
+         *
+         * @param job задание
+         * @param runtime описание среды запуска
+         * @param token файл полномочий
+         * @return статус задания и доступные наблюдения
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun status(
             job: String,
@@ -139,48 +211,86 @@ class ResearchWorkflow @JvmOverloads constructor(
             token: Path?
         ): Map<String, Any?>
 
-        /** Возвращает архивные страницы указанного плана. */
+        /**
+         * **Возвращает архивные страницы указанного плана.**
+         *
+         * @param job задание
+         * @return ограниченная выборка страниц
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun pages(job: String): Map<String, Any?>
 
-        /** Возвращает подробные данные архивной страницы. */
+        /**
+         * **Возвращает подробные данные архивной страницы.**
+         *
+         * @param id идентификатор
+         * @return подробности выбранной страницы
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun page(id: String): Map<String, Any?>
 
-        /** Возвращает наблюдаемые ссылки плана. */
+        /**
+         * **Возвращает наблюдаемые ссылки плана.**
+         *
+         * @param job задание
+         * @return известные связи между записями
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun links(job: String): Map<String, Any?>
 
-        /** Возвращает зарегистрированные ошибки плана. */
+        /**
+         * **Возвращает зарегистрированные ошибки плана.**
+         *
+         * @param job задание
+         * @return ограниченная выборка ошибок
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun errors(job: String): Map<String, Any?>
 
-        /** Выводит результат через существующий интерфейс. */
+        /**
+         * **Выводит результат через существующий интерфейс.**
+         *
+         * @param value передаваемое значение
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Throws(Exception::class)
         fun print(value: Map<String, Any?>)
     }
 
     /**
-     * Функциональный адаптер вызова поискового провайдера.
+     * **Функциональный адаптер вызова поискового провайдера.**
      *
      * Позволяет отделить управление сессией от конкретного
      * транспорта и использовать тестовую реализацию Discovery.
      *
      * Стандартная реализация создаёт ResearchTorTransport
      * и AhmiaDiscoveryProvider.
+     * Координирует этапы одной сессии; не заменяет решение оператора.
      *
-     * @author Stephan Kolesnikov
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun interface ProviderCall {
 
         /**
-         * Выполняет ограниченный поиск кандидатов.
+         * **Выполняет ограниченный поиск кандидатов.**
          *
          * @param runtime конфигурация транспортного runtime.
          * @param query поисковый запрос.
          * @param limit максимальное число кандидатов.
          * @return результат Discovery.
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Throws(Exception::class)
         fun discover(
@@ -190,18 +300,37 @@ class ResearchWorkflow @JvmOverloads constructor(
         ): DiscoveryBatch
     }
 
-    /** Проверяет существование сессии через Backend. */
+    /**
+     * **Проверяет существование сессии через Backend.**
+     *
+     * @param id идентификатор
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     fun exists(id: String) = backend.exists(id)
 
-    /** Делегирует вывод результата прикладному Backend. */
+    /**
+     * **Делегирует вывод результата прикладному Backend.**
+     *
+     * @param value передаваемое значение
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     fun print(value: Map<String, Any?>) = backend.print(value)
 
-    /** Загружает текущее сохранённое состояние сессии. */
+    /**
+     * **Загружает текущее сохранённое состояние сессии.**
+     *
+     * @param id идентификатор
+     * @return сохранённая сессия
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     fun session(id: String): Map<String, Any?> =
         backend.load(id)
 
     /**
-     * Создаёт исследовательскую сессию и выполняет Discovery.
+     * **Создаёт исследовательскую сессию и выполняет Discovery.**
      *
      * Требует непустой запрос длиной не более 256 символов
      * и limit в диапазоне 1..20.
@@ -219,6 +348,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param limit максимальное число кандидатов.
      * @param runtime путь к конфигурации транспорта.
      * @return сохранённый документ Research Session.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(Exception::class)
     fun discover(
@@ -280,7 +411,7 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
-     * Создаёт сессию из вручную предоставленных onion URL.
+     * **Создаёт сессию из вручную предоставленных onion URL.**
      *
      * Нормализует адреса, удаляет дубликаты и формирует
      * кандидатов с provider="manual".
@@ -291,6 +422,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param urls список от 1 до 20 исходных адресов.
      * @param label описание исследовательской сессии.
      * @return созданный документ сессии.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(Exception::class)
     fun importSeeds(
@@ -335,7 +468,7 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
-     * Изменяет выбор кандидатов до планирования.
+     * **Изменяет выбор кандидатов до планирования.**
      *
      * Проверяет существование всех переданных candidate ID.
      *
@@ -353,6 +486,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param all выбрать все доступные кандидаты.
      * @param exclude кандидаты, исключаемые из выбора.
      * @return обновлённый документ сессии.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(Exception::class)
     fun select(
@@ -406,7 +541,7 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
-     * Фиксирует неизменяемые лимиты и создаёт child plans.
+     * **Фиксирует неизменяемые лимиты и создаёт child plans.**
      *
      * Каждый выбранный кандидат получает собственный
      * Frontier-план с отдельным page cap.
@@ -431,6 +566,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param pagesPerSeed лимит страниц на seed.
      * @param globalPages общий статический page budget.
      * @return сессия после подготовки планов.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(Exception::class)
     fun plan(
@@ -500,7 +637,7 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
-     * Создаёт отсутствующие дочерние Frontier-планы.
+     * **Создаёт отсутствующие дочерние Frontier-планы.**
      *
      * Для каждого выбранного кандидата проверяет,
      * существует ли seed с тем же candidate_id.
@@ -512,6 +649,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      *
      * @param initial сохранённая сессия в процессе planning.
      * @return обновлённая сессия.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun prepareJobs(
         initial: Map<String, Any?>
@@ -569,7 +708,7 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
-     * Создаёт отдельную сессию захвата форумной темы.
+     * **Создаёт отдельную сессию захвата форумной темы.**
      *
      * Использует один seed и лимит от 1 до 5 страниц.
      * Глубина плана равна maxPages - 1 и предназначена
@@ -587,6 +726,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param url исходный URL форумной темы.
      * @param maxPages максимальное число страниц темы.
      * @return запланированная Research Session.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun threadPlan(
         url: String,
@@ -633,7 +774,7 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
-     * Подтверждает все подготовленные дочерние планы.
+     * **Подтверждает все подготовленные дочерние планы.**
      *
      * Требует предварительного планирования.
      * Если подготовка ещё не завершена, вызывает prepareJobs().
@@ -646,6 +787,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      *
      * @param id идентификатор исследовательской сессии.
      * @return подтверждённая сессия.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(Exception::class)
     fun approve(id: String): Map<String, Any?> {
@@ -679,7 +822,7 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
-     * Выполняет ограниченный по времени запуск child workers.
+     * **Выполняет ограниченный по времени запуск child workers.**
      *
      * Требует:
      * - totalSeconds в диапазоне 30..3600;
@@ -714,6 +857,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param resume разрешить повторную обработку seed.
      *
      * @return агрегированные результаты после запуска.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(Exception::class)
     fun run(
@@ -955,7 +1100,7 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
-     * Собирает результаты Research Session из архивных данных.
+     * **Собирает результаты Research Session из архивных данных.**
      *
      * Для каждого child job:
      * - читает состояние Frontier;
@@ -978,6 +1123,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param runtime runtime descriptor, если доступен.
      * @param token токен для чтения состояния, если требуется.
      * @return агрегированное представление Research Results.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(Exception::class)
     fun results(
@@ -986,12 +1133,30 @@ class ResearchWorkflow @JvmOverloads constructor(
         token: Path?
     ): Map<String, Any?> = results(id, runtime, token, null)
 
-    /** Computes export and readable projections from the same verified versions. */
+    /**
+     * **Computes export and readable projections from the same verified versions.**
+     *
+     * @param id идентификатор
+     * @return сведения о выгруженных данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     internal fun exportResults(id: String): Pair<Map<String, Any?>, List<Map<String, Any?>>> {
         val readable = ArrayList<Map<String, Any?>>()
         return results(id, null, null, readable) to readable
     }
 
+    /**
+     * **Накопленные результаты сессии.**
+     *
+     * @param id идентификатор
+     * @param runtime описание среды запуска
+     * @param token файл полномочий
+     * @param readable читаемое представление
+     * @return собранные результаты
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun results(
         id: String,
         runtime: Path?,
@@ -1117,8 +1282,15 @@ class ResearchWorkflow @JvmOverloads constructor(
                     }
 
         /**
+         * **Подсчёт записей по состояниям.**
+         *
          * Суммирует Frontier-счётчик только при наличии
          * актуальных данных по всем child jobs.
+         *
+         * @param key ключ записи
+         * @return число элементов выборки
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         fun count(key: String): Long? {
 
@@ -1367,6 +1539,8 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
+     * **Сведения о странице.**
+     *
      * Дополняет архивные страницы результатами текстового
      * извлечения через [ForumExtractor].
      *
@@ -1377,6 +1551,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      *
      * @param result результат, содержащий список pages.
      * @return подробные страницы с readable metadata.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     fun pageDetails(
         result: Map<String, Any?>
@@ -1396,6 +1572,15 @@ class ResearchWorkflow @JvmOverloads constructor(
             readableDetails(page, parsed)
         }
 
+    /**
+     * **Читаемое представление сохранённых данных.**
+     *
+     * @param page страница выборки
+     * @param parsed разобранные данные
+     * @return читаемые поля результата
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun readableDetails(page: Map<String, Any?>, parsed: Map<String, Any?>): Map<String, Any?> =
         page + mapOf(
             "readable_text" to parsed["page_text"],
@@ -1405,6 +1590,8 @@ class ResearchWorkflow @JvmOverloads constructor(
         )
 
     /**
+     * **Чтение сведений о странице.**
+     *
      * Загружает полные данные страниц и проверяет
      * согласованность архивных snapshot metadata.
      *
@@ -1416,6 +1603,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param pages записи архивных страниц.
      * @return согласованные подробные записи.
      * @throws IOException при изменении snapshot.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun readPageDetails(
         pages: List<Map<String, Any?>>
@@ -1446,7 +1635,7 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
-     * Обновляет состояние одного дочернего Frontier job.
+     * **Обновляет состояние одного дочернего Frontier job.**
      *
      * Использует patch(), чтобы не перезаписывать
      * весь документ из устаревшей локальной копии.
@@ -1455,6 +1644,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param job идентификатор child job.
      * @param fields обновляемые поля seed.
      * @return обновлённая сессия.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun updateSeed(
         doc: Map<String, Any?>,
@@ -1474,6 +1665,8 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
+     * **Изменение выбранных полей.**
+     *
      * Выполняет частичное обновление Research Session
      * с ограниченным optimistic-concurrency retry.
      *
@@ -1488,6 +1681,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param id идентификатор сессии.
      * @param fields функция построения изменяемых полей.
      * @return сохранённый документ.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun patch(
         id: String,
@@ -1520,7 +1715,7 @@ class ResearchWorkflow @JvmOverloads constructor(
     }
 
     /**
-     * Преобразует исключение в ограниченную категорию ошибки.
+     * **Преобразует исключение в ограниченную категорию ошибки.**
      *
      * Использует message только для заранее известных
      * машинных кодов; иначе возвращает имя класса исключения.
@@ -1530,6 +1725,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      *
      * @param failure исходное исключение.
      * @return код категории ошибки.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun errorCategory(
         failure: Exception
@@ -1545,13 +1742,15 @@ class ResearchWorkflow @JvmOverloads constructor(
     } ?: failure.javaClass.simpleName
 
     /**
-     * Сохраняет полную карту документа с добавлением fields.
+     * **Сохраняет полную карту документа с добавлением fields.**
      *
      * Использует текущую revision документа.
      *
      * @param doc исходная сохранённая сессия.
      * @param fields изменяемые поля.
      * @return новая сохранённая revision.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun save(
         doc: Map<String, Any?>,
@@ -1564,7 +1763,7 @@ class ResearchWorkflow @JvmOverloads constructor(
         )
 
     /**
-     * Формирует начальную структуру Research Session.
+     * **Формирует начальную структуру Research Session.**
      *
      * Создаёт UUID, время создания, пустые collections
      * и начальные флаги жизненного цикла.
@@ -1572,6 +1771,8 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param query исходный запрос или описание импорта.
      * @param provider идентификатор источника.
      * @return базовый документ schema_version=1.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun base(
         query: String,
@@ -1590,15 +1791,21 @@ class ResearchWorkflow @JvmOverloads constructor(
     )
 
     /**
+     * **Общие параметры и операции типа.**
+     *
      * Вспомогательные функции для работы с документами
      * Research и нормализации onion URL.
+     * Не хранит состояние отдельно взятого вызова.
      *
-     * @author Stephan Kolesnikov
      * @author GPT-6.1 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     companion object {
 
         /**
+         * **Список структурированных записей.**
+         *
          * Преобразует динамическое поле документа
          * в список map-записей.
          *
@@ -1608,6 +1815,11 @@ class ResearchWorkflow @JvmOverloads constructor(
          * ВАЖНО:
          * Приведение элементов списка не выполняет
          * глубокую проверку их типов.
+         *
+         * @param value передаваемое значение
+         * @return последовательность структурированных записей
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @Suppress("UNCHECKED_CAST")
         fun maps(
@@ -1618,15 +1830,19 @@ class ResearchWorkflow @JvmOverloads constructor(
                 ?: emptyList()
 
         /**
-         * Извлекает Int из числового значения.
+         * **Извлекает Int из числового значения.**
          *
          * При отсутствии Number возвращает -1.
+         *
+         * @param value передаваемое значение
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         private fun number(value: Any?) =
             (value as? Number)?.toInt() ?: -1
 
         /**
-         * Нормализует URL, требуя действительный onion v3 host.
+         * **Нормализует URL, требуя действительный onion v3 host.**
          *
          * Проверяет длину URL, разбирает URI, валидирует
          * host через TorPolicy.validOnion() и применяет
@@ -1642,6 +1858,8 @@ class ResearchWorkflow @JvmOverloads constructor(
          *
          * @param value исходный onion URL.
          * @return нормализованный URL.
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         fun canonical(value: String): String {
 
@@ -1681,7 +1899,7 @@ class ResearchWorkflow @JvmOverloads constructor(
         }
 
         /**
-         * Загружает JSON-конфигурацию runtime.
+         * **Загружает JSON-конфигурацию runtime.**
          *
          * Требует обычный файл размером не более 32 KiB
          * без следования за symbolic link конечного пути.
@@ -1690,6 +1908,8 @@ class ResearchWorkflow @JvmOverloads constructor(
          *
          * @param path путь к runtime JSON.
          * @return карта конфигурации.
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         private fun runtimeConfig(
             path: Path

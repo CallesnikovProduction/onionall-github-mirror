@@ -8,7 +8,7 @@ import org.apache.stormcrawler.parse.ParseResult
 import org.w3c.dom.DocumentFragment
 
 /**
- * Адаптер Discovery для HTML-парсера Apache StormCrawler.
+ * **Адаптер Discovery для HTML-парсера Apache StormCrawler.**
  *
  * Получает уже извлечённые парсером ссылки, передаёт их в [DiscoveryPlanner]
  * и заменяет исходные outlinks результатами локального планирования.
@@ -31,32 +31,38 @@ import org.w3c.dom.DocumentFragment
  *
  * @see DiscoveryPlanner
  * @see ParseFilter
- *
- * @author Stephan Kolesnikov
  * @author GPT-6 Astra
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 class DiscoveryParseFilter : ParseFilter() {
 
     /**
-     * Планировщик локального Discovery.
+     * **Планировщик локального Discovery.**
      *
      * Инициализируется в [configure], поэтому до конфигурации
      * обращаться к нему нельзя.
      *
      * Его внутренние бюджеты и дедупликация ограничены временем
      * жизни экземпляра и не являются durable state.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private lateinit var planner: DiscoveryPlanner
 
     /**
-     * Jackson mapper для сериализации решений Discovery в JSON.
+     * **Jackson mapper для сериализации решений Discovery в JSON.**
      *
      * Результат сохраняется в metadata исходной страницы.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val KT_DISCOVERYPARSEFILTER_OBJECT_MAPPER = ObjectMapper()
 
     /**
-     * Инициализирует фильтр из конфигурации StormCrawler.
+     * **Инициализирует фильтр из конфигурации StormCrawler.**
      *
      * Проверяет разрешённый режим работы и наличие session ID,
      * после чего создаёт [DiscoveryPlanner] с заданными лимитами.
@@ -69,6 +75,8 @@ class DiscoveryParseFilter : ParseFilter() {
      * не соответствуют обязательным условиям.
      * @throws IllegalStateException если отсутствует числовой лимит
      * или его значение невозможно преобразовать в Int.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun configure(
         conf: MutableMap<String, Any>,
@@ -94,10 +102,15 @@ class DiscoveryParseFilter : ParseFilter() {
         }
 
         /**
-         * Читает обязательное целочисленное значение из конфигурации.
+         * **Читает обязательное целочисленное значение из конфигурации.**
          *
          * Здесь можно менять способ чтения конфигурации, но не следует
          * незаметно подставлять defaults вместо обязательных лимитов.
+         *
+         * @param key ключ записи
+         * @return значение обязательного параметра
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         fun required(key: String): Int =
             conf[key]
@@ -120,14 +133,17 @@ class DiscoveryParseFilter : ParseFilter() {
     }
 
     /**
-     * Указывает StormCrawler, что фильтру не нужен DOM.
+     * **Указывает StormCrawler, что фильтру не нужен DOM.**
      *
      * Используются только готовые outlinks и metadata из ParseResult.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun needsDOM() = false
 
     /**
-     * Обрабатывает ссылки, обнаруженные на исходной HTML-странице.
+     * **Обрабатывает ссылки, обнаруженные на исходной HTML-странице.**
      *
      * Последовательность:
      * 1. Получить metadata исходной страницы.
@@ -145,6 +161,8 @@ class DiscoveryParseFilter : ParseFilter() {
      *
      * @throws IllegalArgumentException если результат исходной
      * страницы отсутствует или depth имеет некорректный формат.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun filter(
         url: String,

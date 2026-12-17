@@ -16,7 +16,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 
 /**
- * Провайдер обнаружения onion-ресурсов через поисковую форму Ahmia.
+ * **Провайдер обнаружения onion-ресурсов через поисковую форму Ahmia.**
  *
  * Выполняет ограниченную поисковую операцию:
  * 1. Загружает главную страницу фиксированного Ahmia onion-сервиса.
@@ -50,30 +50,65 @@ import org.jsoup.nodes.Document
  * @see DiscoveryProvider
  * @see ProviderTransport
  * @see DiscoveryBatch
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 class AhmiaDiscoveryProvider @JvmOverloads constructor(
+    /**
+     * **Транспорт операции.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val transport: ProviderTransport,
+    /**
+     * **Источник времени.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val clock: Clock = Clock.systemUTC()
 ) : DiscoveryProvider {
 
+    /**
+     * **Общие параметры и операции типа.**
+     *
+     * Объединяет объявления на уровне типа AhmiaDiscoveryProvider; данные отдельных экземпляров здесь не создаются.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     companion object {
 
-        /** Фиксированный onion-host поискового провайдера Ahmia. */
+        /**
+         * **Фиксированный onion-host поискового провайдера Ahmia.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         const val HOST =
             "juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion"
 
-        /** Единственная разрешённая исходная точка запросов провайдера. */
+        /**
+         * **Единственная разрешённая исходная точка запросов провайдера.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         const val DEFAULT_ORIGIN = "http://$HOST/"
 
-        /** Максимальный размер одного HTTP-ответа: 1 MiB. */
+        /**
+         * **Максимальный размер одного HTTP-ответа: 1 MiB.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private const val MAX_RESPONSE_BYTES = 1048576
     }
 
     /**
-     * Выполняет один ограниченный поиск через HTML-форму Ahmia.
+     * **Выполняет один ограниченный поиск через HTML-форму Ahmia.**
      *
      * Запрос состоит из загрузки homepage и отправки формы поиска.
      * Все обнаруженные ссылки проверяются до создания кандидатов.
@@ -91,6 +126,8 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
      *   поискового запроса или limit.
      * @throws IOException при ошибке провайдера, некорректной
      *   HTML-форме, недопустимом ответе или отмене операции.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(IOException::class)
     override fun discover(
@@ -328,7 +365,7 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
     }
 
     /**
-     * Получает один ответ от фиксированного поискового провайдера.
+     * **Получает один ответ от фиксированного поискового провайдера.**
      *
      * Проверяет отмену, фактический URL ответа, HTTP status,
      * размер тела и MIME-тип.
@@ -341,6 +378,8 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
      *
      * @throws IOException если нарушен контракт ответа.
      * @throws InterruptedIOException при отмене.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun fetch(url: String): ProviderResponse {
         interrupted()
@@ -383,13 +422,15 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
     }
 
     /**
-     * Преобразует проверенный HTML-ответ в JSoup Document.
+     * **Преобразует проверенный HTML-ответ в JSoup Document.**
      *
      * Base URI позволяет JSoup работать с относительными
      * ссылками в пределах полученного документа.
      *
      * @param response HTML-ответ провайдера.
      * @return разобранный DOM-документ.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun document(response: ProviderResponse): Document =
         Jsoup.parse(
@@ -399,13 +440,15 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
         )
 
     /**
-     * Проверяет точное соответствие URI разрешённому Ahmia origin.
+     * **Проверяет точное соответствие URI разрешённому Ahmia origin.**
      *
      * Требуется HTTP, фиксированный onion-host, отсутствие
      * userinfo и явного порта, а также точный rawAuthority.
      *
      * @param uri проверяемый URI.
      * @return true, если URI принадлежит разрешённому origin.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun sameProvider(uri: URI): Boolean =
         uri.scheme == "http" &&
@@ -415,7 +458,7 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
                 uri.rawAuthority == HOST
 
     /**
-     * Извлекает исходный URL результата из Ahmia redirect-wrapper.
+     * **Извлекает исходный URL результата из Ahmia redirect-wrapper.**
      *
      * Поддерживает обычные прямые ссылки и наблюдаемый формат
      * /search/redirect?redirect_url=...
@@ -433,6 +476,8 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
      * @return извлечённый URL для последующей проверки.
      *
      * @throws IOException при некорректном или неоднозначном href.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun unwrap(value: String): String {
         val raw = value.trim()
@@ -507,7 +552,7 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
     }
 
     /**
-     * Проверяет и нормализует найденный onion URL.
+     * **Проверяет и нормализует найденный onion URL.**
      *
      * Требует допустимый onion v3 host, запрещает userinfo
      * и использует [TorPolicy] для нормализации.
@@ -524,6 +569,8 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
      * @return нормализованный URL кандидата.
      *
      * @throws IOException при нарушении ограничений URL.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun canonical(value: String): String {
         if (value.length > 2048) {
@@ -585,12 +632,19 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
                 (valid.rawQuery?.let { "?$it" } ?: "")
     }
 
-    /** Кодирует значение параметра GET-формы в UTF-8. */
+    /**
+     * **Кодирует значение параметра GET-формы в UTF-8.**
+     *
+     * @param value передаваемое значение
+     * @return закодированная строка запроса
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun encode(value: String): String =
         URLEncoder.encode(value, UTF_8)
 
     /**
-     * Проверяет флаг прерывания текущего потока.
+     * **Проверяет флаг прерывания текущего потока.**
      *
      * Позволяет отменить discovery до/после HTTP-запроса
      * и во время обработки результатов.
@@ -598,6 +652,8 @@ class AhmiaDiscoveryProvider @JvmOverloads constructor(
      * Не заменяет таймауты и отмену внутри транспорта.
      *
      * @throws InterruptedIOException если поток прерван.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun interrupted() {
         if (Thread.currentThread().isInterrupted) {

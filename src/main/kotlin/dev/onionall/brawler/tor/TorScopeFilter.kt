@@ -5,7 +5,7 @@ import org.apache.stormcrawler.Metadata
 import org.apache.stormcrawler.filtering.URLFilter
 
 /**
- * Фильтр URL-адресов для обхода onion-ресурсов через StormCrawler.
+ * **Фильтр URL-адресов для обхода onion-ресурсов через StormCrawler.**
  *
  * Реализует адаптер между механизмом фильтрации ссылок StormCrawler
  * и внутренней политикой безопасности [TorPolicy].
@@ -30,21 +30,25 @@ import org.apache.stormcrawler.filtering.URLFilter
  * - URL исходной страницы не используется при принятии решения.
  * - Перехватываются только исключения типа [java.io.IOException].
  *
- * @author Stephan Kolesnikov
  * @author Codex (gpt-6.1-sol-medium)
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 class TorScopeFilter : URLFilter() {
 
     /**
-     * Политика проверки URL и метаданных.
+     * **Политика проверки URL и метаданных.**
      *
      * Инициализируется методом [configure].
      * До завершения конфигурации использовать фильтр нельзя.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private lateinit var policy: TorPolicy
 
     /**
-     * Инициализирует фильтр на основе конфигурации StormCrawler.
+     * **Инициализирует фильтр на основе конфигурации StormCrawler.**
      *
      * Сначала вызывает конфигурацию родительского [URLFilter],
      * затем создаёт экземпляр [TorPolicy].
@@ -52,6 +56,8 @@ class TorScopeFilter : URLFilter() {
      * @param stormConf общая конфигурация StormCrawler.
      * @param filterParams параметры конкретного URL-фильтра.
      * @param name имя фильтра в конфигурации.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun configure(
         stormConf: MutableMap<String, Any>,
@@ -68,7 +74,7 @@ class TorScopeFilter : URLFilter() {
     }
 
     /**
-     * Проверяет обнаруженный URL на соответствие политике Tor.
+     * **Проверяет обнаруженный URL на соответствие политике Tor.**
      *
      * Если метаданные присутствуют, сначала выполняется их проверка.
      * Затем [TorPolicy.normalize] проверяет и нормализует целевой адрес.
@@ -81,6 +87,8 @@ class TorScopeFilter : URLFilter() {
      *
      * @return нормализованный URL, если он разрешён политикой;
      * `null`, если проверка отклонила адрес через [java.io.IOException].
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     override fun filter(
         source: java.net.URL?,

@@ -10,28 +10,50 @@ import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 /**
- * <b>Lossless UTF-8 document decoding и безопасная research projection.</b>
+ * **Lossless UTF-8 document decoding и безопасная research projection.**
  *
  * Raw bytes сохраняются persistence отдельно. Формат определяется только явным
  * поддерживаемым media type: расширение URL не превращает plain text в Markdown.
  * Link extraction консервативна; source_text остаётся полным источником истины.
  * Здесь нет HTML parser, сетевого доступа или выполнения document content.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 object ArchiveTextDocuments {
+    /**
+     * **Шаблон встроенной ссылки.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val inlineLink = Regex("!?\\[([^]\\n]*)]\\(\\s*(<[^>\\n]+>|[^\\s)]+)(?:\\s+\"[^\"\\n]*\")?\\s*\\)")
+    /**
+     * **Ссылка на источник.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val reference = Regex("(?m)^ {0,3}\\[([^]\\n]+)]:[ \\t]*(<[^>\\n]+>|[^\\s]+)")
+    /**
+     * **Шаблон автоматической ссылки.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val autoLink = Regex("<(https?://[^>\\s]+)>")
 
     /**
-     * Проверяет size, media type, UTF-8 и отсутствие binary controls.
+     * **Проверяет size, media type, UTF-8 и отсутствие binary controls.**
+     *
      * @param url canonical source URL, используется только для разрешения ссылок
      * @param contentType явный text/markdown или text/plain с UTF-8 charset
      * @param bytes исходные bounded bytes, не изменяются
      * @return versioned lossless projection; ссылки не являются admission решениями
      * @throws IOException при неподдерживаемом формате, charset или binary/invalid UTF-8
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic @Throws(IOException::class)
     fun decode(url: String, contentType: String?, bytes: ByteArray): Map<String, Any?> {
@@ -81,6 +103,14 @@ object ArchiveTextDocuments {
             }
             if (fenced == null) prose.append(line).append('\n')
         }
+        /**
+         * **Разбор ссылки из текстового документа.**
+         *
+         * @param raw исходное представление
+         * @param label подпись
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun link(raw: String, label: String) {
             if (links.size >= 100) return
             val href = raw.removeSurrounding("<", ">")
@@ -110,17 +140,49 @@ object ArchiveTextDocuments {
                 else emptyList<String>())
     }
 
-    /** Экранирует raw HTML без исполнения; unsafe link schemes отображаются как literal source. */
+    /**
+     * **Экранирует raw HTML без исполнения; unsafe link schemes отображаются как literal source.**
+     *
+     * @param text текст записи
+     * @param sourceUrl адрес источника
+     * @return текст с нейтрализованными активными ссылками
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @JvmStatic @JvmOverloads
     fun inertMarkdown(text: String, sourceUrl: String? = null): String {
         if (hasUnsupportedDestination(text) || hasAmbiguousCode(text)) return fencedText(text)
         // Escaping angle brackets also makes raw HTML/event handlers inert in Markdown readers.
+        /**
+         * **Экранирование управляющих символов разметки.**
+         *
+         * @param value передаваемое значение
+         * @return экранированное представление текста
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun escape(value: String): String {
             val protected = mutableListOf<String>()
+            /**
+             * **Защита литерального содержимого от интерпретации как разметки.**
+             *
+             * @param value передаваемое значение
+             * @return защищённый фрагмент разметки
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             fun protect(value: String): String {
                 protected += value
                 return "\u0001${protected.lastIndex}\u0002"
             }
+            /**
+             * **Разрешение абсолютного адреса.**
+             *
+             * @param raw исходное представление
+             * @return адрес с учётом заданной базы
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             fun absolute(raw: String): String? = try {
                 if (sourceUrl == null) null else {
                     val target = UriReferences.resolve(sourceUrl, raw.removeSurrounding("<", ">"))
@@ -180,12 +242,26 @@ object ArchiveTextDocuments {
         }
     }
 
-    /** Ambiguous/multiline destinations fail inert; raw source remains complete. */
+    /**
+     * **Ambiguous/multiline destinations fail inert; raw source remains complete.**
+     *
+     * @param text текст записи
+     * @return true, если назначение не поддерживается
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun hasUnsupportedDestination(text: String): Boolean =
         Regex("""(?im)(?:\]\(\s*<?|^ {0,3}\[[^\]\n]+]:\s*<?)([a-z][a-z0-9+.-]*):""")
             .findAll(text).any { it.groupValues[1].lowercase(Locale.ROOT) !in setOf("http", "https") }
 
-    /** CommonMark-incompatible or multiline inline-code tokens use an explicitly literal fallback. */
+    /**
+     * **CommonMark-incompatible or multiline inline-code tokens use an explicitly literal fallback.**
+     *
+     * @param text текст записи
+     * @return true, если границы блока кода неоднозначны
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun hasAmbiguousCode(text: String): Boolean {
         var marker: Char? = null
         var width = 0
@@ -218,7 +294,16 @@ object ArchiveTextDocuments {
         return false
     }
 
-    /** Подбирает fence длиннее любого backtick run: исходный текст не может закрыть блок. */
+    /**
+     * **Подбирает fence длиннее любого backtick run: исходный текст не может закрыть блок.**
+     *
+     * Выбирает ограждение длиннее любой цепочки обратных кавычек в тексте.
+     *
+     * @param text текст записи
+     * @return текст с ограждением, не встречающимся в содержимом
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @JvmStatic
     fun fencedText(text: String): String = LiteralMarkdown.fencedText(text)
 }

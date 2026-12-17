@@ -19,7 +19,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 
 /**
- * Извлекает кандидатов на документы из проверенных архивных HTML-снимков.
+ * **Извлекает кандидатов на документы из проверенных архивных HTML-снимков.**
  *
  * Работает исключительно с локальными данными ArchiveStore:
  * - проверяет расположение и целостность архивного HTML;
@@ -44,50 +44,72 @@ import org.jsoup.nodes.Document
  * @see ResearchThreads
  * @see TorPolicy
  * @see UriReferences
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 object ResearchFiles {
 
     /**
+     * **Предел числа кандидатов.**
+     *
      * Максимальное число уникальных файловых кандидатов,
      * возвращаемых за один вызов [extract].
      *
      * После достижения лимита обработка завершается
      * досрочным возвратом накопленных результатов.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     const val MAX_CANDIDATES = 1000
 
     /**
+     * **Предел объёма HTML в байтах.**
+     *
      * Максимальный размер одного архивного HTML-объекта:
      * 128 KiB.
      *
      * Ограничение применяется при проверке и чтении
      * каждого отдельного архивного объекта.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private const val MAX_HTML_BYTES = 131072
 
     /**
+     * **Расширения имён.**
+     *
      * Расширения файлов, распознаваемые как подсказки
      * о возможном документном формате.
      *
      * Расширение не является подтверждением MIME-типа.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val extensions = setOf("pdf", "epub", "txt", "md", "markdown", "docx", "odt", "rtf")
 
     /**
+     * **Тип содержимого.**
+     *
      * MIME-типы, допускаемые в качестве HTML-подсказок
      * при обнаружении документов.
      *
      * Значения берутся из объявленного атрибута type,
      * а не из фактического HTTP-ответа целевого файла.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val media = setOf("application/pdf", "application/epub+zip", "text/plain", "text/markdown",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/vnd.oasis.opendocument.text", "application/rtf", "text/rtf")
 
     /**
+     * **Чтение проверенного HTML.**
+     *
      * Читает проверенный архивный HTML для последующего
      * извлечения содержимого дискуссии.
      *
@@ -108,6 +130,8 @@ object ResearchFiles {
      * @return байты проверенного архивного объекта.
      * @throws IOException если объект отсутствует,
      *         нарушены ограничения пути, размера или хеша.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic @Throws(IOException::class)
     fun verifiedHtml(page: Map<String, Any?>, archiveRoot: Path): ByteArray {
@@ -117,6 +141,8 @@ object ResearchFiles {
     }
 
     /**
+     * **Разбор переданного документа.**
+     *
      * Извлекает кандидатов на документы из архивных страниц
      * указанной исследовательской сессии.
      *
@@ -155,6 +181,8 @@ object ResearchFiles {
      *         ограниченный [MAX_CANDIDATES].
      * @throws IOException при ошибках проверки идентификаторов,
      *         архивных метаданных или содержимого.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic
     @Throws(IOException::class)
@@ -173,16 +201,65 @@ object ResearchFiles {
         return collector.results()
     }
 
-    /** Accumulates candidates in capture order without retaining documents. */
-    internal class Collector(private val sessionId: String) {
+    /**
+     * **Accumulates candidates in capture order without retaining documents.**
+     *
+     * Управляет локальным представлением; не выдаёт разрешений на обход.
+     *
+     * @property sessionId идентификатор сессии
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    internal class Collector(
+        /**
+         * **Идентификатор сессии.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private val sessionId: String) {
+        /**
+         * **Кандидаты отбора.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private val candidates = LinkedHashMap<String, Map<String, Any?>>()
+        /**
+         * **Достижение предела выборки.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         var full = false
+            /**
+             * **Закрытая запись свойства заполненности.**
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             private set
 
         init { identifier(sessionId) }
 
+        /**
+         * **Накопленные результаты сессии.**
+         *
+         * @return собранные результаты
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun results(): List<Map<String, Any?>> = candidates.values.toList()
 
+        /**
+         * **Добавление записи в локальную выборку.**
+         *
+         * @param row строка данных
+         * @param page страница выборки
+         * @param readDocument функция чтения сохранённого документа
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun add(row: Map<String, Any?>, page: Map<String, Any?>, readDocument: (String) -> Document) {
             if (full) return
             val pageId = identifier(row["page_id"] as? String)
@@ -299,7 +376,7 @@ object ResearchFiles {
     }
 
     /**
-     * Читает архивный HTML-объект с проверкой целостности.
+     * **Читает архивный HTML-объект с проверкой целостности.**
      *
      * Ожидаемый путь строится из SHA-256:
      * archiveRoot/objects/<content_hash>.html.
@@ -319,6 +396,8 @@ object ResearchFiles {
      * @return проверенные байты архивного объекта.
      * @throws IOException если объект не соответствует
      *         ожидаемому content-addressed представлению.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun body(page: Map<String, Any?>, root: Path): ByteArray {
         val hash = page["content_hash"] as? String ?: throw IOException("Missing archive hash")
@@ -349,19 +428,21 @@ object ResearchFiles {
     }
 
     /**
-     * Извлекает расширение из предполагаемого имени файла.
+     * **Извлекает расширение из предполагаемого имени файла.**
      *
      * Учитывает разделители путей '/' и '\\',
      * приводит расширение к нижнему регистру.
      *
      * @param filename имя файла или его подсказка.
      * @return расширение без точки либо null.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun extension(filename: String?): String? = filename?.substringAfterLast('/')
         ?.substringAfterLast('\\')?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
 
     /**
-     * Проверяет и канонизирует URL документа.
+     * **Проверяет и канонизирует URL документа.**
      *
      * Допускает только URL, удовлетворяющие политике Tor:
      * - длина исходной строки от 1 до 2048 символов;
@@ -379,6 +460,8 @@ object ResearchFiles {
      * @param value исходный URL.
      * @return канонический onion URL.
      * @throws IOException если адрес не проходит проверку.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun canonical(value: String): String {
         if (value.length !in 1..2048) throw IOException("Invalid document target")
@@ -401,7 +484,7 @@ object ResearchFiles {
     }
 
     /**
-     * Проверяет строковый UUID исследовательской сущности.
+     * **Проверяет строковый UUID исследовательской сущности.**
      *
      * Требует, чтобы UUID.fromString() возвращал
      * точно такое же строковое представление.
@@ -410,6 +493,8 @@ object ResearchFiles {
      * @return исходная строка после проверки.
      * @throws IOException если значение отсутствует
      *         или не является канонической записью UUID.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun identifier(value: String?): String {
         if (value == null || try { UUID.fromString(value).toString() != value } catch (_: Exception) { true }) {
@@ -419,7 +504,7 @@ object ResearchFiles {
     }
 
     /**
-     * Проверяет архивную временную метку.
+     * **Проверяет архивную временную метку.**
      *
      * Значение должно быть строкой длиной не более
      * 40 символов, разбираемой через Instant.parse().
@@ -431,6 +516,8 @@ object ResearchFiles {
      * @return исходная строка timestamp.
      * @throws IOException при отсутствии или
      *         некорректном формате времени.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun timestamp(value: Any?): String {
         if (value !is String || value.length > 40) throw IOException("Missing archive capture timestamp")
@@ -439,6 +526,8 @@ object ResearchFiles {
     }
 
     /**
+     * **Проверка пути на символические ссылки.**
+     *
      * Проверяет отсутствие symbolic links во всех
      * компонентах пути вплоть до корня файловой системы.
      *
@@ -447,6 +536,8 @@ object ResearchFiles {
      * @param path проверяемый путь.
      * @throws IOException если один из компонентов
      *         является символической ссылкой.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun noSymlinks(path: Path) {
         var current: Path? = path
@@ -457,6 +548,8 @@ object ResearchFiles {
     }
 
     /**
+     * **Вычисление контрольной суммы.**
+     *
      * Вычисляет SHA-256 и возвращает digest
      * в нижнем шестнадцатеричном представлении.
      *
@@ -465,6 +558,8 @@ object ResearchFiles {
      *
      * @param bytes входные байты.
      * @return SHA-256 в виде hex-строки.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun digest(bytes: ByteArray): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 }

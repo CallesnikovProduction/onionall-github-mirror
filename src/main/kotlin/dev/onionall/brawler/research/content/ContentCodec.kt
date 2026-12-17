@@ -19,19 +19,59 @@ import org.jsoup.nodes.TextNode
 import org.jsoup.select.NodeFilter
 
 /**
- * Передаёт проверенное DOM-представление и пакеты текстовых проекций в Rust.
+ * **Передаёт проверенное DOM-представление и пакеты текстовых проекций в Rust.**
+ *
  * JVM сохраняет charset, HTML recovery и URL policy. Native код получает только
  * используемую структуру, текст и уже проверенные цели ссылок.
+ * Проверяет формат и размеры кадров; не управляет архивной транзакцией.
  *
  * @author Стефан Колесников
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 internal object ContentCodec {
+    /**
+     * **Предел размера кадра.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val MAX_FRAME = 2 * 1024 * 1024
+    /**
+     * **Предел размера результата.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     const val MAX_OUTPUT = 131072
+    /**
+     * **Сигнатура формата кадра.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val magic = byteArrayOf(79, 67, 77, 49) // OCM1
+    /**
+     * **Сигнатура текстового кадра.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val textMagic = byteArrayOf(79, 67, 84, 49) // OCT1
+    /**
+     * **Теги, исключаемые из проекции.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val removed = setOf("script", "style", "noscript", "template", "iframe", "object", "embed", "svg", "canvas")
+    /**
+     * **Привязка к локальной функции.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val binding by lazy {
         try {
             Result.success(load())
@@ -42,6 +82,13 @@ internal object ContentCodec {
         }
     }
 
+    /**
+     * **Загрузка указанного значения.**
+     *
+     * @return дескриптор связанной функции кодека
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun load(): java.lang.invoke.MethodHandle {
         val configured = System.getProperty("onionall.content.library") ?: System.getenv("ONIONALL_CONTENT_LIBRARY")
         val path = if (configured != null) Path.of(configured) else {
@@ -66,9 +113,42 @@ internal object ContentCodec {
         }
     }
 
-    data class Rendered(val markdown: String, val truncated: Boolean)
+    /**
+     * **Проекция текста с признаком усечения.**
+     *
+     * Проверяет формат и размеры кадров; не управляет архивной транзакцией.
+     *
+     * @property markdown текст в формате Markdown
+     * @property truncated признак усечения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    data class Rendered(
+        /**
+         * **Текст в формате Markdown.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        val markdown: String,
+        /**
+         * **Признак усечения.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        val truncated: Boolean)
 
-    /** Batch page/post roots. Independently bounded roots may require separate frames. */
+    /**
+     * **Batch page/post roots. Independently bounded roots may require separate frames.**
+     *
+     * @param roots корневые элементы
+     * @param sourceUrl адрес источника
+     * @param limit предельное количество элементов
+     * @return проекции в исходном порядке с признаками усечения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     fun renderAll(roots: List<Element>, sourceUrl: String, limit: Int = MAX_OUTPUT): List<Rendered> {
         require(roots.size in 1..101 && limit in 0..MAX_OUTPUT)
         val base = try {
@@ -78,6 +158,16 @@ internal object ContentCodec {
         return boundedBatch(roots) { batch -> renderBatch(batch, base, limit) }
     }
 
+    /**
+     * **Построение проекций одного пакета.**
+     *
+     * @param roots корневые элементы
+     * @param base базовый адрес документа
+     * @param limit предельное количество элементов
+     * @return проекции текущего пакета
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun renderBatch(roots: List<Element>, base: String, limit: Int): List<Rendered> {
         val input = ByteArrayOutputStream()
         val writer = DataOutputStream(input)
@@ -88,12 +178,27 @@ internal object ContentCodec {
         return exchange(input.toByteArray()) { decodeMarkdown(it, roots.size, limit) }
     }
 
-    /** Scope-local bounded text slices from a single parsed document. */
+    /**
+     * **Scope-local bounded text slices from a single parsed document.**
+     *
+     * @param values набор значений
+     * @return нормализованные строки в исходном порядке
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     fun normalizeText(values: List<String>): List<String> {
         require(values.size in 1..10201)
         return boundedBatch(values, ::normalizeBatch)
     }
 
+    /**
+     * **Нормализация одного пакета строк.**
+     *
+     * @param values набор значений
+     * @return нормализованные строки пакета
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun normalizeBatch(values: List<String>): List<String> {
         val input = ByteArrayOutputStream()
         val writer = DataOutputStream(input)
@@ -115,8 +220,26 @@ internal object ContentCodec {
         }
     }
 
+    /**
+     * **Превышение предела кадра.**
+     *
+     * Описывает отказ в ContentCodec; решение о повторе остаётся за вызывающим кодом.
+     * Не инициирует повтор операции автоматически.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private class FrameLimit : IOException()
 
+    /**
+     * **Разбиение входа с учётом лимита кадра.**
+     *
+     * @param input исходные данные
+     * @param run идентификатор запуска
+     * @return упорядоченные результаты обработки частей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun <I, O> boundedBatch(input: List<I>, run: (List<I>) -> List<O>): List<O> =
         try {
             run(input)
@@ -126,15 +249,70 @@ internal object ContentCodec {
             boundedBatch(input.subList(0, midpoint), run) + boundedBatch(input.subList(midpoint, input.size), run)
         }
 
-    private class Projection(private val writer: DataOutputStream, private val base: String) {
+    /**
+     * **Запись элементов документа в кадр.**
+     *
+     * Проверяет формат и размеры кадров; не управляет архивной транзакцией.
+     *
+     * @property writer поток бинарного кадра
+     * @property base базовый адрес документа
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private class Projection(
+        /**
+         * **Поток бинарного кадра.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private val writer: DataOutputStream,
+        /**
+         * **Базовый адрес документа.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private val base: String) {
         // Resolved links can be much larger than hrefs when a long HTML base
         // repeats. Reserve room for the visible text and structural tokens.
+        /**
+         * **Размер ссылок в байтах.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private var linkBytes = MAX_FRAME / 2
+        /**
+         * **Отбор невидимых элементов документа.**
+         *
+         * @param node элемент структуры
+         * @return true, если узел исключается из видимого представления
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private fun hidden(node: Element): Boolean =
             node.normalName() in removed || node.hasAttr("hidden") || node.attr("aria-hidden") == "true"
 
+        /**
+         * **Извлечение литерального текста кода.**
+         *
+         * @param element элемент документа
+         * @return литеральный текст блока кода
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private fun codeText(element: Element): String = buildString {
             element.filter(object : NodeFilter {
+                /**
+                 * **Запись заголовка элемента.**
+                 *
+                 * @param node элемент структуры
+                 * @param depth глубина относительно источника
+                 * @return решение фильтра о дальнейшем обходе узла
+                 * @author Stephan Kolesnikov
+                 * @author GPT-6.3 Astra
+                 */
                 override fun head(node: Node, depth: Int): NodeFilter.FilterResult {
                     if (node is Element && hidden(node)) return NodeFilter.FilterResult.SKIP_ENTIRELY
                     if (node is TextNode) append(node.wholeText)
@@ -144,11 +322,26 @@ internal object ContentCodec {
             })
         }
 
+        /**
+         * **Кодирование тега элемента.**
+         *
+         * @param value передаваемое значение
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private fun tag(value: Char) {
             if (writer.size() >= MAX_FRAME) throw FrameLimit()
             writer.writeByte(value.code)
         }
 
+        /**
+         * **Кодирование конечного элемента.**
+         *
+         * @param kind вид отказа
+         * @param value передаваемое значение
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private fun leaf(kind: Char, value: String) {
             val bytes = value.toByteArray(Charsets.UTF_8)
             if (bytes.size > MAX_FRAME - writer.size() - 5) {
@@ -159,6 +352,14 @@ internal object ContentCodec {
             writer.write(bytes)
         }
 
+        /**
+         * **Разбор ссылки из текстового документа.**
+         *
+         * @param raw исходное представление
+         * @return представление ссылки
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private fun link(raw: String): String? = try {
             val target = UriReferences.resolve(base, raw.trim())
             if ((target.scheme != "http" && target.scheme != "https") || target.host == null ||
@@ -166,6 +367,15 @@ internal object ContentCodec {
             else target.toASCIIString().takeIf { it.length <= 2048 }
         } catch (_: Exception) { null }
 
+        /**
+         * **Кодирование узла документа.**
+         *
+         * @param node элемент структуры
+         * @param depth глубина относительно источника
+         * @param ordinal порядковый номер записи
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun node(node: Node, depth: Int, ordinal: Long?) {
             if (depth > 128) {
                 tag('x')
@@ -225,6 +435,15 @@ internal object ContentCodec {
         }
     }
 
+    /**
+     * **Передача кадра и проверка ответа кодека.**
+     *
+     * @param input исходные данные
+     * @param decode обработчик ответа
+     * @return проверенный ответ функции кодека
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun <T> exchange(input: ByteArray, decode: (MemorySegment) -> T): T =
         Arena.ofConfined().use { arena ->
             val source = arena.allocate(input.size.toLong())
@@ -233,6 +452,13 @@ internal object ContentCodec {
             val render = binding.getOrElse {
                 throw ContentProjectionFailure("Required Onionall content library is unavailable or incompatible", it)
             }
+            /**
+             * **Вызов связанной функции кодека.**
+             *
+             * @return размер результата вызова
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             fun invoke(): Int {
                 val size = render.invoke(source, input.size, destination, destination.byteSize().toInt()) as Int
                 if (size == -4) throw FrameLimit()
@@ -252,8 +478,24 @@ internal object ContentCodec {
             decode(destination.asSlice(0, size.toLong()))
         }
 
+    /**
+     * **Формирование диагностического отказа.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun invalid(): Nothing = throw ContentProjectionFailure("Invalid Onionall content response")
 
+    /**
+     * **Чтение текстового поля из кадра.**
+     *
+     * @param frame кадр данных
+     * @param decoder обработчик ответа
+     * @param limit предельное количество элементов
+     * @return строка, прочитанная из кадра
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun readText(frame: java.nio.ByteBuffer, decoder: java.nio.charset.CharsetDecoder, limit: Int): String {
         if (frame.remaining() < 4) invalid()
         val size = frame.int
@@ -266,6 +508,16 @@ internal object ContentCodec {
         return text
     }
 
+    /**
+     * **Разбор ответа с проекциями Markdown.**
+     *
+     * @param response полученный ответ
+     * @param count число элементов
+     * @param limit предельное количество элементов
+     * @return проекции и признаки усечения после проверки кадра
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun decodeMarkdown(response: MemorySegment, count: Int, limit: Int): List<Rendered> {
         val frame = response.asByteBuffer().order(ByteOrder.LITTLE_ENDIAN)
         if (magic.any { frame.get() != it } || frame.get().toInt() != count) invalid()
@@ -282,4 +534,14 @@ internal object ContentCodec {
     }
 }
 
+/**
+ * **Ошибка преобразования документа.**
+ *
+ * Передаёт причину вызывающему коду; не назначает повтор.
+ *
+ * @param message диагностическое сообщение
+ * @param cause причина сбоя
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
+ */
 internal class ContentProjectionFailure(message: String, cause: Throwable? = null) : IOException(message, cause)
