@@ -8,17 +8,60 @@ import java.time.Instant;
 import java.util.*;
 import org.rocksdb.*;
 
-/** Bounded observation of the existing admission/scheduling rows, no new index/schema.
- * Caller holds admissionLock; a session has one immutable origin/queue. Its monitor
+/**
+ * <b>Bounded observation of the existing admission/scheduling rows, no new index/schema.</b>
+ *
+ * <p>Caller holds admissionLock; a session has one immutable origin/queue. Its monitor
  * additionally freezes lease publication for the duration of this observation.
+ * Собирает срез записей и счётчиков; не запускает выдачу.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class AdmissionState {
+    /**
+     * <b>Владелец ресурса.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final RocksDBService owner;
+    /**
+     * <b>Локальная база RocksDB.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final RocksDB db;
+    /**
+     * <b>Реестр допуска.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ColumnFamilyHandle ledger;
+    /**
+     * <b>Создание экземпляра AdmissionState.</b>
+     *
+     * @param owner владелец ресурса
+     * @param db локальная база RocksDB
+     * @param ledger реестр допуска
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     AdmissionState(RocksDBService owner, RocksDB db, ColumnFamilyHandle ledger) {
         this.owner = owner; this.db = db; this.ledger = ledger;
     }
+    /**
+     * <b>Чтение с проверкой входных данных.</b>
+     *
+     * @param request входящий запрос
+     * @param session сессия допуска
+     * @return данные, полученные из указанного источника
+     * @throws RocksDBException при ошибке операции с RocksDB
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     JsonObject read(JsonObject request, JsonObject session) throws RocksDBException {
         String id = AdmissionLedger.text(request, "session_id", 64);
         String host = java.net.URI.create(session.getAsJsonObject("spec").get("origin").getAsString()).getHost();
@@ -27,6 +70,17 @@ final class AdmissionState {
             return observe(request, session, queue instanceof QueueMetadata ? (QueueMetadata) queue : null);
         }
     }
+    /**
+     * <b>Наблюдение за состоянием сохранённой записи.</b>
+     *
+     * @param request входящий запрос
+     * @param session сессия допуска
+     * @param queue очередь
+     * @return наблюдаемое состояние сохранённой записи
+     * @throws RocksDBException при ошибке операции с RocksDB
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private JsonObject observe(JsonObject request, JsonObject session, QueueMetadata queue) throws RocksDBException {
         String id = AdmissionLedger.text(request, "session_id", 64);
         int reserved = session.get("reserved_count").getAsInt();
@@ -64,6 +118,17 @@ final class AdmissionState {
         else count(rows, result, reserved);
         return result;
     }
+    /**
+     * <b>Ограниченная выдача строк с продолжением.</b>
+     *
+     * @param request входящий запрос
+     * @param rows строки результата
+     * @param result результат операции
+     * @param reserved число резервов
+     * @param id идентификатор
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static void paginate(JsonObject request, List<JsonObject> rows, JsonObject result, int reserved, String id) {
         int limit = request.has("limit") ? AdmissionLedger.number(request, "limit", 1, 200) : 100;
         int through = reserved, after = 0;
@@ -95,6 +160,15 @@ final class AdmissionState {
         if (last < through) result.addProperty("next_cursor", Base64.getUrlEncoder().withoutPadding()
             .encodeToString(("1:" + id + ":" + through + ":" + last).getBytes(StandardCharsets.UTF_8)));
     }
+    /**
+     * <b>Подсчёт записей по состояниям.</b>
+     *
+     * @param rows строки результата
+     * @param result результат операции
+     * @param reserved число резервов
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static void count(List<JsonObject> rows, JsonObject result, int reserved) {
         JsonObject counts = new JsonObject();
         counts.addProperty("reserved", reserved);

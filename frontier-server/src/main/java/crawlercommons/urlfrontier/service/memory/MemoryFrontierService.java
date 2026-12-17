@@ -23,25 +23,64 @@ import java.util.PriorityQueue;
 import org.slf4j.LoggerFactory;
 
 /**
- * A simple implementation of a URL Frontier service using in memory data structures. Useful for
+ * <b>Тестовая служба в памяти.</b>
+ *
+ * <p>A simple implementation of a URL Frontier service using in memory data structures. Useful for
  * testing the API.
+ * Обслуживает локальные очереди; не восстанавливает их после остановки.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public class MemoryFrontierService extends AbstractFrontierService {
 
+    /**
+     * <b>Журнал компонента.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final org.slf4j.Logger LOG =
             LoggerFactory.getLogger(MemoryFrontierService.class);
 
+    /**
+     * <b>Создание экземпляра MemoryFrontierService.</b>
+     *
+     * @param configuration параметры компонента
+     * @param host имя узла
+     * @param port номер порта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public MemoryFrontierService(final Map<String, String> configuration, String host, int port) {
         super(configuration, host, port);
     }
 
     // no explicit config
+    /**
+     * <b>Создание экземпляра MemoryFrontierService.</b>
+     *
+     * @param host имя узла
+     * @param port номер порта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public MemoryFrontierService(String host, int port) {
         this(new HashMap<String, String>(), host, port);
     }
 
     /**
+     * <b>Передача доступных записей одной очереди.</b>
+     *
      * @return true if at least one URL has been sent for this queue, false otherwise
+     * @param queue очередь
+     * @param prefixed_key ключ с префиксом задания
+     * @param maxURLsPerQueue предел выдачи на очередь
+     * @param secsUntilRequestable интервал в секундах
+     * @param now момент наблюдения
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     protected int sendURLsForQueue(
@@ -89,6 +128,14 @@ public class MemoryFrontierService extends AbstractFrontierService {
         return alreadySent;
     }
 
+    /**
+     * <b>Обработка одной входящей записи.</b>
+     *
+     * @param value передаваемое значение
+     * @return статус обработки входящей записи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     protected AckMessage.Status putURLItem(URLItem value) {
 
@@ -152,6 +199,14 @@ public class MemoryFrontierService extends AbstractFrontierService {
         return Status.OK;
     }
 
+    /**
+     * <b>Сведения о состоянии одного адреса.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void getURLStatus(URLStatusRequest request, StreamObserver<URLItem> responseObserver) {
 
@@ -224,25 +279,112 @@ public class MemoryFrontierService extends AbstractFrontierService {
         }
     }
 
+    /**
+     * <b>Итератор по выбранному диапазону адресов.</b>
+     *
+     * @param qentry запись реестра очередей
+     * @param start начало диапазона
+     * @param maxURLs верхняя граница числа адресов
+     * @return итератор указанного диапазона
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public Iterator<URLItem> urlIterator(
             Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long maxURLs) {
         return new MemoryURLItemIterator(qentry, start, maxURLs);
     }
 
+    /**
+     * <b>Итератор записей в памяти.</b>
+     *
+     * <p>Обслуживает локальные очереди; не восстанавливает их после остановки.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     class MemoryURLItemIterator implements Iterator<URLItem> {
 
+        /**
+         * <b>Журнал компонента.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final org.slf4j.Logger LOG = LoggerFactory.getLogger(MemoryURLItemIterator.class);
 
+        /**
+         * <b>Запись реестра очередей.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final Entry<QueueWithinCrawl, QueueInterface> qentry;
+        /**
+         * <b>Начало диапазона.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final long start;
+        /**
+         * <b>Верхняя граница числа адресов.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final long maxURLs;
+        /**
+         * <b>Текущая позиция.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private long pos = 0;
+        /**
+         * <b>Количество переданных записей.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private long sent = 0;
+        /**
+         * <b>Построитель сообщения.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private URLItem.Builder builder = URLItem.newBuilder();
+        /**
+         * <b>Построитель сообщения об известном адресе.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private KnownURLItem.Builder knownBuilder = KnownURLItem.newBuilder();
+        /**
+         * <b>Итератор активных записей.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private Iterator<InternalURL> iter;
+        /**
+         * <b>Итератор завершённых записей.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private Iterator<String> iterCompleted;
 
+        /**
+         * <b>Создание экземпляра MemoryURLItemIterator.</b>
+         *
+         * @param qentry запись реестра очередей
+         * @param start начало диапазона
+         * @param maxURLs верхняя граница числа адресов
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         public MemoryURLItemIterator(
                 Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long maxURLs) {
             this.qentry = qentry;
@@ -252,16 +394,36 @@ public class MemoryFrontierService extends AbstractFrontierService {
             iterCompleted = ((URLQueue) qentry.getValue()).getCompleted().iterator();
         }
 
+        /**
+         * <b>Проверка наличия следующей записи.</b>
+         *
+         * @return true, если итератор располагает следующей записью
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Override
         public boolean hasNext() {
             return sent < maxURLs && (iterCompleted.hasNext() || iter.hasNext());
         }
 
+        /**
+         * <b>Операция удаления через итератор.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Override
         public void remove() {
             throw new UnsupportedOperationException();
         }
 
+        /**
+         * <b>Получение следующей записи диапазона.</b>
+         *
+         * @return очередная запись
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Override
         public URLItem next() {
             if (iterCompleted.hasNext()) {

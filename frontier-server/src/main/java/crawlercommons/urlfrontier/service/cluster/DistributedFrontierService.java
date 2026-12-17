@@ -47,49 +47,142 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.LoggerFactory;
 
+/**
+ * <b>Координация нескольких узлов Frontier.</b>
+ *
+ * <p>Маршрутизирует операции между узлами; не гарантирует распределённый консенсус.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
+ */
 public abstract class DistributedFrontierService extends AbstractFrontierService {
 
+    /**
+     * <b>Создание экземпляра DistributedFrontierService.</b>
+     *
+     * @param configuration параметры компонента
+     * @param host имя узла
+     * @param port номер порта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public DistributedFrontierService(
             final Map<String, String> configuration, String host, int port) {
         super(configuration, host, port);
     }
 
     // no explicit config
+    /**
+     * <b>Создание экземпляра DistributedFrontierService.</b>
+     *
+     * @param host имя узла
+     * @param port номер порта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public DistributedFrontierService(String host, int port) {
         this(new HashMap<String, String>(), host, port);
     }
 
+    /**
+     * <b>Журнал компонента.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final org.slf4j.Logger LOG =
             LoggerFactory.getLogger(DistributedFrontierService.class);
 
+    /**
+     * <b>Режим взаимодействия узлов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected boolean clusterMode = false;
 
+    /**
+     * <b>Фабрика каналов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final CacheLoader<String, ManagedChannel> channelLoader =
             new CacheLoader<>() {
+                /**
+                 * <b>Загрузка указанного значения.</b>
+                 *
+                 * @param target целевая запись
+                 * @return созданный ресурс для узла
+                 * @author Stephan Kolesnikov
+                 * @author GPT-6.3 Astra
+                 */
                 @Override
                 public ManagedChannel load(String target) {
                     return ManagedChannelBuilder.forTarget(target).usePlaintext().build();
                 }
             };
 
+    /**
+     * <b>Обработчик вытеснения канала.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final RemovalListener<String, ManagedChannel> channelRemovalListener =
             new RemovalListener<String, ManagedChannel>() {
+                /**
+                 * <b>Освобождение вытесненной записи.</b>
+                 *
+                 * <p>Применяется к удаляемой записи; не очищает соседние записи кеша.
+                 *
+                 * @param n количество элементов
+                 * @author Stephan Kolesnikov
+                 * @author GPT-6.3 Astra
+                 */
                 @Override
                 public void onRemoval(RemovalNotification<String, ManagedChannel> n) {
                     n.getValue().shutdownNow();
                 }
             };
 
+    /**
+     * <b>Кеш каналов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private LoadingCache<String, ManagedChannel> channelCache =
             CacheBuilder.newBuilder().removalListener(channelRemovalListener).build(channelLoader);
 
+    /**
+     * <b>Выбор обслуживающего узла.</b>
+     *
+     * @param target целевая запись
+     * @return выбранный узел для заданного ключа
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private URLFrontierBlockingStub getFrontier(String target) {
         return URLFrontierGrpc.newBlockingStub(channelCache.getUnchecked(target));
     }
 
-    /** Create or return an existing stream to an external Frontier * */
+    /**
+     * <b>Create or return an existing stream to an external Frontier *.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final CacheLoader<Integer, StreamObserver<URLItem>> observerloader =
             new CacheLoader<>() {
+                /**
+                 * <b>Загрузка указанного значения.</b>
+                 *
+                 * @param index позиция элемента
+                 * @return созданный ресурс для узла
+                 * @author Stephan Kolesnikov
+                 * @author GPT-6.3 Astra
+                 */
                 @Override
                 public StreamObserver<URLItem> load(Integer index) {
 
@@ -103,6 +196,15 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
                             observer =
                                     new StreamObserver<>() {
 
+                                        /**
+                                         * <b>Обработка очередного элемента потока.</b>
+                                         *
+                                         * <p>Передаёт элемент по текущему потоку; не подменяет терминальный сигнал.
+                                         *
+                                         * @param value передаваемое значение
+                                         * @author Stephan Kolesnikov
+                                         * @author GPT-6.3 Astra
+                                         */
                                         @Override
                                         public void onNext(
                                                 crawlercommons.urlfrontier.Urlfrontier.AckMessage
@@ -140,6 +242,15 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
                                             inprocesscache.invalidate(value.getID());
                                         }
 
+                                        /**
+                                         * <b>Обработка аварийного завершения потока.</b>
+                                         *
+                                         * <p>Сообщает об отказе текущего потока; не означает успешного подтверждения.
+                                         *
+                                         * @param t причина завершения потока
+                                         * @author Stephan Kolesnikov
+                                         * @author GPT-6.3 Astra
+                                         */
                                         @Override
                                         public void onError(Throwable t) {
                                             observercache.invalidate(index);
@@ -158,6 +269,14 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
                                                     t.getLocalizedMessage());
                                         }
 
+                                        /**
+                                         * <b>Обработка штатного завершения потока.</b>
+                                         *
+                                         * <p>Отмечает конец потока; не является подтверждением отдельной транзакции.
+                                         *
+                                         * @author Stephan Kolesnikov
+                                         * @author GPT-6.3 Astra
+                                         */
                                         @Override
                                         public void onCompleted() {
                                             // finished?
@@ -169,24 +288,60 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
                 }
             };
 
+    /**
+     * <b>Обработчик удаления получателя.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final RemovalListener<String, StreamObserver<URLItem>> observerlistener =
             new RemovalListener<>() {
+                /**
+                 * <b>Освобождение вытесненной записи.</b>
+                 *
+                 * <p>Применяется к удаляемой записи; не очищает соседние записи кеша.
+                 *
+                 * @param n количество элементов
+                 * @author Stephan Kolesnikov
+                 * @author GPT-6.3 Astra
+                 */
                 @Override
                 public void onRemoval(RemovalNotification<String, StreamObserver<URLItem>> n) {
                     LOG.info("Removed StreamObserver {} with key {}", n.getValue(), n.getKey());
                 }
             };
 
+    /**
+     * <b>Кеш получателей.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private LoadingCache<Integer, StreamObserver<URLItem>> observercache =
             CacheBuilder.newBuilder()
                     .removalListener(observerlistener)
                     .expireAfterAccess(1, TimeUnit.MINUTES)
                     .build((CacheLoader) observerloader);
 
+    /**
+     * <b>Обработчик удаления незавершённой записи.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final RemovalListener<
                     String, StreamObserver<crawlercommons.urlfrontier.Urlfrontier.AckMessage>>
             inProcessRemovalListener =
                     new RemovalListener<>() {
+                        /**
+                         * <b>Освобождение вытесненной записи.</b>
+                         *
+                         * <p>Применяется к удаляемой записи; не очищает соседние записи кеша.
+                         *
+                         * @param notification уведомление
+                         * @author Stephan Kolesnikov
+                         * @author GPT-6.3 Astra
+                         */
                         @Override
                         public void onRemoval(
                                 RemovalNotification<String, StreamObserver<AckMessage>>
@@ -217,6 +372,12 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
                         }
                     };
 
+    /**
+     * <b>Кеш незавершённых операций.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Cache<String, StreamObserver<crawlercommons.urlfrontier.Urlfrontier.AckMessage>>
             inprocesscache =
                     CacheBuilder.newBuilder()
@@ -224,7 +385,14 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
                             .removalListener(inProcessRemovalListener)
                             .build();
 
-    /** Delete the queue based on the key in parameter */
+    /**
+     * <b>Delete the queue based on the key in parameter.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void deleteQueue(
             crawlercommons.urlfrontier.Urlfrontier.QueueWithinCrawlParams request,
@@ -257,8 +425,24 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Удаление очереди текущего узла.</b>
+     *
+     * @param qc состояние очереди
+     * @return число удалённых локальных записей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected abstract int deleteLocalQueue(final QueueWithinCrawl qc);
 
+    /**
+     * <b>Удаление указанного задания из службы.</b>
+     *
+     * @param message диагностическое сообщение
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void deleteCrawl(
             crawlercommons.urlfrontier.Urlfrontier.DeleteCrawlMessage message,
@@ -299,8 +483,24 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Удаление локальной части задания.</b>
+     *
+     * @param crawlID идентификатор задания
+     * @return результат удаления локальных очередей задания
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected abstract long deleteLocalCrawl(String crawlID);
 
+    /**
+     * <b>Статистика по заданному срезу.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void getStats(
             crawlercommons.urlfrontier.Urlfrontier.QueueWithinCrawlParams request,
@@ -349,6 +549,14 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Изменение порога журналирования.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void setLogLevel(LogLevelParams request, StreamObserver<Empty> responseObserver) {
         if (!request.getLocal() && clusterMode) {
@@ -364,6 +572,14 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
         super.setLogLevel(request, responseObserver);
     }
 
+    /**
+     * <b>Список известных заданий.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void listCrawls(
             crawlercommons.urlfrontier.Urlfrontier.Local request,
@@ -398,6 +614,14 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Выборка очередей по запросу.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public void listQueues(
             crawlercommons.urlfrontier.Urlfrontier.Pagination request,
             io.grpc.stub.StreamObserver<crawlercommons.urlfrontier.Urlfrontier.QueueList>
@@ -425,6 +649,13 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Освобождение принадлежащих экземпляру ресурсов.</b>
+     *
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void close() throws IOException {
         super.close();
@@ -432,7 +663,14 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
         channelCache.invalidateAll();
     }
 
-    /** Sends the incoming items to a node based on the queue hash * */
+    /**
+     * <b>Sends the incoming items to a node based on the queue hash *.</b>
+     *
+     * @param responseObserver получатель ответа RPC
+     * @return получатель входящих сообщений
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public io.grpc.stub.StreamObserver<crawlercommons.urlfrontier.Urlfrontier.URLItem> putURLs(
             io.grpc.stub.StreamObserver<crawlercommons.urlfrontier.Urlfrontier.AckMessage>
                     responseObserver) {
@@ -447,8 +685,23 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
 
         return new StreamObserver<URLItem>() {
 
+            /**
+             * <b>Неподтверждённые элементы.</b>
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             final AtomicInteger unacked = new AtomicInteger();
 
+            /**
+             * <b>Обработка очередного элемента потока.</b>
+             *
+             * <p>Передаёт элемент по текущему потоку; не подменяет терминальный сигнал.
+             *
+             * @param value передаваемое значение
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             @Override
             public void onNext(URLItem value) {
 
@@ -540,6 +793,15 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
                 }
             }
 
+            /**
+             * <b>Обработка аварийного завершения потока.</b>
+             *
+             * <p>Сообщает об отказе текущего потока; не означает успешного подтверждения.
+             *
+             * @param t причина завершения потока
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             @Override
             public void onError(Throwable t) {
                 if (t instanceof StatusRuntimeException) {
@@ -554,6 +816,14 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
                 LOG.error("Throwable caught", t.getLocalizedMessage());
             }
 
+            /**
+             * <b>Обработка штатного завершения потока.</b>
+             *
+             * <p>Отмечает конец потока; не является подтверждением отдельной транзакции.
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             @Override
             public void onCompleted() {
                 // check that all the work for this stream has ended
@@ -569,5 +839,13 @@ public abstract class DistributedFrontierService extends AbstractFrontierService
         };
     }
 
+    /**
+     * <b>Обработка одной входящей записи.</b>
+     *
+     * @param item обрабатываемая запись
+     * @return статус обработки входящей записи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected abstract Status putURLItem(URLItem item);
 }

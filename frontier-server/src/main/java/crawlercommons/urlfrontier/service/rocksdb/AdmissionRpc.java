@@ -26,15 +26,22 @@ import java.util.Set;
  * и не изменяет постоянное состояние самостоятельно.
  * Проверки предметных ограничений и выполнение команд
  * остаются ответственностью службы Frontier.</p>
+ * <p>Рецензент: Stephan Kolesnikov.
  *
  * @author GPT-6.1 Sol
- * @Reviewer: Stephan Kolesnikov
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class AdmissionRpc {
 
     /**
-     * Полное имя защищённого RPC-метода выполнения
+     * <b>Дескриптор операции.</b>
+     *
+     * <p>Полное имя защищённого RPC-метода выполнения
      * команд Admission.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static final String METHOD = "onionall.frontier.admission.v1.Admission/Command";
 
@@ -45,11 +52,16 @@ public final class AdmissionRpc {
     //  не изменяют состояние, остальные операции запрещены.
 
     /**
-     * Набор RPC-методов, для которых обязательно
+     * <b>Методы с проверкой полномочий.</b>
+     *
+     * <p>Набор RPC-методов, для которых обязательно
      * предъявление действительного capability-токена.
      *
      * <p>Включает командный метод Admission,
      * добавление URL и получение URL с резервированием.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static final Set<String> CAPABILITY_METHODS = Set.of(
             METHOD,
@@ -58,11 +70,16 @@ public final class AdmissionRpc {
     );
 
     /**
-     * Набор методов основной службы URLFrontier,
+     * <b>Операции чтения.</b>
+     *
+     * <p>Набор методов основной службы URLFrontier,
      * доступных без capability-токена.
      *
      * <p>Содержит только явно разрешённые операции чтения.
      * Не предоставляет доступ к административным методам.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static final Set<String> READ_METHODS = Set.of(
             "GetURLStatus", "ListURLs", "CountURLs", "ListCrawls",
@@ -70,11 +87,14 @@ public final class AdmissionRpc {
     );
 
     /**
-     * Описание одиночного RPC-метода Admission/Command.
+     * <b>Описание одиночного RPC-метода Admission/Command.</b>
      *
      * <p>Определяет имя метода, тип вызова и преобразование
      * protobuf-сообщений BytesValue для запроса и ответа.
      * Содержимое сообщений представляет собой JSON в UTF-8.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static final MethodDescriptor<BytesValue, BytesValue> COMMAND =
             MethodDescriptor
@@ -108,6 +128,8 @@ public final class AdmissionRpc {
      *
      * @param service служба RocksDB, выполняющая команды Admission
      * @return описание gRPC-службы с обработчиком команд
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static ServerServiceDefinition bind(RocksDBService service) {
         return ServerServiceDefinition
@@ -190,6 +212,8 @@ public final class AdmissionRpc {
      * @return перехватчик, применяющий политику доступа
      * @throws IllegalArgumentException если токен отсутствует
      *                                  или имеет недопустимую длину
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static ServerInterceptor guard(String token) {
         // TODO(security): Определить допустимую кодировку
@@ -227,6 +251,8 @@ public final class AdmissionRpc {
              * @param <Q> тип сообщения запроса
              * @param <S> тип сообщения ответа
              * @return обработчик событий разрешённого или отклонённого вызова
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
              */
             public <Q, S> ServerCall.Listener<Q> interceptCall(
                     ServerCall<Q, S> call,

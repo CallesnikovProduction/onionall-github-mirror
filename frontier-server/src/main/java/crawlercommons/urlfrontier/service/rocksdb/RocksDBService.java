@@ -58,12 +58,20 @@ import org.slf4j.LoggerFactory;
  * блокировок и жизненного цикла. AdmissionLedger владеет проверками допуска
  * и общей пакетной записью резервирования; вспомогательные компоненты
  * заимствуют ресурсы и не образуют отдельный планировщик.</p>
+ * <p>Рецензент: Stephan Kolesnikov.
  *
  * @author GPT-6.1 Sol
- * @Reviewer Stephan Kolesnikov
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public class RocksDBService extends AbstractFrontierService {
 
+    /**
+     * <b>Журнал компонента.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final org.slf4j.Logger LOG =
             LoggerFactory.getLogger(RocksDBService.class);
 
@@ -72,34 +80,93 @@ public class RocksDBService extends AbstractFrontierService {
         RocksDB.loadLibrary();
     }
 
-    /** Открытая база; принадлежит службе и закрывается после остановки Admission. */
+    /**
+     * <b>Открытая база; принадлежит службе и закрывается после остановки Admission.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private RocksDB rocksDB;
-    /** Восстановление и сохранение очередей; нативные дескрипторы остаются у службы. */
+    /**
+     * <b>Восстановление и сохранение очередей; нативные дескрипторы остаются у службы.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final QueueRecovery queueRecovery;
-    /** Ключи и чтение расписания; не владеет нативными ресурсами или блокировками. */
+    /**
+     * <b>Ключи и чтение расписания; не владеет нативными ресурсами или блокировками.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final UrlIndex urlIndex;
-    /** Общий монитор Admission, записи статусов и закрытия; берётся до монитора URL. */
+    /**
+     * <b>Общий монитор Admission, записи статусов и закрытия; берётся до монитора URL.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     final Object admissionLock = new Object();
-    /** Запрещает новые операции Admission до ожидания унаследованных пулов. */
+    /**
+     * <b>Запрещает новые операции Admission до ожидания унаследованных пулов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private volatile boolean admissionStopping;
-    /** Флаг завершённого освобождения ресурсов; доступ только под admissionLock. */
+    /**
+     * <b>Флаг завершённого освобождения ресурсов; доступ только под admissionLock.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private boolean admissionClosed; // Доступ только под admissionLock.
-    /** Проверки допуска и постоянное состояние; все вызовы защищены admissionLock. */
+    /**
+     * <b>Проверки допуска и постоянное состояние; все вызовы защищены admissionLock.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     AdmissionLedger admission;
 
     // Дескрипторы семейств столбцов в порядке открытия:
     // default, queues, queueInfos, onionallAdmissionV1.
+    /**
+     * <b>Дескрипторы семейств ключей.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final List<ColumnFamilyHandle> columnFamilyHandleList = new ArrayList<>();
 
-    /** Необязательная нативная статистика; открывается и закрывается вместе со службой. */
+    /**
+     * <b>Необязательная нативная статистика; открывается и закрывается вместе со службой.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Statistics statistics;
 
     // Использует конфигурацию по умолчанию.
+    /**
+     * <b>Создание экземпляра RocksDBService.</b>
+     *
+     * @param host имя узла
+     * @param port номер порта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public RocksDBService(String host, int port) {
         this(new HashMap<>(), host, port);
     }
 
-    /** Временные отметки удаления; запись URL проверяет их перед изменением очереди. */
+    /**
+     * <b>Временные отметки удаления; запись URL проверяет их перед изменением очереди.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ConcurrentHashMap<QueueWithinCrawl, QueueWithinCrawl> queuesBeingDeleted =
             new ConcurrentHashMap<>();
 
@@ -113,6 +180,8 @@ public class RocksDBService extends AbstractFrontierService {
      * @param host адрес службы в существующем контракте Frontier
      * @param port порт службы
      * @throws IllegalArgumentException при запрещённой очистке или миграции
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public RocksDBService(
             final Map<String, String> configuration,
@@ -229,10 +298,22 @@ public class RocksDBService extends AbstractFrontierService {
     }
 
     /**
-     * Одна строка в полёте. Порядок блокировок: admissionLock, поиск в карте
+     * <b>Передача доступных записей одной очереди.</b>
+     *
+     * <p>Одна строка в полёте. Порядок блокировок: admissionLock, поиск в карте
      * очередей, затем монитор очереди. Точка публикации v1 — reserve до onNext.
      * После попытки внешнего вызова результат доставки неоднозначен: не снимаем
      * hold и не восстанавливаем его поверх статуса, записанного из callback.
+     *
+     * @param queue очередь
+     * @param queueID составной идентификатор очереди
+     * @param maxURLsPerQueue предел выдачи на очередь
+     * @param secsUntilRequestable интервал в секундах
+     * @param now момент наблюдения
+     * @param responseObserver получатель ответа RPC
+     * @return число переданных записей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     protected int sendURLsForQueue(
@@ -292,12 +373,28 @@ public class RocksDBService extends AbstractFrontierService {
         return sent;
     }
 
-    /** Проверяется под admissionLock до обращения к native ресурсам и перед выдачей. */
+    /**
+     * <b>Проверяется под admissionLock до обращения к native ресурсам и перед выдачей.</b>
+     *
+     * @param id идентификатор
+     * @param queue очередь
+     * @return true, если очередь по-прежнему принадлежит активной службе
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private boolean available(QueueWithinCrawl id, QueueMetadata queue) {
         return !admissionStopping && !isClosing() && isActive()
                 && !queuesBeingDeleted.containsKey(id) && getQueues().get(id) == queue;
     }
 
+    /**
+     * <b>Обработка одной входящей записи.</b>
+     *
+     * @param value передаваемое значение
+     * @return статус обработки входящей записи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     protected Status putURLItem(final URLItem value) {
         if (admissionStopping) return Status.FAIL;
@@ -308,6 +405,14 @@ public class RocksDBService extends AbstractFrontierService {
         }
     }
 
+    /**
+     * <b>Запись адреса через совместимый путь v1.</b>
+     *
+     * @param value передаваемое значение
+     * @return статус записи по совместимому пути
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Status putLegacyURLItem(final URLItem value) {
 
         if (isClosing()) {
@@ -451,7 +556,7 @@ public class RocksDBService extends AbstractFrontierService {
     }
 
     /**
-     * Добавляет URL и его расписание в пакет Admission без самостоятельного commit.
+     * <b>Добавляет URL и его расписание в пакет Admission без самостоятельного commit.</b>
      *
      * <p>Вызывающий AdmissionLedger удерживает admissionLock и включает в тот же
      * WriteBatch резервирование и квоту. Счётчики публикуются только после commit.</p>
@@ -459,6 +564,8 @@ public class RocksDBService extends AbstractFrontierService {
      * @param info разрешённый URL с неизменяемой областью обхода
      * @param batch пакет, принадлежащий вызывающей операции Admission
      * @throws RocksDBException при ошибке чтения или подготовки пакетной записи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     void stageAdmission(URLInfo info, WriteBatch batch) throws RocksDBException {
         QueueWithinCrawl q = QueueWithinCrawl.get(info.getKey(), info.getCrawlID());
@@ -468,14 +575,36 @@ public class RocksDBService extends AbstractFrontierService {
         batch.put(columnFamilyHandleList.get(0), existence, scheduling);
         batch.put(columnFamilyHandleList.get(1), scheduling, info.toByteArray());
     }
-    /** Публикует счётчик после успешного commit Admission под admissionLock. */
+    /**
+     * <b>Публикует счётчик после успешного commit Admission под admissionLock.</b>
+     *
+     * @param info сведения об адресе
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     void publishAdmission(URLInfo info) {
         QueueWithinCrawl q=QueueWithinCrawl.get(info.getKey(),info.getCrawlID());
         ((QueueMetadata)getQueues().computeIfAbsent(q,k->new QueueMetadata())).incrementActive();
     }
+    /**
+     * <b>Проверка существования задания.</b>
+     *
+     * @param id идентификатор
+     * @return true, если задание найдено
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     boolean crawlExists(String id) {
         return getQueues().keySet().stream().anyMatch(q->q.getCrawlid().equals(CrawlID.normaliseCrawlID(id)));
     }
+    /**
+     * <b>Обработка команды реестра допуска.</b>
+     *
+     * @param command операция реестра
+     * @return ответ реестра на переданную команду
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public com.google.gson.JsonObject admissionCommand(com.google.gson.JsonObject command) {
         if (admissionStopping) throw new IllegalStateException("Admission service is stopping");
         synchronized(admissionLock) {
@@ -485,7 +614,7 @@ public class RocksDBService extends AbstractFrontierService {
     }
 
     /**
-     * Читает существующее расписание без выдачи либо изменения резервирования.
+     * <b>Читает существующее расписание без выдачи либо изменения резервирования.</b>
      *
      * <p>Вызывающий удерживает admissionLock и монитор очереди; UrlIndex не
      * приобретает новые блокировки и не выводит успешность из UNSCHEDULED.</p>
@@ -496,6 +625,8 @@ public class RocksDBService extends AbstractFrontierService {
      * @param held снимок действующих временных резервирований
      * @return наблюдаемое состояние и известные даты
      * @throws RocksDBException при ошибке чтения базы
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     com.google.gson.JsonObject schedulingObservation(String id, String url, long now,
                                                      java.util.Map<String, Long> held) throws RocksDBException {
@@ -503,13 +634,15 @@ public class RocksDBService extends AbstractFrontierService {
     }
 
     /**
-     * Удаляет указанную очередь через существующий локальный алгоритм.
+     * <b>Удаляет указанную очередь через существующий локальный алгоритм.</b>
      *
      * <p>RPC-проверка полномочий остаётся в AdmissionRpc; данный метод
      * сохраняется для совместимости с базовым контрактом Frontier.</p>
      *
      * @param request ключ очереди и идентификатор обхода
      * @param responseObserver получатель числа удалённых URL
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void deleteQueue(
@@ -525,10 +658,12 @@ public class RocksDBService extends AbstractFrontierService {
     }
 
     /**
-     * Удаляет диапазон очереди и её метаданные, сохраняя прежние границы блокировок.
+     * <b>Удаляет диапазон очереди и её метаданные, сохраняя прежние границы блокировок.</b>
      *
      * @param qc идентификатор очереди
      * @return прежняя сумма активных и незапланированных URL
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     protected int deleteLocalQueue(QueueWithinCrawl qc) {
         int sizeQueue = 0;
@@ -591,6 +726,14 @@ public class RocksDBService extends AbstractFrontierService {
         return sizeQueue;
     }
 
+    /**
+     * <b>Статистика по заданному срезу.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void getStats(
             crawlercommons.urlfrontier.Urlfrontier.QueueWithinCrawlParams request,
@@ -602,13 +745,15 @@ public class RocksDBService extends AbstractFrontierService {
     }
 
     /**
-     * Запрещает новые Admission-операции и освобождает принадлежащие службе ресурсы.
+     * <b>Запрещает новые Admission-операции и освобождает принадлежащие службе ресурсы.</b>
      *
      * <p>Сначала останавливает унаследованные пулы без admissionLock, затем под
      * этим монитором сохраняет счётчики и закрывает дескрипторы, статистику и базу.
      * Вспомогательные компоненты не выполняют самостоятельное закрытие.</p>
      *
      * @throws IOException согласно контракту базовой службы
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void close() throws IOException {
@@ -651,6 +796,14 @@ public class RocksDBService extends AbstractFrontierService {
         }
     }
 
+    /**
+     * <b>Удаление указанного задания из службы.</b>
+     *
+     * @param crawlID идентификатор задания
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void deleteCrawl(
             crawlercommons.urlfrontier.Urlfrontier.DeleteCrawlMessage crawlID,
@@ -662,6 +815,14 @@ public class RocksDBService extends AbstractFrontierService {
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Удаление локальной части задания.</b>
+     *
+     * @param crawlID идентификатор задания
+     * @return результат удаления локальных очередей задания
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected long deleteLocalCrawl(String crawlID) {
         long total = 0;
 
@@ -729,6 +890,15 @@ public class RocksDBService extends AbstractFrontierService {
         return total;
     }
 
+    /**
+     * <b>Удаление диапазонов ключей задания.</b>
+     *
+     * @param prefix префикс
+     * @param endKey конечный ключ диапазона
+     * @throws RocksDBException при ошибке операции с RocksDB
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private void deleteRanges(final byte[] prefix, byte[] endKey) throws RocksDBException {
 
         if (isClosing()) {
@@ -768,6 +938,14 @@ public class RocksDBService extends AbstractFrontierService {
         }
     }
 
+    /**
+     * <b>Сведения о состоянии одного адреса.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void getURLStatus(URLStatusRequest request, StreamObserver<URLItem> responseObserver) {
 
@@ -849,6 +1027,16 @@ public class RocksDBService extends AbstractFrontierService {
         }
     }
 
+    /**
+     * <b>Итератор по выбранному диапазону адресов.</b>
+     *
+     * @param qentry запись реестра очередей
+     * @param start начало диапазона
+     * @param maxURLs верхняя граница числа адресов
+     * @return итератор указанного диапазона
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public Iterator<URLItem> urlIterator(
             Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long maxURLs) {
         return new RocksDBURLItemIterator(qentry, start, maxURLs);
@@ -859,25 +1047,97 @@ public class RocksDBService extends AbstractFrontierService {
      *
      * <p>Заимствует базу службы; позиционирование и порядок записей сохраняются.
      * Публичный контракт Iterator не предоставляет операции закрытия.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     class RocksDBURLItemIterator implements Iterator<URLItem> {
 
+        /**
+         * <b>Журнал компонента.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final org.slf4j.Logger LOG = LoggerFactory.getLogger(RocksDBURLItemIterator.class);
 
+        /**
+         * <b>Верхняя граница числа адресов.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final long maxURLs;
+        /**
+         * <b>Текущая позиция.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private long pos = 0;
+        /**
+         * <b>Количество переданных записей.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private long sent = 0;
+        /**
+         * <b>Построитель сообщения.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private URLItem.Builder builder = URLItem.newBuilder();
+        /**
+         * <b>Построитель сообщения об известном адресе.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private KnownURLItem.Builder knownBuilder = KnownURLItem.newBuilder();
 
+        /**
+         * <b>Составной идентификатор очереди.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final QueueWithinCrawl queueID;
+        /**
+         * <b>Начало диапазона ключей.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final byte[] prefixKey;
         // TODO(ITERATOR-001): RocksIterator создаётся здесь, но не закрывается.
         // listURLs может прервать обход по лимиту до исчерпания; закрытия только
         // в hasNext недостаточно. Согласовать явного владельца без изменения RPC API.
+        /**
+         * <b>Итератор RocksDB.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final RocksIterator rocksIterator;
+        /**
+         * <b>Признак доступности следующей записи.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private boolean hasNext = true;
 
+        /**
+         * <b>Создание экземпляра RocksDBURLItemIterator.</b>
+         *
+         * @param qentry запись реестра очередей
+         * @param start начало диапазона
+         * @param maxURLs верхняя граница числа адресов
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         public RocksDBURLItemIterator(
                 Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long maxURLs) {
 
@@ -916,16 +1176,36 @@ public class RocksDBService extends AbstractFrontierService {
             }
         }
 
+        /**
+         * <b>Проверка наличия следующей записи.</b>
+         *
+         * @return true, если итератор располагает следующей записью
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Override
         public boolean hasNext() {
             return rocksIterator.isValid() && hasNext && sent < maxURLs;
         }
 
+        /**
+         * <b>Операция удаления через итератор.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Override
         public void remove() {
             throw new UnsupportedOperationException();
         }
 
+        /**
+         * <b>Получение следующей записи диапазона.</b>
+         *
+         * @return очередная запись
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Override
         public URLItem next() {
 
