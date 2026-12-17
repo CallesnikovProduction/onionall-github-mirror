@@ -3,6 +3,8 @@
 
 package crawlercommons.urlfrontier.service;
 
+import io.grpc.Context;
+import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
 
 /**
@@ -27,6 +29,20 @@ public class SynchronizedStreamObserver<V> implements StreamObserver<V> {
      */
     public static <V> StreamObserver<V> wrapping(StreamObserver<V> underlying, int startTokens) {
         return new SynchronizedStreamObserver<>(underlying, startTokens);
+    }
+
+    /** Проверка транспорта может вызвать внешнюю реализацию; вызывать вне блокировок очереди. */
+    boolean isCancelled() {
+        return Context.current().isCancelled()
+                || (underlying instanceof ServerCallStreamObserver
+                        && ((ServerCallStreamObserver<?>) underlying).isCancelled());
+    }
+
+    /** При противодавлении не резервируем следующую запись: её заберёт новый запрос. */
+    public boolean canDeliver() {
+        if (isCancelled()) return false;
+        if (!(underlying instanceof ServerCallStreamObserver)) return true;
+        return ((ServerCallStreamObserver<?>) underlying).isReady() && !isCancelled();
     }
 
     public boolean tryTakingToken() {

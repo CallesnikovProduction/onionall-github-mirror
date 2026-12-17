@@ -3,12 +3,17 @@
 
 package crawlercommons.urlfrontier.service.rocksdb;
 
+import com.google.protobuf.InvalidProtocolBufferException;
+import crawlercommons.urlfrontier.CrawlID;
+import crawlercommons.urlfrontier.Urlfrontier.URLInfo;
 import crawlercommons.urlfrontier.service.QueueWithinCrawl;
 import java.nio.charset.StandardCharsets;
 import java.text.DecimalFormat;
+import java.util.Arrays;
 import org.rocksdb.ColumnFamilyHandle;
 import org.rocksdb.RocksDB;
 import org.rocksdb.RocksDBException;
+import org.rocksdb.RocksIterator;
 
 /**
  * <b>Представление ключей URL и чтение указателей scheduling.</b>
@@ -16,7 +21,7 @@ import org.rocksdb.RocksDBException;
  * <p>Сохраняет прежний бинарный формат: UTF-8, нормализованная очередь,
  * разделитель и десятизначная дата. Не управляет Admission, квотами и leases.</p>
  * <p>База и handles заимствованы. Наблюдение выполняется под admissionLock и
- * monitor очереди, которые удерживает вызывающий AdmissionState; новых locks нет.</p>
+ * monitor очереди, которые удерживает вызывающая сторона; новых locks нет.</p>
  *
  * @author GPT-6.1 Sol
  * @Reviewer Stephan Kolesnikov
@@ -45,6 +50,53 @@ final class UrlIndex {
     byte[] schedulingKey(QueueWithinCrawl queue, long epoch, String url) {
         return (queue.toString() + "_" + DF.format(epoch) + "_" + url)
             .getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** Копия одной строки без заимствованных native ресурсов. */
+    static final class DueRow {
+        private final byte[] key;
+        final URLInfo info;
+
+        DueRow(byte[] key, URLInfo info) {
+            this.key = key;
+            this.info = info;
+        }
+    }
+
+    /**
+     * Возвращает ближайшую строку строго после курсора. После callback строка
+     * курсора могла исчезнуть: seek уже указывает на следующий ключ в этом случае.
+     * Порядок прежний: очередь, дата, UTF-8 URL. Пара ключ/указатель проверяется
+     * под admissionLock до изменения локального состояния выдачи.
+     */
+    DueRow nextDue(QueueWithinCrawl id, DueRow cursor, long cutoff) {
+        String prefix = id.toString() + "_";
+        try (RocksIterator rows = rocksDB.newIterator(scheduled)) {
+            rows.seek(cursor == null ? prefix.getBytes(StandardCharsets.UTF_8) : cursor.key);
+            if (cursor != null && rows.isValid() && Arrays.equals(rows.key(), cursor.key)) {
+                rows.next();
+            }
+            if (!rows.isValid()) {
+                rows.status();
+                return null;
+            }
+            byte[] key = rows.key();
+            String encoded = new String(key, StandardCharsets.UTF_8);
+            if (!encoded.startsWith(prefix)) return null;
+            int separator = encoded.indexOf('_', prefix.length());
+            if (separator < 0) throw new IllegalStateException("Invalid scheduling key");
+            if (Long.parseLong(encoded.substring(prefix.length(), separator)) > cutoff) return null;
+            URLInfo info = URLInfo.parseFrom(rows.value());
+            String url = encoded.substring(separator + 1);
+            if (!url.equals(info.getUrl())
+                    || !id.equals(CrawlID.normaliseCrawlID(info.getCrawlID()), info.getKey())
+                    || !Arrays.equals(key, rocksDB.get(urls, (prefix + url).getBytes(StandardCharsets.UTF_8)))) {
+                throw new IllegalStateException("Inconsistent scheduling entry");
+            }
+            return new DueRow(key, info);
+        } catch (RocksDBException | InvalidProtocolBufferException e) {
+            throw new IllegalStateException("Cannot read scheduling entry", e);
+        }
     }
 
     /** Читает состояние указателя без выдачи URL или изменения leases.
