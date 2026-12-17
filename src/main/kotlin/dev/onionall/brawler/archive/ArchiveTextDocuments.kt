@@ -1,8 +1,9 @@
 package dev.onionall.brawler.archive
 
+import dev.onionall.brawler.research.content.LiteralMarkdown
+import dev.onionall.brawler.tor.UriReferences
 import java.io.IOException
 import java.net.URI
-import dev.onionall.brawler.tor.UriReferences
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
@@ -219,9 +220,5 @@ object ArchiveTextDocuments {
 
     /** Подбирает fence длиннее любого backtick run: исходный текст не может закрыть блок. */
     @JvmStatic
-    fun fencedText(text: String): String {
-        val width = maxOf(3, (Regex("`+").findAll(text).maxOfOrNull { it.value.length } ?: 0) + 1)
-        val fence = "`".repeat(width)
-        return "$fence\n$text\n$fence"
-    }
+    fun fencedText(text: String): String = LiteralMarkdown.fencedText(text)
 }

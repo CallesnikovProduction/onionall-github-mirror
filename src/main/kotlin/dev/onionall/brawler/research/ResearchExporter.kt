@@ -2,13 +2,13 @@
 package dev.onionall.brawler.research
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import dev.onionall.brawler.research.content.LiteralMarkdown
 import dev.onionall.brawler.tor.TorPolicy
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.io.Writer
-import dev.onionall.brawler.archive.ArchiveTextDocuments
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -633,7 +633,7 @@ object ResearchExporter {
             if (block["text_truncated"] == true) writer.write("Captured code was truncated.\n")
             if (markdown) {
                 writer.write("\n")
-                writer.write(ArchiveTextDocuments.fencedText(safe))
+                writer.write(LiteralMarkdown.fencedText(safe))
                 writer.write("\n\n")
             } else quoted(writer, safe, false)
         }
