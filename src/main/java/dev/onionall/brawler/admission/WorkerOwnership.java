@@ -13,11 +13,26 @@ import java.util.*;
  * <b>Локальный crash-журнал владения архивом.</b>
  *
  * <p>Не заменяет OS containment, scheduler или авторизацию. Неопределённый cleanup запрещает новый запуск.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class WorkerOwnership {
 
+    /**
+     * <b>Маркер передачи владения.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static final String HANDOFF = "ONIONALL_WORKER_HANDOFF";
 
+    /**
+     * <b>Кодек JSON.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final ObjectMapper JSON = new ObjectMapper()
         .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
         .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
@@ -29,6 +44,8 @@ final class WorkerOwnership {
      *
      * @param lock путь archive-lock
      * @return путь соседнего JSON-файла
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Path marker(Path lock) {
         return lock.resolveSibling(lock.getFileName() + ".owner-v1.json");
@@ -42,6 +59,8 @@ final class WorkerOwnership {
      * @param lock путь archive-lock
      * @return проверенная карта ownership
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Map<String, Object> read(Path lock) throws IOException {
         Path path = marker(lock);
@@ -84,6 +103,14 @@ final class WorkerOwnership {
         return value;
     }
 
+    /**
+     * <b>Проверка идентификатора запуска.</b>
+     *
+     * @param run идентификатор запуска
+     * @return true для допустимого идентификатора запуска
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static boolean validRun(String run) {
         try {
             return UUID.fromString(run).toString().equals(run);
@@ -92,6 +119,14 @@ final class WorkerOwnership {
         }
     }
 
+    /**
+     * <b>Причина отказа в запуске.</b>
+     *
+     * @param reason причина решения
+     * @return причина блокировки, если она установлена
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static IOException blocked(String reason) {
         return new IOException("Worker ownership BLOCKED: " + reason +
             "; inspect retained metadata, do not delete/force-resume");
@@ -104,6 +139,8 @@ final class WorkerOwnership {
      *
      * @param value проверяемые или публикуемые данные
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static void stopped(Map<String, Object> value) throws IOException {
         if (!"STOPPED".equals(value.get("phase")) || !Boolean.TRUE.equals(value.get("cleanup_confirmed"))) {
@@ -126,6 +163,8 @@ final class WorkerOwnership {
      *
      * @param lock путь archive-lock
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static void requireAvailable(Path lock) throws IOException {
         if (!Files.exists(lock, LinkOption.NOFOLLOW_LINKS)) {
@@ -153,6 +192,8 @@ final class WorkerOwnership {
      * @param lock путь archive-lock
      * @param value проверяемые или публикуемые данные
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static void publish(Path lock, Map<String, Object> value) throws IOException {
         Path path = marker(lock), partial = Files.createTempFile(path.getParent(), ".ownership-", ".tmp");
@@ -185,6 +226,8 @@ final class WorkerOwnership {
      * @param phase фаза ownership
      * @return карта нового run intent
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Map<String, Object> intent(Path lock, String phase) throws IOException {
         String scope = WorkerProcessIdentity.scope(), start = WorkerProcessIdentity.start(ProcessHandle.current().pid());
@@ -209,19 +252,60 @@ final class WorkerOwnership {
      * <b>Временный владелец подготовки worker.</b>
      *
      * <p>До handoff удерживает archive-lock; после передачи не публикует ложное подтверждение остановки.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static final class Preparation implements AutoCloseable {
 
+        /**
+         * <b>Блокировка владельца.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final Path lock;
 
+        /**
+         * <b>Файловый канал блокировки.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final FileChannel channel;
 
+        /**
+         * <b>Удерживаемая блокировка.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final FileLock held;
 
+        /**
+         * <b>Передаваемое значение.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final Map<String, Object> value;
 
+        /**
+         * <b>Признак передачи владения; признак закрытия.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private boolean handed, closed;
 
+        /**
+         * <b>Создание экземпляра Preparation.</b>
+         *
+         * @param path путь к данным
+         * @throws IOException при ошибке ввода-вывода или проверки данных
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         Preparation(Path path) throws IOException {
             this(path, null);
         }
@@ -235,6 +319,8 @@ final class WorkerOwnership {
          * @param path путь archive-lock
          * @param plan идентификатор плана либо null
          * @throws IOException если владение не подтверждено или публикация не удалась
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         Preparation(Path path, String plan) throws IOException {
             lock = path;
@@ -280,6 +366,8 @@ final class WorkerOwnership {
          *
          * @return идентификатор run для handoff
          * @throws IOException при ошибке операции или нарушении её контракта
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         String handoff() throws IOException {
             if (handed || closed) {
@@ -299,6 +387,8 @@ final class WorkerOwnership {
          * <p>До handoff публикует STOPPED и освобождает ресурсы; после handoff не утверждает cleanup child.
          *
          * @throws IOException при ошибке операции или нарушении её контракта
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         public void close() throws IOException {
             if (closed) {
@@ -332,6 +422,8 @@ final class WorkerOwnership {
      * @param ticket handoff run id либо null
      * @return карта принятого ownership
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Map<String, Object> claim(Path lock, boolean fresh, String ticket) throws IOException {
         if (ticket != null) {

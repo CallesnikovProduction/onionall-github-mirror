@@ -14,13 +14,28 @@ import static dev.onionall.brawler.admission.runtime.RuntimeDescriptor.text;
  * <b>Подготовка файлов и classpath-ресурсов задания.</b>
  *
  * <p>Вызывается под startup-lock и preparation ownership; исходный JAR неизменяем.
- * @author Stephan Kolesnikov
+ * Готовит рабочий каталог и настройки; не запускает процесс.
+ *
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class CrawlRuntimePreparer {
 
+    /**
+     * <b>Файл состояния запуска.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final ObjectMapper EXECUTION_JSON = new ObjectMapper();
 
+    /**
+     * <b>Закрытый конструктор CrawlRuntimePreparer.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private CrawlRuntimePreparer() {
     }
 
@@ -39,6 +54,8 @@ final class CrawlRuntimePreparer {
      * @param retryMinutes интервал повтора
      * @return путь к опубликованному worker JAR
      * @throws IOException при ошибке конфигурации или публикации
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Path prepare(
         Map<String, Object> plan,
@@ -113,11 +130,22 @@ final class CrawlRuntimePreparer {
      * @param path путь назначения
      * @param value сериализуемое значение
      * @throws IOException при ошибке записи или атомарного перемещения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static void write(Path path, Object value) throws IOException {
         writeBytes(path, EXECUTION_JSON.writeValueAsBytes(value));
     }
 
+    /**
+     * <b>Запись подготовленных байтов в рабочий каталог.</b>
+     *
+     * @param path путь к данным
+     * @param bytes байты содержимого
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static void writeBytes(Path path, byte[] bytes) throws IOException {
         Path tmp = Files.createTempFile(path.getParent(), ".runtime-", ".tmp");
         try {

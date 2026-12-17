@@ -74,36 +74,85 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Upstream source SHA256:
  * {@code 031aa003910552f9327785cf378beb327f213f691dc40b688187c3d1864ecd91}.
+ * <p>Рецензент: Stephan Kolesnikov.
  *
- * @Reviewer: Stephan Kolesnikov
  * @author GPT-6.1 Sol Max
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 
 public class CapabilitySpout extends AbstractQueryingSpout {
 
+    /**
+     * <b>Журнал компонента.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final Logger LOG = LoggerFactory.getLogger(CapabilitySpout.class);
 
-    /** gRPC-соединение с Frontier Server */
+    /**
+     * <b>gRPC-соединение с Frontier Server.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private ManagedChannel channel;
 
+    /**
+     * <b>Признак закрытия; признак открытия.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private boolean closed, opened;
 
-    /** Учётные данные для аутентификации (не сериализуются стандартным Java-образом) */
+    /**
+     * <b>Учётные данные для аутентификации (не сериализуются стандартным Java-образом).</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private transient FrontierCapability capability;
 
-    /** gRPC-клиент для обращения к серверу */
+    /**
+     * <b>gRPC-клиент для обращения к серверу.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private URLFrontierStub frontier;
 
-    /** Максимум URL на очередь при запросе */
+    /**
+     * <b>Максимум URL на очередь при запросе.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private int maxURLsPerBucket;
 
-    /** Максимальное число запрашиваемых очередей */
+    /**
+     * <b>Максимальное число запрашиваемых очередей.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private int maxBucketNum;
 
-    /** Параметр доступности URL для выдачи */
+    /**
+     * <b>Параметр доступности URL для выдачи.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private int delayRequestable;
 
-    /** Идентификатор конкретного crawl, если задан */
+    /**
+     * <b>Идентификатор конкретного crawl, если задан.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String globalCrawlID = null;
 
     /**
@@ -116,14 +165,16 @@ public class CapabilitySpout extends AbstractQueryingSpout {
      * <p>При нескольких адресах выполняет детерминированное
      * сопоставление Storm tasks с экземплярами Frontier.
      * При ошибке инициализации запускает очистку уже созданных ресурсов.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param stormConf конфигурация Storm и параметры подключения к Frontier
      * @param context контекст текущей задачи Storm
      * @param collector получатель исходящих tuples
      * @throws IllegalStateException если экземпляр уже закрыт
      * @throws RuntimeException если инициализация завершилась ошибкой
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public synchronized void open(
             Map<String, Object> stormConf,
@@ -248,9 +299,11 @@ public class CapabilitySpout extends AbstractQueryingSpout {
      *
      * <p>Завершение запроса и ошибки транспорта передаются
      * механизму управления запросами AbstractQueryingSpout.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override protected void populateBuffer() {
         LOG.debug(
@@ -276,6 +329,15 @@ public class CapabilitySpout extends AbstractQueryingSpout {
         StreamObserver<URLInfo> responseObserver =
                 new StreamObserver<>() {
 
+                    /**
+                     * <b>Обработка очередного элемента потока.</b>
+                     *
+                     * <p>Передаёт элемент по текущему потоку; не подменяет терминальный сигнал.
+                     *
+                     * @param item обрабатываемая запись
+                     * @author Stephan Kolesnikov
+                     * @author GPT-6.3 Astra
+                     */
                     @Override
                     public void onNext(URLInfo item) {
                         Metadata m = new Metadata();
@@ -292,6 +354,15 @@ public class CapabilitySpout extends AbstractQueryingSpout {
                         counter.addAndGet(1);
                     }
 
+                    /**
+                     * <b>Обработка аварийного завершения потока.</b>
+                     *
+                     * <p>Сообщает об отказе текущего потока; не означает успешного подтверждения.
+                     *
+                     * @param t причина завершения потока
+                     * @author Stephan Kolesnikov
+                     * @author GPT-6.3 Astra
+                     */
                     @Override
                     public void onError(Throwable t) {
 
@@ -312,6 +383,14 @@ public class CapabilitySpout extends AbstractQueryingSpout {
                         markQueryReceivedNow();
                     }
 
+                    /**
+                     * <b>Обработка штатного завершения потока.</b>
+                     *
+                     * <p>Отмечает конец потока; не является подтверждением отдельной транзакции.
+                     *
+                     * @author Stephan Kolesnikov
+                     * @author GPT-6.3 Astra
+                     */
                     @Override
                     public void onCompleted() {
                         final long end = System.currentTimeMillis();
@@ -335,10 +414,12 @@ public class CapabilitySpout extends AbstractQueryingSpout {
      *
      * <p>Записывает событие подтверждения в лог и делегирует
      * обработку родительскому AbstractQueryingSpout.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param msgId идентификатор обработанного Storm tuple
-     * @Reviewer:  Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public void ack(Object msgId) {
         LOG.debug("Ack for {}", msgId);
@@ -350,10 +431,12 @@ public class CapabilitySpout extends AbstractQueryingSpout {
      *
      * <p>Записывает событие ошибки в лог и делегирует
      * обработку родительскому AbstractQueryingSpout.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param msgId идентификатор tuple, обработка которого завершилась ошибкой
-     * @Reviewer:  Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void fail(Object msgId) {
@@ -370,9 +453,11 @@ public class CapabilitySpout extends AbstractQueryingSpout {
      * <p>Закрытие канала выполняется в блоке finally,
      * поэтому освобождение транспортного ресурса предпринимается
      * даже при исключении во время очистки родительского компонента.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
-     * @Reviewer:  Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public synchronized void close() {
         if (closed) {

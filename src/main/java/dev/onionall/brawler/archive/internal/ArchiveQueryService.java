@@ -12,24 +12,64 @@ import static dev.onionall.brawler.archive.internal.ArchiveSupport.*;
  *
  * <p>Комбинирует serializableRead-side данные под ownership context. Не задаёт scheduling policy и не управляет транзакциями.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class ArchiveQueryService {
+    /**
+     * <b>Контекст архива.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ArchiveContext context;
+    /**
+     * <b>Хранилище планов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final PlanRepository plans;
+    /**
+     * <b>Наблюдения.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ObservationRepository observations;
+    /**
+     * <b>Хранилище версий.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final SnapshotRepository snapshots;
+    /**
+     * <b>Граф сохранённых связей.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final GraphRepository graph;
+    /**
+     * <b>Текстовые документы.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final DocumentRepository documents;
 
     /**
      * <b>Собирает serializableRead-side проекции одного catalog.</b>
+     *
      * @param context единый владелец JDBC
      * @param plans источник specification
      * @param observations источник cached status/admission
      * @param snapshots источник page metadata
      * @param graph источник связей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public ArchiveQueryService(ArchiveContext context, PlanRepository plans, ObservationRepository observations,
             SnapshotRepository snapshots, GraphRepository graph) {
@@ -52,6 +92,8 @@ public final class ArchiveQueryService {
      * @param receipt ссылка на версию HTML либо текстового документа
      * @throws IOException при расхождении идентичности, области или байтов
      * @throws SQLException при ошибке чтения каталога
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public void verifyReceipt(String job, String url, ArchiveReceipt receipt) throws IOException, SQLException {
         String canonical = normalize(url, (String) plans.approved(job).get("origin"));
@@ -96,12 +138,22 @@ public final class ArchiveQueryService {
      * @param id идентификатор crawl-плана
      * @return сводная карта задания
      * @throws IOException при неизвестном плане или ошибке чтения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> job(String id) throws IOException {
         return context.consistentRead(() -> jobInternal(id));
     }
 
-    /** Строит проекцию под общим catalog_guard без nested transaction. */
+    /**
+     * <b>Строит проекцию под общим catalog_guard без nested transaction.</b>
+     *
+     * @param id идентификатор
+     * @return сохранённое описание задания
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> jobInternal(String id) throws IOException {
         Map<String, Object> result = new LinkedHashMap<>(plans.plan(id));
         Set<String> specification = new HashSet<>(result.keySet());
@@ -165,6 +217,8 @@ public final class ArchiveQueryService {
      * @param limit максимальный размер результата
      * @return карта результатов
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> search(
             String query,
@@ -190,6 +244,8 @@ public final class ArchiveQueryService {
      * @param limit максимум 1..100 результатов
      * @return результаты поиска по локальному каталогу
      * @throws IOException при некорректных фильтрах или ошибке чтения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> search(
             String query,
@@ -200,7 +256,18 @@ public final class ArchiveQueryService {
         return context.consistentRead(() -> searchInternal(query, jobId, host, limit));
     }
 
-    /** Собирает bounded HTML/text search под единым cooperating-writer guard. */
+    /**
+     * <b>Собирает bounded HTML/text search под единым cooperating-writer guard.</b>
+     *
+     * @param query поисковый запрос
+     * @param jobId идентификатор задания
+     * @param host имя узла
+     * @param limit предельное количество элементов
+     * @return выборка совпавших локальных записей
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> searchInternal(String query, String jobId, String host, int limit) throws IOException {
         bound(limit);
         bounded(query, 256, "search query");
@@ -243,6 +310,8 @@ public final class ArchiveQueryService {
      * @param limit максимальный размер результата
      * @return карта экспортируемых данных
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> exportSummary(
             String jobId,

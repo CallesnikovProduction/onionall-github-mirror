@@ -7,11 +7,19 @@ import java.sql.*;
  * <b>Проверка версии и restart-idempotent DDL.</b>
  *
  * <p>Вызывается только при открытии context до публикации экземпляра. H2 DDL имеет implicit commit; core schema остаётся version 2.
+ * Проверяет структуру локальной БД; не конвертирует произвольные внешние схемы.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class ArchiveSchema {
+    /**
+     * <b>Закрытый конструктор ArchiveSchema.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private ArchiveSchema() {}
 
     /**
@@ -22,6 +30,8 @@ final class ArchiveSchema {
      * @param db соединение в autocommit до публикации context
      * @throws SQLException при ошибке операции или нарушении контракта
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static void migrate(Connection db) throws SQLException, IOException {
         try (Statement statement = db.createStatement()) {

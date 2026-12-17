@@ -106,35 +106,68 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Upstream source SHA256:
  * {@code de66cdf9184c8283d9a944bee57bd681d1863237f64eb4caa9b30951811b2558}.
+ * <p>Рецензент: Stephan Kolesnikov.
  *
- * @Reviewer: Stephan Kolesnikov
  * @author GPT-6.1 Sol Max
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 
 public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
         implements RemovalListener<String, List<Tuple>>,
                 StreamObserver<crawlercommons.urlfrontier.Urlfrontier.AckMessage> {
 
+    /**
+     * <b>Журнал компонента.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final Logger LOG = LoggerFactory.getLogger(CapabilityStatusUpdaterBolt.class);
 
+    /**
+     * <b>Ожидающая подтверждения пара адреса и tuple.</b>
+     *
+     * <p>Связывает ответ с исходным tuple; не верифицирует байты архивного объекта.
+     *
+     * @param url адрес записи
+     * @param tuple исходное сообщение Storm
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private record Pending(String url, Tuple tuple) { }
 
     /**
-     * Главный монитор синхронизации, защищающий создание gRPC-потока,
+     * <b>Блокировка состояния потока.</b>
+     *
+     * <p>Главный монитор синхронизации, защищающий создание gRPC-потока,
      * отправку сообщений,
      * обработку callback-ов и завершение соединения.
-     * */
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private transient Object streamLock;
 
+    /**
+     * <b>Признак закрытия; зафиксированный отказ в полномочиях.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private boolean closed, authorizationFailed;
 
     /**
-     * Идентифицирует конкретное поколение gRPC-потока.
-     * */
+     * <b>Идентифицирует конкретное поколение gRPC-потока.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private long streamGeneration;
 
     /**
-     * Хранит незавершённые отправки.
+     * <b>Хранит незавершённые отправки.</b>
+     *
      * <p>
      *     Ключ — уникальный идентификатор запроса.
      * </p>
@@ -142,45 +175,106 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      * <p>
      *     Значение — URL и соответствующий Storm tuple.
      * </p>
-     * */
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Map<String, Pending> pending = new HashMap<>();
 
     /**
-     * Счётчик незавершённых отправок для каждого URL.
-     * */
+     * <b>Счётчик незавершённых отправок для каждого URL.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Map<String, Integer> pendingUrls = new HashMap<>();
 
-    /** gRPC-соединение */
+    /**
+     * <b>gRPC-соединение.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private ManagedChannel channel;
 
-    /** Полномочия для аутентификации */
+    /**
+     * <b>Полномочия для аутентификации.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private transient FrontierCapability capability;
 
-    /** Определение очереди для URL */
+    /**
+     * <b>Определение очереди для URL.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private URLPartitioner partitioner;
 
-    /** Отправка URLItem в Frontier */
+    /**
+     * <b>Отправка URLItem в Frontier.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private StreamObserver<URLItem> requestObserver;
 
-    /** Caffeine Cache для контроля времени ожидания ACK */
+    /**
+     * <b>Caffeine Cache для контроля времени ожидания ACK.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Cache<String, List<Tuple>> waitAck;
 
-    /** Защита состояния незавершённых отправок */
+    /**
+     * <b>Защита состояния незавершённых отправок.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ReentrantLock waitAckLock = new ReentrantLock(true);
 
-    /** Максимальное количество незавершённых отправок */
+    /**
+     * <b>Максимальное количество незавершённых отправок.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private int maxMessagesInFlight = 100000;
 
-    /** Интервал ожидания свободного permit */
+    /**
+     * <b>Интервал ожидания свободного permit.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private long throttleTimeMS;
 
-    /** Ограничение числа одновременно отправленных сообщений */
+    /**
+     * <b>Ограничение числа одновременно отправленных сообщений.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Semaphore inFlightSemaphore;
 
-    /** Метрики успешных и неуспешных отправок */
+    /**
+     * <b>Метрики успешных и неуспешных отправок.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private ScopedCounter eventCounter;
 
-    /** Идентификатор обхода */
+    /**
+     * <b>Идентификатор обхода.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String globalCrawlID;
 
     /**
@@ -194,7 +288,10 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      * @throws IOException ошибка чтения сериализованного состояния
      * @throws ClassNotFoundException класс сериализуемого объекта не найден
      * <p><b>@Reviewer: Stephan Kolesnikov</b></p>
+     * @throws java.io.IOException при отказе операции
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Serial private void readObject(
             java.io.ObjectInputStream input
@@ -218,14 +315,16 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      * <p>При ошибке инициализации выполняет очистку созданных ресурсов,
      * сохраняя исходное исключение и добавляя ошибки очистки
      * в suppressed exceptions.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param stormConf конфигурация Storm и URLFrontier
      * @param context контекст текущей задачи Storm
      * @param collector получатель подтверждений и ошибок tuple
      * @throws IllegalStateException если экземпляр уже закрыт
      * @throws RuntimeException если инициализация завершилась ошибкой
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public void prepare(
             Map<String, Object> stormConf,
@@ -374,9 +473,11 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      *
      * <p>Повторное открытие не выполняется при закрытом компоненте,
      * блокировке авторизации или наличии уже активного потока.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private void openStream() {
         if (closed || authorizationFailed || requestObserver != null) return;
@@ -384,6 +485,15 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
         long generation = ++streamGeneration;
         var observer = new StreamObserver<AckMessage>() {
 
+            /**
+             * <b>Обработка очередного элемента потока.</b>
+             *
+             * <p>Передаёт элемент по текущему потоку; не подменяет терминальный сигнал.
+             *
+             * @param ack подтверждение
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             public void onNext(AckMessage ack) {
                 synchronized (streamLock) {
                     if (!closed && generation == streamGeneration) {
@@ -392,6 +502,15 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
                 }
             }
 
+            /**
+             * <b>Обработка аварийного завершения потока.</b>
+             *
+             * <p>Сообщает об отказе текущего потока; не означает успешного подтверждения.
+             *
+             * @param error сведения об ошибке
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             public void onError(Throwable error) {
                 synchronized (streamLock) {
                     if (!closed && generation == streamGeneration) {
@@ -400,6 +519,14 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
                 }
             }
 
+            /**
+             * <b>Обработка штатного завершения потока.</b>
+             *
+             * <p>Отмечает конец потока; не является подтверждением отдельной транзакции.
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             public void onCompleted() {
                 synchronized (streamLock) {
                     if (!closed && generation == streamGeneration) {
@@ -432,10 +559,12 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      * новой generation gRPC stream.
      *
      * <p>Не создаёт самостоятельный фоновый цикл переподключения.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param state предыдущее состояние канала, вызвавшее callback
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private void onChannelStateChange(ConnectivityState state) {
         synchronized (streamLock) {
@@ -468,11 +597,13 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      *
      * <p>Повторное завершение, дублирующий ACK или позднее
      * подтверждение не приводят к повторному освобождению permit.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param id уникальный идентификатор отправки
      * @param success признак успешного подтверждения Frontier
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private void finish(
             String id,
@@ -513,9 +644,11 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      * <p>Ошибки отдельных операций не прерывают обработку
      * оставшихся отправок. Возникшие исключения агрегируются
      * посредством suppressed exceptions.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private void failPending() {
         List<String> ids;
@@ -551,10 +684,12 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      *
      * <p>Связывает ответ сервера с исходным Storm tuple
      * без поиска по URL.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param confirmation сообщение подтверждения от Frontier
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public void onNext(AckMessage confirmation) {
         finish(
@@ -573,10 +708,12 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      *
      * <p>Неподтверждённые tuple возвращаются механизму
      * повторной доставки Storm. Анонимный fallback отсутствует.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param error причина завершения gRPC stream
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public void onError(Throwable error) {
         synchronized (streamLock) {
@@ -599,9 +736,11 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      *
      * <p>Штатное завершение потока не считается подтверждением
      * всех ранее отправленных URLItem.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public void onCompleted() {
         synchronized (streamLock) {
@@ -630,14 +769,16 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      * <p>Отправляет URLItem через текущий PutURLs stream.
      * Синхронные ошибки отправки приводят к завершению
      * соответствующих pending-операций ошибкой.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param url адрес обрабатываемой страницы
      * @param status статус обработки URL
      * @param metadata метаданные страницы и обнаруженных ссылок
      * @param nextFetch время следующего посещения, если задано
      * @param t исходный Storm tuple
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public void store(
             @NotNull String url,
@@ -760,12 +901,14 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      *
      * <p>Явная инвалидация записи после получения ACK
      * не инициирует повторное завершение операции.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param key идентификатор отправки
      * @param values связанные с отправкой tuple
      * @param cause причина удаления записи
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public void onRemoval(
             @Nullable String key,
@@ -792,9 +935,11 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
      * <p>Метод идемпотентен. При возникновении нескольких
      * исключений сохраняет первое и добавляет последующие
      * в suppressed exceptions.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public void cleanup() {
         synchronized (streamLock) {
@@ -839,7 +984,20 @@ public class CapabilityStatusUpdaterBolt extends AbstractStatusUpdaterBolt
         }
     }
 
+    /**
+     * <b>Создание экземпляра CapabilityStatusUpdaterBolt.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public CapabilityStatusUpdaterBolt() { this.streamLock = new Object() {
+        /**
+         * <b>Строковое представление значения.</b>
+         *
+         * @return строковое представление
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Override public String toString() {
             return "CAPABILITY_STATUS_UPDATER_BOLT_LOCK_OBJECT";
         }

@@ -7,6 +7,8 @@ import java.nio.file.Path;
 import java.util.*;
 
 /**
+ * <b>Прикладной фасад заданий.</b>
+ *
  * <b>
  *     Сервис управления планами обхода и запуском исследований.
  * </b>
@@ -32,26 +34,38 @@ import java.util.*;
  * проверяет существование задания и возвращает результат
  * {@code BLOCKED}, не вызывая механизм запуска crawler.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class CrawlService {
 
+    /**
+     * <b>Причина блокировки допуска.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public static final String ADMISSION_BLOCKER = "Configure a compatible durable Frontier server " +
         "and pass --runtime with --admission-token-file; " + "stock Frontier has no safe admission fallback";
 
     /**
+     * <b>Контракт выполнения задания.</b>
+     *
      * <b>
      *     Абстракция операций запуска и наблюдения за выполнением обхода.
      * </b>
      *
      * <p>Позволяет подменять реализацию выполнения при тестировании,
      * не запуская реальные процессы crawler.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public interface Execution {
 
         /**
-         * Получает состояние выполнения задания.
+         * <b>Получает состояние выполнения задания.</b>
          *
          * @param archive путь к каталогу архива
          * @param id идентификатор задания
@@ -59,11 +73,13 @@ public final class CrawlService {
          * @param token путь к файлу capability-токена
          * @return структурированное представление состояния
          * @throws Exception при ошибке получения состояния
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         Map<String, Object> status(Path archive, String id, Path runtime, Path token) throws Exception;
 
         /**
-         * Запускает выполнение задания.
+         * <b>Запускает выполнение задания.</b>
          *
          * @param archive путь к каталогу архива
          * @param id идентификатор задания
@@ -71,26 +87,68 @@ public final class CrawlService {
          * @param token путь к файлу capability-токена
          * @return структурированный результат попытки запуска
          * @throws Exception при ошибке запуска
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         Map<String, Object> start(Path archive, String id, Path runtime, Path token) throws Exception;
     }
 
+    /**
+     * <b>Каталог архива.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Path archive;
 
+    /**
+     * <b>Исполнитель задания.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Execution execution;
 
     /**
-     * Создаёт сервис с реализацией выполнения на основе {@code CrawlExecution}.
+     * <b>Создание экземпляра CrawlService.</b>
+     *
+     * <p>Создаёт сервис с реализацией выполнения на основе {@code CrawlExecution}.
      *
      * @param archive путь к каталогу архива
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public CrawlService(Path archive) {
         this(archive, new Execution() {
 
+            /**
+             * <b>Сводка наблюдаемого состояния задания.</b>
+             *
+             * @param root корень операции
+             * @param id идентификатор
+             * @param runtime описание среды запуска
+             * @param token файл полномочий
+             * @return статус задания и доступные наблюдения
+             * @throws Exception при ошибке вызываемой операции
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             public Map<String, Object> status(Path root, String id, Path runtime, Path token) throws Exception {
                 return CrawlExecution.status(root, id, runtime, token);
             }
 
+            /**
+             * <b>Передача утверждённого задания на запуск.</b>
+             *
+             * @param root корень операции
+             * @param id идентификатор
+             * @param runtime описание среды запуска
+             * @param token файл полномочий
+             * @return сведения о результате запуска
+             * @throws Exception при ошибке вызываемой операции
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             public Map<String, Object> start(Path root, String id, Path runtime, Path token) throws Exception {
                 return CrawlExecution.start(root, id, runtime, token);
             }
@@ -98,11 +156,13 @@ public final class CrawlService {
     }
 
     /**
-     * Создаёт сервис с заданной реализацией операций выполнения.
+     * <b>Создаёт сервис с заданной реализацией операций выполнения.</b>
      *
      * @param archive путь к каталогу архива
      * @param execution реализация запуска и получения состояния
      * @throws NullPointerException если аргумент равен null
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public CrawlService(Path archive, Execution execution) {
         this.archive = Objects.requireNonNull(archive);
@@ -110,6 +170,8 @@ public final class CrawlService {
     }
 
     /**
+     * <b>Создание описания задания.</b>
+     *
      * <b>
      *     Создаёт и сохраняет новый план обхода.
      * </b>
@@ -120,6 +182,8 @@ public final class CrawlService {
      * @param provider источник начальных URL
      * @return данные созданного плана
      * @throws IOException при ошибке работы с архивом
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> createPlan(
         List<String> seeds,
@@ -133,6 +197,8 @@ public final class CrawlService {
     }
 
     /**
+     * <b>Перечень планов.</b>
+     *
      * <b>
      *     Возвращает страницу списка планов обхода.
      * </b>
@@ -141,6 +207,8 @@ public final class CrawlService {
      * @param limit максимальное количество результатов
      * @return список планов и данные пагинации
      * @throws IOException при ошибке работы с архивом
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> plans(String cursor, int limit) throws IOException {
         try (var catalog = new ArchiveStore(archive)) {
@@ -149,6 +217,8 @@ public final class CrawlService {
     }
 
     /**
+     * <b>Подготовка плана без запуска.</b>
+     *
      * <b>
      *     Возвращает сведения о плане по идентификатору.
      * </b>
@@ -156,6 +226,8 @@ public final class CrawlService {
      * @param id идентификатор плана
      * @return данные найденного плана
      * @throws IOException при ошибке работы с архивом
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> plan(String id) throws IOException {
         try (var catalog = new ArchiveStore(archive)) {
@@ -164,12 +236,17 @@ public final class CrawlService {
     }
 
     /**
+     * <b>Подтверждение выбранного плана.</b>
+     *
      * <b>
      *     Подтверждает ранее созданный план обхода.
      * </b>
+     *
      * @param id идентификатор плана
      * @return результат подтверждения
      * @throws IOException при ошибке работы с архивом
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> approve(String id) throws IOException {
         try (var catalog = new ArchiveStore(archive)) {
@@ -178,6 +255,8 @@ public final class CrawlService {
     }
 
     /**
+     * <b>Журнал наблюдений об ошибках.</b>
+     *
      * <b>
      *     Возвращает историю ошибок задания с пагинацией.
      * </b>
@@ -187,6 +266,8 @@ public final class CrawlService {
      * @param limit максимальное количество записей
      * @return записи об ошибках и данные пагинации
      * @throws IOException при ошибке работы с архивом
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> errors(String id, String cursor, int limit) throws IOException {
         try (var catalog = new ArchiveStore(archive)) {
@@ -195,6 +276,8 @@ public final class CrawlService {
     }
 
     /**
+     * <b>Сводка наблюдаемого состояния задания.</b>
+     *
      * <b>
      *     Получает состояние выполнения задания через Execution.
      * </b>
@@ -204,12 +287,16 @@ public final class CrawlService {
      * @param token путь к файлу capability-токена
      * @return сведения о состоянии задания
      * @throws Exception при ошибке получения состояния
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> status(String id, Path runtime, Path token) throws Exception {
         return execution.status(archive, id, runtime, token);
     }
 
     /**
+     * <b>Передача утверждённого задания на запуск.</b>
+     *
      * <B>
      *     Инициирует запуск задания через Execution.
      * </B>
@@ -222,6 +309,8 @@ public final class CrawlService {
      * @param token путь к файлу capability-токена
      * @return результат запуска либо отказа
      * @throws Exception при ошибке проверки задания или запуска
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> start(String id, Path runtime, Path token) throws Exception {
         if (runtime != null) {

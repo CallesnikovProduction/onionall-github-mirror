@@ -4,35 +4,168 @@ package dev.onionall.brawler.admission;
  * <b>Оценка состояния задания по независимым наблюдениям.</b>
  *
  * <p>Exit zero и число архивных страниц сами по себе не доказывают завершение обхода.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class JobStatus {
 
+    /**
+     * <b>Закрытый конструктор JobStatus.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private JobStatus() {
     }
 
+    /**
+     * <b>Наблюдаемое состояние.</b>
+     *
+     * <p>Различает варианты в JobStatus; выбор значения сам по себе не запускает обработку.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public enum State {
 
+        /**
+         * <b>Черновик плана.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         DRAFT,
+        /**
+         * <b>Утверждённый план.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         APPROVED,
+        /**
+         * <b>Согласование допуска.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         ADMITTING,
+        /**
+         * <b>Подтверждённый допуск.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         ADMITTED,
+        /**
+         * <b>Выполнение задания.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         RUNNING,
+        /**
+         * <b>Приостановленная работа.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         PAUSED,
+        /**
+         * <b>Подтверждённая полнота.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         COMPLETE,
+        /**
+         * <b>Частичный результат.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         PARTIAL,
+        /**
+         * <b>Отказ.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         FAILED,
+        /**
+         * <b>Прекращённое задание.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         ABANDONED,
+        /**
+         * <b>Недостаточно подтверждённых данных.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         UNKNOWN
     }
 
+    /**
+     * <b>Оценка полноты задания.</b>
+     *
+     * <p>Различает варианты в JobStatus; выбор значения сам по себе не запускает обработку.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public enum Completion {
 
-        COMPLETE, INCOMPLETE, UNKNOWN
+        /**
+         * <b>Подтверждённая полнота.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        COMPLETE,
+            /**
+             * <b>Неполный результат.</b>
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
+            INCOMPLETE,
+            /**
+             * <b>Недостаточно подтверждённых данных.</b>
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
+            UNKNOWN
     }
 
+    /**
+     * <b>Наблюдение о рабочем процессе.</b>
+     *
+     * <p>Различает состояние процесса и полноту результата; не меняет очередь.
+     *
+     * @param alive сведения об активности процесса
+     * @param exitCode код выхода
+     * @param basis основание оценки состояния
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public record Worker(Boolean alive, Integer exitCode, String basis) {
     }
 
+    /**
+     * <b>Раздельные оценки состояния и полноты.</b>
+     *
+     * <p>Различает состояние процесса и полноту результата; не меняет очередь.
+     *
+     * @param state наблюдаемое состояние
+     * @param completion оценка полноты
+     * @param basis основание оценки состояния
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public record Assessment(State state, Completion completion, String basis) {
     }
 
@@ -47,6 +180,8 @@ public final class JobStatus {
      * @param counts авторитетные счётчики
      * @param worker наблюдение worker
      * @return состояние и основание оценки
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static Assessment assess(
         boolean approved,

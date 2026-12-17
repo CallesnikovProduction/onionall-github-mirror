@@ -30,19 +30,27 @@ import org.jsoup.Jsoup;
  * взаимодействия. Не реализует обход ссылок, robots-проверки,
  * создание crawl session или архивирование результатов полноценного
  * краулинга. Не является доказательством отсутствия всех DNS-утечек.
+ * <p>Рецензент: Stephan Kolesnikov.
  *
- * @Reviewer: Stephan Kolesnikov
  * @author GPT-6.1 Sol Max
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class OnionSmoke {
 
     /**
-     * Единственный разрешённый onion-хост диагностического запроса.
+     * <b>Единственный разрешённый onion-хост диагностического запроса.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static final String HOST = "juhanurmihxlp77nkq76byazcldy2hlmovfu2epvl5ankdibsot4csyd.onion";
 
     /**
-     * Полный URL фиксированной стартовой страницы onion-сервиса.
+     * <b>Полный URL фиксированной стартовой страницы onion-сервиса.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static final String URL = "http://" + HOST + "/";
 
@@ -56,10 +64,12 @@ public final class OnionSmoke {
      *
      * <p>Конфигурация не принимает внешние переопределения
      * целевого хоста и параметров диагностического запроса.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @return конфигурация Storm и TorProtocol для smoke-проверки
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Config configuration() {
         Config c = new Config();
@@ -84,14 +94,16 @@ public final class OnionSmoke {
      *
      * <p>Извлекает заголовок HTML-документа посредством Jsoup,
      * после чего записывает исходные байты ответа в указанный файл.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param response ответ транспортного протокола
      * @param output путь сохранения HTML
      * @return заголовок HTML-документа
      * @throws IOException если ответ не соответствует ожидаемому
      *                     контракту или сохранение файла завершилось ошибкой
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static String save(
             ProtocolResponse response,
@@ -140,12 +152,14 @@ public final class OnionSmoke {
      * время выполнения и цепочку причин ошибки.
      *
      * <p>Аргументы командной строки не поддерживаются.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param args аргументы запуска; должны отсутствовать
      * @throws IllegalArgumentException если переданы аргументы
      * @throws Exception если транспортный запрос или проверка завершились ошибкой
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static void main(String[] args) throws Exception {
         if (args.length != 0) {

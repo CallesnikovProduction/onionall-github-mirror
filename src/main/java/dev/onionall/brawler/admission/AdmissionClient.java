@@ -22,18 +22,51 @@ import static dev.onionall.brawler.admission.runtime.RuntimeDescriptor.text;
  * <b>Ограниченный аутентифицированный RPC-клиент Frontier.</b>
  *
  * <p>Использует версионированный Command и deadline; stock/анонимного fallback нет.
- * @author Stephan Kolesnikov
+ * Передаёт запросы Frontier; не выдаёт разрешение по локальному состоянию.
+ *
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class AdmissionClient implements AutoCloseable {
 
+    /**
+     * <b>Настройки JSON для сообщений допуска.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final ObjectMapper ADMISSION_JSON_MAPPER = new ObjectMapper()
         .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
         .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+    /**
+     * <b>Предельный размер запроса.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final int REQUEST_LIMIT = 32768;
+    /**
+     * <b>Предельный размер ответа.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final int RESPONSE_LIMIT = 65536;
+    /**
+     * <b>Доступные операции чтения.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final Set<String> READ_ACTIONS = Set.of("session", "reservation", "list", "counts");
 
+    /**
+     * <b>Операция реестра.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final MethodDescriptor<BytesValue, BytesValue> COMMAND =
             MethodDescriptor
                     .<BytesValue,
@@ -44,15 +77,61 @@ public final class AdmissionClient implements AutoCloseable {
                     .setResponseMarshaller(ProtoUtils.marshaller(BytesValue.getDefaultInstance()))
                     .build();
 
+    /**
+     * <b>Канал связи с Frontier.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ManagedChannel channel;
 
+    /**
+     * <b>Клиент с учётными данными.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Channel authenticated;
 
+    /**
+     * <b>Данные аутентификации.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final CallCredentials credentials;
 
+    /**
+     * <b>Предельный срок RPC в миллисекундах.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final long deadlineMillis;
 
-    public enum FailureKind { TRANSPORT, PROTOCOL }
+    /**
+     * <b>Категория отказа RPC.</b>
+     *
+     * <p>Различает варианты в AdmissionClient; выбор значения сам по себе не запускает обработку.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    public enum FailureKind {
+        /**
+         * <b>Ошибка транспорта.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        TRANSPORT,
+        /**
+         * <b>Нарушение формата ответа.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        PROTOCOL }
 
     /**
      * <b>Ошибка RPC, не являющаяся авторитетным отказом admission.</b>
@@ -60,12 +139,42 @@ public final class AdmissionClient implements AutoCloseable {
      * <p>Для мутации исход остаётся UNKNOWN. Обычная цепочка причин содержит
      * только безопасный gRPC code; исходная ошибка доступна явно для диагностики,
      * но может содержать недоверенные server descriptions/trailers и не должна логироваться.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static final class RpcFailure extends IOException {
+        /**
+         * <b>Вид отказа.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final FailureKind kind;
+        /**
+         * <b>Неопределённость результата изменения.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final boolean mutationOutcomeUnknown;
+        /**
+         * <b>Исходный сбой транспорта.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final StatusRuntimeException transportFailure;
 
+        /**
+         * <b>Создание экземпляра RpcFailure.</b>
+         *
+         * @param kind вид отказа
+         * @param mutation операция записи
+         * @param failure причина сбоя
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private RpcFailure(FailureKind kind, boolean mutation, StatusRuntimeException failure) {
             super("Admission RPC " + (mutation ? "outcome UNKNOWN" : "readback unavailable") + ": " +
                 (failure == null ? "PROTOCOL_VIOLATION" : failure.getStatus().getCode()),
@@ -75,11 +184,41 @@ public final class AdmissionClient implements AutoCloseable {
             this.transportFailure = failure;
         }
 
+        /**
+         * <b>Категория отказа RPC.</b>
+         *
+         * @return категория причины отказа без содержимого запроса
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         public FailureKind kind() { return kind; }
+        /**
+         * <b>Неизвестный исход изменения при потере ответа.</b>
+         *
+         * <p>Неполученный ответ не доказывает, что сервер откатил запись.
+         *
+         * @return true, если невозможно установить судьбу изменения по полученному ответу
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         public boolean mutationOutcomeUnknown() { return mutationOutcomeUnknown; }
+        /**
+         * <b>Извлечение кода gRPC.</b>
+         *
+         * @return статус завершения вызова gRPC
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         public Status.Code statusCode() {
             return transportFailure == null ? null : transportFailure.getStatus().getCode();
         }
+        /**
+         * <b>Исходный сбой транспорта.</b>
+         *
+         * @return сведения о сбое транспорта
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         public StatusRuntimeException transportFailure() { return transportFailure; }
     }
 
@@ -93,6 +232,8 @@ public final class AdmissionClient implements AutoCloseable {
      * @param port порт Frontier
      * @param token capability ограниченной длины и алфавита
      * @throws IOException если endpoint или токен некорректны
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public AdmissionClient(
             String host,
@@ -102,10 +243,33 @@ public final class AdmissionClient implements AutoCloseable {
         this(host, port, token, null, 10000);
     }
 
+    /**
+     * <b>Создание экземпляра AdmissionClient.</b>
+     *
+     * @param host имя узла
+     * @param port номер порта
+     * @param token файл полномочий
+     * @param deadlineMillis предельный срок RPC в миллисекундах
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     AdmissionClient(String host, int port, String token, long deadlineMillis) throws IOException {
         this(host, port, token, null, deadlineMillis);
     }
 
+    /**
+     * <b>Создание экземпляра AdmissionClient.</b>
+     *
+     * @param host имя узла
+     * @param port номер порта
+     * @param token файл полномочий
+     * @param credentials данные аутентификации
+     * @param deadlineMillis предельный срок RPC в миллисекундах
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private AdmissionClient(String host, int port, String token, CallCredentials credentials,
                             long deadlineMillis) throws IOException {
         if (host == null || !host.matches("[a-zA-Z0-9.-]{1,253}") || host.replaceAll("\\.+$", "")
@@ -152,6 +316,8 @@ public final class AdmissionClient implements AutoCloseable {
      * @param token токен авторизации admission-операций
      * @return настроенный клиент Frontier
      * @throws IOException если параметры подключения некорректны
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static AdmissionClient fromRuntime(Map<String, Object> runtime, String token) throws IOException {
         return new AdmissionClient(
@@ -163,11 +329,14 @@ public final class AdmissionClient implements AutoCloseable {
 
     /**
      * <b>Создаёт клиент с повторным чтением capability-файла перед каждым RPC.</b>
+     *
      * @param host адрес Frontier в доверенной транспортной границе
      * @param port порт Frontier
      * @param file operator-owned capability-файл
      * @return аутентифицированный клиент
      * @throws IOException при некорректном endpoint или недоступной capability
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static AdmissionClient fromCapabilityFile(String host, int port, Path file) throws IOException {
         return new AdmissionClient(host, port, null, FrontierCapability.fromFile(file), 10000);
@@ -175,10 +344,13 @@ public final class AdmissionClient implements AutoCloseable {
 
     /**
      * <b>Создаёт production-клиент из runtime и пути к capability-файлу.</b>
+     *
      * @param runtime проверенная конфигурация endpoint
      * @param file operator-owned capability-файл
      * @return клиент с перечитываемой capability
      * @throws IOException при некорректной конфигурации или capability
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static AdmissionClient fromRuntimeWithCapabilityFile(Map<String, Object> runtime, Path file)
         throws IOException {
@@ -194,12 +366,23 @@ public final class AdmissionClient implements AutoCloseable {
      * @param request команда или контекст RPC
      * @return ответ авторитетного сервера
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> command(Map<String, Object> request) throws IOException {
         return command(request, deadlineMillis);
     }
 
-    /** A caller's remaining operation budget may shorten, never extend, the RPC deadline. */
+    /**
+     * <b>A caller's remaining operation budget may shorten, never extend, the RPC deadline.</b>
+     *
+     * @param request входящий запрос
+     * @param remainingMillis оставшееся время в миллисекундах
+     * @return структурированный ответ на команду
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     Map<String, Object> command(Map<String, Object> request, long remainingMillis) throws IOException {
         if (remainingMillis < 1) {
             throw new IOException("Admission operation budget exhausted before dispatch");
@@ -237,13 +420,40 @@ public final class AdmissionClient implements AutoCloseable {
         }
     }
 
+    /**
+     * <b>Кодирование ограниченного запроса.</b>
+     *
+     * @param request входящий запрос
+     * @return закодированное представление запроса
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static byte[] encode(Map<String, Object> request) throws IOException {
         var bytes = new ByteArrayOutputStream();
         try (var bounded = new OutputStream() {
+            /**
+             * <b>Запись в выходной поток с учётом ограничений.</b>
+             *
+             * @param value передаваемое значение
+             * @throws IOException при ошибке ввода-вывода или проверки данных
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             public void write(int value) throws IOException {
                 if (bytes.size() == REQUEST_LIMIT) throw new IOException("Admission request exceeds32KiB");
                 bytes.write(value);
             }
+            /**
+             * <b>Запись в выходной поток с учётом ограничений.</b>
+             *
+             * @param value передаваемое значение
+             * @param offset начальное смещение
+             * @param length длина участка
+             * @throws IOException при ошибке ввода-вывода или проверки данных
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             public void write(byte[] value, int offset, int length) throws IOException {
                 if (length > REQUEST_LIMIT - bytes.size()) throw new IOException("Admission request exceeds32KiB");
                 bytes.write(value, offset, length);
@@ -266,6 +476,8 @@ public final class AdmissionClient implements AutoCloseable {
      * @param limit максимальный размер страницы
      * @return проверенная страница Frontier
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public FrontierReadback.Page list(
             String session,
@@ -300,6 +512,8 @@ public final class AdmissionClient implements AutoCloseable {
      * @param session идентификатор или наблюдение сессии Frontier
      * @return счётчики с отметкой времени
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public FrontierReadback.Counts counts(String session) throws IOException {
         if (session == null || !session.matches("[A-Za-z0-9-]{1,64}")) {
@@ -312,6 +526,9 @@ public final class AdmissionClient implements AutoCloseable {
      * <b>Завершает канал RPC.</b>
      *
      * <p>Ожидает не более пяти секунд; восстанавливает interrupt flag.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void close() {

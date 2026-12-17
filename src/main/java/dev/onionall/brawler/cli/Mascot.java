@@ -10,6 +10,9 @@ import java.util.List;
  * <b>Растровый рендеринг векторного талисмана вне экрана.</b>
  *
  * <p>Java2D создаёт цветные поверхности; ANSI half-block и ASCII используют один растр. DISPLAY/X11 не требуется.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class Mascot {
 
@@ -18,9 +21,23 @@ final class Mascot {
         System.setProperty("java.awt.headless", "true");
     }
 
+    /**
+     * <b>Закрытый конструктор Mascot.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Mascot() {
     }
 
+    /**
+     * <b>Контур терминального рисунка.</b>
+     *
+     * @param points опорные точки
+     * @return представление контура
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static Path2D shape(double... points) {
         Path2D p = new Path2D.Double();
         p.moveTo(points[0], points[1]);
@@ -39,6 +56,8 @@ final class Mascot {
      * @param width ширина изображения или строки
      * @param height высота растра
      * @return ARGB-растр
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static BufferedImage raster(int width, int height) {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
@@ -73,6 +92,16 @@ final class Mascot {
         return image;
     }
 
+    /**
+     * <b>Заполнение внутренней области рисунка.</b>
+     *
+     * @param g компонент цвета
+     * @param path путь к данным
+     * @param light светлый оттенок
+     * @param dark тёмный оттенок
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static void fill(Graphics2D g, Path2D path, String light, String dark) {
         g.setPaint(new GradientPaint(24, 35, Color.decode(light), 75, 119, Color.decode(dark)));
         g.fill(path);
@@ -88,6 +117,8 @@ final class Mascot {
      * @param env окружение процесса
      * @param color разрешены ли цвета
      * @return строки изображения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static List<String> render(int width, int rows, Map<String, String> env, boolean color) {
         BufferedImage image = raster(width, rows * 2);
@@ -127,6 +158,16 @@ final class Mascot {
         return lines;
     }
 
+    /**
+     * <b>Цвет точки рисунка.</b>
+     *
+     * @param rgb компоненты цвета
+     * @param background цвет фона
+     * @param env переменные окружения
+     * @return выбранный цвет
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static String ink(int rgb, boolean background, Map<String, String> env) {
         int r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
         String mode = env.getOrDefault("COLORTERM", "");

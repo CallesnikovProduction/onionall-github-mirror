@@ -24,22 +24,67 @@ import java.util.zip.ZipFile;
  * <b>Публикация отдельного JAR с ресурсами задания.</b>
  *
  * <p>Исходный JAR неизменяем; bounded фильтры попадают в classpath StormCrawler через атомарную публикацию.
- * @author Stephan Kolesnikov
+ * Сверяет состав входов; не загружает конфигурацию из сети.
+ *
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class CrawlResources {
 
+    /**
+     * <b>Этап разбора.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final String PARSE = "onionall-job/parsefilters.json";
+    /**
+     * <b>Настройки адресов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final String URL = "onionall-job/urlfilters.json";
+    /**
+     * <b>Предельный объём ресурса.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final int RESOURCE_LIMIT = 32768;
+    /**
+     * <b>Перечень имён ресурсов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final Set<String> NAMES = Set.of(PARSE, URL);
+    /**
+     * <b>Допустимые классы разбора.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final List<String> PARSE_CLASSES = List.of(
         "dev.onionall.brawler.admission.DurableDiscoveryFilter",
         "dev.onionall.brawler.archive.ArchiveParseFilter");
+    /**
+     * <b>Кодек JSON.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final ObjectMapper JSON = new ObjectMapper()
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
         .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
 
+    /**
+     * <b>Закрытый конструктор CrawlResources.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private CrawlResources() {
     }
 
@@ -56,6 +101,8 @@ final class CrawlResources {
      * @param destination путь публикуемого JAR
      * @param resources полный набор bounded ресурсов задания
      * @throws IOException при неверном ресурсе, JAR, коллизии или отсутствии hard-link guarantees
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static void publish(Path original, Path destination, Map<String, byte[]> resources) throws IOException {
         Map<String, byte[]> snapshot = resources(resources);
@@ -96,6 +143,15 @@ final class CrawlResources {
         }
     }
 
+    /**
+     * <b>Перечень ресурсов рабочего процесса.</b>
+     *
+     * @param resources подготовленные ресурсы
+     * @return байты ресурсов по имени
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static Map<String, byte[]> resources(Map<String, byte[]> resources) throws IOException {
         if (resources == null || !NAMES.equals(resources.keySet())) {
             throw new IOException("Require the complete job filter resource set");
@@ -139,6 +195,14 @@ final class CrawlResources {
         return snapshot;
     }
 
+    /**
+     * <b>Проверка источника загружаемых ресурсов.</b>
+     *
+     * @param source исходное значение
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static void requireUnsignedSource(Path source) throws IOException {
         try (JarFile jar = new JarFile(source.toFile(), false)) {
             Set<String> names = new HashSet<>();
@@ -158,6 +222,15 @@ final class CrawlResources {
         }
     }
 
+    /**
+     * <b>Сверка состава и ограничений ресурсов.</b>
+     *
+     * @param artifact проверяемый артефакт
+     * @param resources подготовленные ресурсы
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static void verify(Path artifact, Map<String, byte[]> resources) throws IOException {
         try (JarFile jar = new JarFile(artifact.toFile(), false, ZipFile.OPEN_READ, JarFile.runtimeVersion())) {
             var entries = jar.entries();

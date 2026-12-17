@@ -7,11 +7,19 @@ import java.util.*;
  * <b>Построение канонического графа Storm.</b>
  *
  * <p>Не запускает worker и не выполняет сетевых, каталоговых или scheduler-операций.
- * @author Stephan Kolesnikov
+ *
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class CrawlTopology {
 
+    /**
+     * <b>Закрытый конструктор CrawlTopology.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private CrawlTopology() {
     }
 
@@ -22,6 +30,8 @@ final class CrawlTopology {
      *
      * @param config путь конфигурации
      * @return карта топологии без побочных эффектов
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Map<String, Object> build(Path config) {
         var bolts = new ArrayList<Map<String, Object>>();

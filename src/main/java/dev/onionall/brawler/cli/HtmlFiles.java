@@ -11,11 +11,27 @@ import org.jsoup.nodes.Document;
  * <b>Ограниченное чтение HTML и публикация файлов CLI.</b>
  *
  * <p>JSoup разбирает локальные байты; запись использует временный файл и атомарную публикацию без перезаписи по умолчанию.
+ * Применяет ограничения чтения и записи; не загружает адреса.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class HtmlFiles {
 
+    /**
+     * <b>Предел объёма для анализа.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static final long INSPECT_LIMIT = 4 * 1024 * 1024;
 
+    /**
+     * <b>Закрытый конструктор HtmlFiles.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private HtmlFiles() {
     }
 
@@ -28,6 +44,8 @@ final class HtmlFiles {
      * @param base явный базовый URL
      * @return разобранный документ
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Document parse(byte[] content, String base) throws IOException {
         return Jsoup.parse(new ByteArrayInputStream(content), null, base);
@@ -41,6 +59,8 @@ final class HtmlFiles {
      * @param file локальный HTML-файл
      * @return карта offline-сводки
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Map<String, Object> inspect(Path file) throws IOException {
         byte[] bytes;
@@ -95,6 +115,8 @@ final class HtmlFiles {
      * @param target путь назначения
      * @param overwrite разрешена ли замена файла
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static void save(byte[] bytes, Path target, boolean overwrite) throws IOException {
         Path absolute = target.toAbsolutePath();

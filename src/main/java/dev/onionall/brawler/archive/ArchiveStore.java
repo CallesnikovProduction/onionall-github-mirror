@@ -12,14 +12,25 @@ import java.util.Map;
  *
  * <p>ArchiveContext владеет JDBC и сериализует все операции, research и close. Фасад сохраняет JSON/API и не управляет SQL или blob publication.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class ArchiveStore implements AutoCloseable {
 
-    /** Максимальный размер одного HTML body в bytes. */
+    /**
+     * <b>Максимальный размер одного HTML body в bytes.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public static final int MAX_HTML_BYTES = 131072;
-    /** Максимальный суммарный размер retained objects в bytes, без автоматического удаления. */
+    /**
+     * <b>Максимальный суммарный размер retained objects в bytes, без автоматического удаления.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public static final long MAX_BLOB_BYTES = 64L * 1024 * 1024;
 
     /**
@@ -38,8 +49,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param failures регистрация ошибок и истории неудачных операций
      * @param queries поиск, экспорт и формирование архивных представлений
      * @param research управление исследовательскими сессиями
-     *
      * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     record ArchiveStoreNode(
             ArchiveContext context,
@@ -54,14 +65,29 @@ public final class ArchiveStore implements AutoCloseable {
     };
 
     /**
-     * Граф внутренних компонентов, обслуживающих публичный API архива.
+     * <b>Граф внутренних компонентов, обслуживающих публичный API архива.</b>
      *
      * <p>Инициализируется при создании {@link ArchiveStore}
      * и сохраняется на протяжении его жизненного цикла.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private final ArchiveStoreNode archiveNode;
 
+    /**
+     * <b>Текстовые документы.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final DocumentRepository documents;
+    /**
+     * <b>Экспорт исследовательских данных.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ResearchExportService researchExports;
 
     /**
@@ -69,10 +95,12 @@ public final class ArchiveStore implements AutoCloseable {
      *
      * <p>Создаёт каталоги, проверяет пути и версию схемы, выполняет additive DDL.
      * Соединением владеет экземпляр; AUTO_SERVER отключён. Закройте экземпляр после операции.
+     * <p>Рефакторинг: Stephan Kolesnikov.
      *
      * @param location путь локального архива
      * @throws IOException при ошибке файлов, H2 или несовместимой схеме
-     * @Refactor: Stephan Kolesnikov
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public ArchiveStore(Path location) throws IOException {
         ArchiveContext context = new ArchiveContext(location);
@@ -105,9 +133,12 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Создаёт research document в общей catalog transaction.</b>
+     *
      * @param document schema-version 1 document с session_id
      * @return сохранённый document revision 0
      * @throws IOException при неверном document, capacity или persistence failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> createResearchSession(
             Map<String, ? extends Object> document
@@ -119,9 +150,12 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Читает research document под общим JDBC ownership.</b>
+     *
      * @param id UUID сессии
      * @return проверенный document с SQL revision
      * @throws IOException при неизвестной сессии или ошибке чтения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> researchSession(
             String id
@@ -133,11 +167,14 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Обновляет research document через CAS в общей transaction.</b>
+     *
      * @param id UUID сессии
      * @param revision ожидаемая revision
      * @param document новое содержимое с прежней identity
      * @return сохранённый document следующей revision
      * @throws IOException при CAS conflict, нарушении bounds или persistence failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> updateResearchSession(
             String id,
@@ -151,9 +188,12 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Проверяет наличие research session без mutation.</b>
+     *
      * @param id UUID сессии
      * @return существует ли session
      * @throws IOException при неверном id или ошибке JDBC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public boolean researchSessionExists(
             String id
@@ -174,6 +214,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param provider атрибуция источника
      * @return карта сохранённого плана
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> createPlan(
         List<String> seeds,
@@ -188,11 +230,15 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Читает bounded keyset список планов.</b>
+     *
      * <p>Live membership, не frozen snapshot и не scheduler queue.
+     *
      * @param after предыдущий plan_id либо null
      * @param limit максимум 1..100 планов
      * @return plans, next_cursor и признак truncated
      * @throws IOException при invalid cursor/limit или ошибке чтения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> plans(
             String after,
@@ -211,6 +257,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param id идентификатор записи
      * @return карта плана
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> plan(String id) throws IOException {
         return this.archiveNode.context.serializableRead(() ->
@@ -226,6 +274,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param id идентификатор записи
      * @return обновлённая карта плана
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> approvePlan(String id) throws IOException {
         return this.archiveNode.context.serializableRead(() ->
@@ -235,11 +285,15 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Сохраняет cached admission observation без изменения specification.</b>
+     *
      * <p>Context сериализует mutation; Frontier остаётся authority. Matching plan_id
      * разрешён для существующих worker callers, conflicting authority fields отклоняются.
+     *
      * @param id UUID подтверждённого плана
      * @param observation JSON object bounded после сериализации
      * @throws IOException при invalid observation, отсутствии approval или persistence failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public void recordAdmission(
             String id,
@@ -253,10 +307,14 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Сохраняет bounded observational status audit.</b>
+     *
      * <p>Context transaction сохраняет до 32 transitions; не изменяет Frontier.
+     *
      * @param id UUID плана
      * @param status job_status_version 1 с matching plan_id
      * @throws IOException при неверном status или persistence failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public void recordJobStatus(
             String id,
@@ -270,9 +328,13 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Проверяет legacy launch evidence во всём каталоге.</b>
+     *
      * <p>Чтение под context ownership, без scheduler authority и migration.
+     *
      * @return найдено ли сохранённое execution evidence
      * @throws IOException при malformed observation или недоступном каталоге
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public boolean hasExecutionHistory() throws IOException {
         return this.archiveNode.context.serializableRead(
@@ -288,6 +350,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param id идентификатор записи
      * @return сохранённое наблюдение либо пустая карта
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> admissionObservation(String id) throws IOException {
         return this.archiveNode.context.serializableRead(() ->
@@ -303,6 +367,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param id идентификатор записи
      * @return карта задания
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> job(String id) throws IOException {
         return this.archiveNode.context.serializableRead(() ->
@@ -325,6 +391,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param links наблюдения связей
      * @return метаданные страницы
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> archive(
         String jobId,
@@ -354,6 +422,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param links наблюдения связей
      * @return метаданные страницы
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> importHtml(
         String jobId,
@@ -375,6 +445,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param limit максимальный размер результата
      * @return карта списка страниц
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> pages(String jobId, int limit) throws IOException {
         return this.archiveNode.context.serializableRead(() ->
@@ -390,6 +462,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param pageId идентификатор архивной страницы
      * @return метаданные страницы
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> page(String pageId) throws IOException {
         return this.archiveNode.context.serializableRead(() ->
@@ -406,6 +480,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param url URL из статуса
      * @param receipt ссылка из parser callback
      * @throws IOException если точную версию и её содержимое нельзя подтвердить
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     void verifyReceipt(String job, String url, ArchiveReceipt receipt) throws IOException {
         archiveNode.context.serializableRead(() -> {
@@ -416,11 +492,15 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Читает bounded historical directed edges одного job.</b>
+     *
      * <p>Сохраняет rejected/foreign targets; target_page разрешается внутри job.
+     *
      * @param jobId UUID плана
      * @param limit максимум 1..100 связей
      * @return job_id, links и limit
      * @throws IOException при invalid input или ошибке чтения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> links(String jobId, int limit) throws IOException {
         return this.archiveNode.context.serializableRead(() ->
@@ -438,6 +518,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param limit максимальный размер результата
      * @return карта результатов
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> search(
             String query,
@@ -451,7 +533,9 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Добавляет точный onion-host фильтр к существующему catalog query.</b>
+     *
      * <p>Фильтры применяются в SQL до LIMIT, без schema/index migration.
+     *
      * @param query literal подстрока URL, title или text
      * @param jobId задание либо null для общего каталога
      * @param host точный onion v3 hostname либо null
@@ -459,6 +543,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @return bounded результаты каталога
      * @throws IOException при некорректном фильтре или ошибке чтения
      * @author GPT-6 Astra
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> search(
             String query,
@@ -480,6 +566,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param limit максимальный размер результата
      * @return карта экспортируемых данных
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> exportSummary(
             String jobId,
@@ -500,6 +588,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param category нормализованная категория ошибки
      * @return идентификатор агрегата ошибки, job_id, URL и категория
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> recordFailure(
         String jobId,
@@ -522,6 +612,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param observation структурированное наблюдение
      * @return идентификатор агрегата ошибки, job_id, URL и категория
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> recordFailure(
         String jobId,
@@ -536,12 +628,16 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Читает immutable failure observations с фиксированным through_sequence.</b>
+     *
      * <p>Под context ownership; sequence не является fetch counter или scheduler queue.
+     *
      * @param jobId UUID плана
      * @param cursor job-scoped continuation либо null
      * @param limit максимум 1..100 observations
      * @return rows, nullable next_cursor и исторические counts
      * @throws IOException при invalid cursor/limit или ошибке чтения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> failureHistory(
             String jobId,
@@ -553,18 +649,28 @@ public final class ArchiveStore implements AutoCloseable {
         );
     }
 
+    /**
+     * <b>Освобождение принадлежащих экземпляру ресурсов.</b>
+     *
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override public void close() throws IOException {
         this.archiveNode.context.close();
     }
 
     /**
      * <b>Импортирует явный UTF-8 Markdown/plain text; HTML остаётся HTML snapshot.</b>
+     *
      * @param jobId подтверждённый план
      * @param url approved source URL
      * @param contentType явный поддерживаемый Content-Type
      * @param content исходные bounded bytes
      * @return committed metadata; import не доказывает сетевой fetch
      * @throws IOException при validation/persistence failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> importDocument(String jobId, String url, String contentType,
             byte[] content) throws IOException {
@@ -578,6 +684,7 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Архивирует уже полученный text response, не ослабляя transport policy.</b>
+     *
      * @param jobId подтверждённый план
      * @param url approved source URL
      * @param depth фактическая глубина
@@ -587,6 +694,8 @@ public final class ArchiveStore implements AutoCloseable {
      * @param content bounded decoded response bytes
      * @return committed document version
      * @throws IOException при validation/persistence failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> archiveDocument(String jobId, String url, int depth, String source,
             int status, String contentType, byte[] content) throws IOException {
@@ -596,9 +705,12 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Читает verified text/HTML research evidence с format и structural projection.</b>
+     *
      * @param documentId text-document/page UUID
      * @return lossless text либо структурированное HTML evidence
      * @throws IOException при неизвестной записи/повреждении
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> researchDocument(String documentId) throws IOException {
         return researchExports.document(documentId);
@@ -606,11 +718,14 @@ public final class ArchiveStore implements AutoCloseable {
 
     /**
      * <b>Создаёт согласованный Markdown/JSON research bundle.</b>
+     *
      * @param jobId UUID плана
      * @param destination новый каталог, parent которого уже существует
      * @param limit максимум100 documents
      * @return complete versioned manifest
      * @throws IOException при отказе capture или записи; incomplete bundle не имеет manifest
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> exportResearch(String jobId, Path destination, int limit) throws IOException {
         return researchExports.export(jobId, destination, limit);

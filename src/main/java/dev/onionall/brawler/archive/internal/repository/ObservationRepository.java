@@ -15,26 +15,59 @@ import static dev.onionall.brawler.archive.internal.ArchiveSupport.*;
  *
  * <p>Хранит наблюдения, не scheduling authority. Все операции требуют ownership context; SQL mutation выполняется общей транзакцией.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class ObservationRepository {
-    /** Private JSON marker различает новый admission call и status-only row без DDL. */
+    /**
+     * <b>Private JSON marker различает новый admission call и status-only row без DDL.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final String ADMISSION_CLOCK_FIELD = "_archive_admission_observed_at_v1";
+    /**
+     * <b>Поля аудита статуса.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final Set<String> STATUS_AUDIT_FIELDS = Set.of(
             "job_status", "status_transitions", "status_transitions_dropped"
     );
+    /**
+     * <b>Служебные поля.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final Set<String> MANAGED_FIELDS = Set.of(
             "job_status", "status_transitions", "status_transitions_dropped",
             "admission_observed_at", "admission_authority", ADMISSION_CLOCK_FIELD
     );
+    /**
+     * <b>Контекст архива.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ArchiveContext context;
+    /**
+     * <b>Хранилище планов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final PlanRepository plans;
 
     /**
      * <b>Связывает admission/status observations с тем же catalog.</b>
+     *
      * @param context единый владелец JDBC
      * @param plans проверка specification/approval
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public ObservationRepository(
             ArchiveContext context,
@@ -46,13 +79,17 @@ public final class ObservationRepository {
 
     /**
      * <b>Сохраняет cached admission observation без изменения specification.</b>
+     *
      * <p>Context сериализует mutation; Frontier остаётся authority. Matching plan_id
      * разрешён для существующих worker callers, conflicting authority fields отклоняются.
      * Managed audit/provenance fields допускаются только как точное эхо текущей
      * проекции для read-modify-write callers; их значения определяет repository.
+     *
      * @param id UUID подтверждённого плана
      * @param observation JSON object bounded после сериализации
      * @throws IOException при invalid observation, отсутствии approval или persistence failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public void recordAdmission(
             String id,
@@ -87,10 +124,14 @@ public final class ObservationRepository {
 
     /**
      * <b>Сохраняет bounded observational status audit.</b>
+     *
      * <p>Context transaction сохраняет до 32 transitions; не изменяет Frontier.
+     *
      * @param id UUID плана
      * @param status job_status_version 1 с matching plan_id
      * @throws IOException при неверном status или persistence failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public void recordJobStatus(
             String id,
@@ -124,6 +165,8 @@ public final class ObservationRepository {
      * @param update admission observation; используется при status == null
      * @param status новое status observation либо null
      * @throws IOException при нарушении контракта или ошибке записи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private void writeObservation(
             String id,
@@ -212,7 +255,7 @@ public final class ObservationRepository {
     }
 
     /**
-     * Разрешает managed fields только как точное эхо сохранённой проекции.
+     * <b>Разрешает managed fields только как точное эхо сохранённой проекции.</b>
      *
      * <p>Вызывается под catalog_guard до удаления computed metadata. Это сохраняет
      * совместимость read-modify-write и не позволяет подменить audit либо записать
@@ -221,6 +264,8 @@ public final class ObservationRepository {
      * @param update входное admission observation
      * @param persisted актуальная проекция под общей transaction
      * @throws IOException при новом/изменённом managed поле или private marker
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static void validateManagedEcho(Map<String, Object> update, Map<String, Object> persisted)
             throws IOException {
@@ -234,12 +279,16 @@ public final class ObservationRepository {
 
     /**
      * <b>Проверяет legacy launch evidence во всём каталоге.</b>
+     *
      * <p>Чтение под context ownership, без scheduler authority и migration.
      *
      * <p>Проверяет наличие legacy-признаков worker execution,
      * а не факт текущего запуска или существования живого worker.
+     *
      * @return найдено ли сохранённое execution evidence
      * @throws IOException при malformed observation или недоступном каталоге
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public boolean hasExecutionHistory() throws IOException {
         try (
@@ -275,6 +324,8 @@ public final class ObservationRepository {
      * @param id идентификатор записи
      * @return сохранённое наблюдение либо пустая карта
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> admissionObservation(String id) throws IOException {
         identifier(id);
@@ -300,13 +351,17 @@ public final class ObservationRepository {
     }
 
     /**
-     * Выделяет admission evidence и удаляет внутренние/вычисляемые поля из проекции.
-     * Legacy status-only JSON содержит только status audit; пустой legacy object
+     * <b>Выделяет admission evidence и удаляет внутренние/вычисляемые поля из проекции.</b>
+     *
+     * <p>Legacy status-only JSON содержит только status audit; пустой legacy object
      * не позволяет доказать admission. Новые пустые admission calls имеют marker.
+     *
      * @param value материализованный JSON object; изменяется только локальная карта
      * @param legacyClock прежняя SQL отметка времени для legacy admission-полей
      * @return проверенный admission clock либо null при отсутствии evidence
      * @throws IOException при malformed private marker
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static String admissionClock(Map<String, Object> value, String legacyClock) throws IOException {
         boolean explicit = value.containsKey(ADMISSION_CLOCK_FIELD);
@@ -328,10 +383,13 @@ public final class ObservationRepository {
     }
 
     /**
-     * Проверяет JSON object, включая legacy строки, до построения проекции.
+     * <b>Проверяет JSON object, включая legacy строки, до построения проекции.</b>
+     *
      * @param json сохранённый JSON
      * @return новая карта observation
      * @throws IOException при malformed/null/non-object JSON
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static Map<String, Object> observationObject(String json) throws IOException {
         Map<String, Object> value = ARCHIVE_STORE_JSON_SERIALIZER.readValue(

@@ -14,9 +14,17 @@ import static dev.onionall.brawler.admission.runtime.RuntimeDescriptor.*;
  *
  * @author Стефан Колесников
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class WorkerConfiguration {
 
+    /**
+     * <b>Закрытый конструктор WorkerConfiguration.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private WorkerConfiguration() {
     }
 
@@ -34,6 +42,8 @@ public final class WorkerConfiguration {
      * @param retry интервал повтора в минутах
      * @return конфигурация StormCrawler
      * @throws IOException если runtime-параметры некорректны
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static Map<String, Object> build(
         Map<String, Object> plan,

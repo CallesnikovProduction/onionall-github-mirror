@@ -18,19 +18,50 @@ import org.w3c.dom.DocumentFragment;
  *
  * <p>Не меняет transport/parser MIME gates до callback. Проверяет Tor-конфигурацию и approval. Ошибка commit попадает в существующий ERROR-путь JSoupParserBolt; replay использует идемпотентную запись каталога.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class ArchiveParseFilter extends ParseFilter {
 
+    /**
+     * <b>Путь к архиву.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Path root;
 
+    /**
+     * <b>Задание.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String job;
 
+    /**
+     * <b>Префикс ключей конфигурации.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String prefix;
 
+    /**
+     * <b>Правила обработки.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private TorPolicy policy;
 
+    /**
+     * <b>Кодек JSON.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ObjectMapper json = new ObjectMapper();
 
     /**
@@ -41,6 +72,8 @@ public final class ArchiveParseFilter extends ParseFilter {
      * @param conf конфигурация компонента
      * @param params параметры ParseFilter
      * @param name имя фильтра
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void configure(
@@ -76,6 +109,8 @@ public final class ArchiveParseFilter extends ParseFilter {
      *
      * @param conf конфигурация компонента
      * @return путь архива
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Path requiredRoot(Map<String, Object> conf) {
         Object value = conf.get("archive.root");
@@ -92,6 +127,8 @@ public final class ArchiveParseFilter extends ParseFilter {
      *
      * @param conf конфигурация компонента
      * @return идентификатор задания
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static String requiredJob(Map<String, Object> conf) {
         Object value = conf.get("archive.job.id");
@@ -111,6 +148,8 @@ public final class ArchiveParseFilter extends ParseFilter {
      * @param content байты HTML
      * @param fragment DOM-фрагмент
      * @param parse результат разбора
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void filter(

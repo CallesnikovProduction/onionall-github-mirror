@@ -7,9 +7,18 @@ import java.util.*;
  * <b>Версионированное представление состояния для CLI.</b>
  *
  * <p>Кэш помечается отдельно и не подменяет актуальные наблюдения worker и Frontier.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class JobStatusView {
 
+    /**
+     * <b>Закрытый конструктор JobStatusView.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private JobStatusView() {
     }
 
@@ -25,6 +34,8 @@ public final class JobStatusView {
      * @param requested запрошен ли runtime readback
      * @param catalogAt время чтения каталога
      * @return карта статуса для дальнейшего сохранения и вывода
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static Map<String, Object> assemble(
         Map<String, Object> catalog,

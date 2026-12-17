@@ -9,32 +9,130 @@ import java.util.*;
  *
  * <p>Неизвестные исходы не интерпретируются как успешный пустой результат.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class FrontierReadback {
 
     // Admission/state v1 bounds: a session quota is independent of its requested page size.
+    /**
+     * <b>Предел числа резервов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static final int MAX_RESERVATIONS = 100;
+    /**
+     * <b>Предел записей на страницу.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static final int MAX_PAGE_SIZE = 200;
 
+    /**
+     * <b>Закрытый конструктор FrontierReadback.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private FrontierReadback() {
     }
 
-    /** A structurally valid authoritative specification conflicts with the approved plan. */
+    /**
+     * <b>A structurally valid authoritative specification conflicts with the approved plan.</b>
+     *
+     * <p>Описывает отказ в FrontierReadback; решение о повторе остаётся за вызывающим кодом.
+     * Не инициирует повтор операции автоматически.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static final class SessionConflict extends IOException {
+        /**
+         * <b>Закрытый конструктор SessionConflict.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private SessionConflict() {
             super("Authoritative session differs from approved plan");
         }
     }
 
+    /**
+     * <b>Наблюдаемое состояние.</b>
+     *
+     * <p>Различает варианты в FrontierReadback; выбор значения сам по себе не запускает обработку.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public enum State {
-        PENDING, HELD, SCHEDULED_WAIT, UNSCHEDULED, UNKNOWN
+        /**
+         * <b>Ожидание выдачи.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        PENDING,
+            /**
+             * <b>Действующее удержание.</b>
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
+            HELD,
+            /**
+             * <b>Отложенная выдача.</b>
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
+            SCHEDULED_WAIT,
+            /**
+             * <b>Состояние без запланированной выдачи.</b>
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
+            UNSCHEDULED,
+            /**
+             * <b>Недостаточно подтверждённых данных.</b>
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
+            UNKNOWN
     }
 
+    /**
+     * <b>Связь резерва с исходным адресом.</b>
+     *
+     * <p>Разбирает серверные наблюдения; не выдаёт локальный подсчёт за ответ сервера.
+     *
+     * @param outcome результат операции
+     * @param reservationId идентификатор резерва
+     * @param url адрес записи
+     * @param sourceUrl адрес источника
+     * @param depth глубина относительно источника
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     record Reservation(String outcome, String reservationId, String url, String sourceUrl, int depth) { }
 
-    /** Validates immutable reservation identity/provenance; enqueued is a historical acknowledgement. */
+    /**
+     * <b>Validates immutable reservation identity/provenance; enqueued is a historical acknowledgement.</b>
+     *
+     * @param reply ответ
+     * @param session сессия допуска
+     * @param url адрес записи
+     * @return сведения о единственном резерве
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static Reservation reservation(Map<String, Object> reply, String session, String url) throws IOException {
         try {
             object(reply);
@@ -56,6 +154,22 @@ public final class FrontierReadback {
         }
     }
 
+    /**
+     * <b>Строка серверной выборки.</b>
+     *
+     * <p>Разбирает серверные наблюдения; не выдаёт локальный подсчёт за ответ сервера.
+     *
+     * @param reservationId идентификатор резерва
+     * @param ordinal порядковый номер записи
+     * @param url адрес записи
+     * @param sourceUrl адрес источника
+     * @param depth глубина относительно источника
+     * @param state наблюдаемое состояние
+     * @param nextDueEpoch срок следующей выдачи
+     * @param leaseUntilEpoch срок удержания
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public record Row(
         String reservationId,
         int    ordinal,
@@ -68,6 +182,19 @@ public final class FrontierReadback {
     ) {
     }
 
+    /**
+     * <b>Страница результатов.</b>
+     *
+     * <p>Разбирает серверные наблюдения; не выдаёт локальный подсчёт за ответ сервера.
+     *
+     * @param sessionId идентификатор сессии
+     * @param readbackAt момент чтения состояния
+     * @param throughOrdinal верхняя граница номера записи
+     * @param rows строки результата
+     * @param nextCursor курсор следующей страницы
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public record Page(
         String    sessionId,
         Instant   readbackAt,
@@ -77,6 +204,27 @@ public final class FrontierReadback {
     ) {
     }
 
+    /**
+     * <b>Срез счётчиков допуска.</b>
+     *
+     * <p>Разбирает серверные наблюдения; не выдаёт локальный подсчёт за ответ сервера.
+     *
+     * @param sessionId идентификатор сессии
+     * @param readbackAt момент чтения состояния
+     * @param reserved число резервов
+     * @param pending ожидающие записи
+     * @param held число удерживаемых записей
+     * @param scheduledWait записи с отложенной выдачей
+     * @param unscheduled записи без назначенного времени
+     * @param unknown неопределённый результат
+     * @param done завершённые записи
+     * @param success успешные записи
+     * @param terminal терминальный признак
+     * @param retryWait ожидание повтора
+     * @param nextAttemptAt момент следующей попытки
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public record Counts(
         String  sessionId,
         Instant readbackAt,
@@ -102,6 +250,8 @@ public final class FrontierReadback {
      * @param session ответ Frontier
      * @param plan локальный утверждённый план
      * @throws IOException если спецификация отличается от плана
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static void verifySession(
             Map<String, Object> session,
@@ -147,6 +297,15 @@ public final class FrontierReadback {
         }
     }
 
+    /**
+     * <b>Исходные адреса плана.</b>
+     *
+     * @param value передаваемое значение
+     * @param unique уникальные элементы
+     * @return исходные адреса плана
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static Set<String> seeds(Object value, boolean unique) {
         if (!(value instanceof List<?> items) || items.isEmpty() || items.size() > MAX_RESERVATIONS) {
             throw new IllegalArgumentException();
@@ -172,6 +331,8 @@ public final class FrontierReadback {
      * @param limit максимальный размер страницы
      * @return проверенная страница
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Page page(
             Map<String, Object> reply,
@@ -318,6 +479,8 @@ public final class FrontierReadback {
      * @param session идентификатор или наблюдение сессии Frontier
      * @return проверенное наблюдение счётчиков
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Counts counts(Map<String, Object> reply, String session) throws IOException {
         try {
@@ -372,6 +535,8 @@ public final class FrontierReadback {
      * @param session идентификатор или наблюдение сессии Frontier
      * @param outcome ожидаемый исход операции
      * @return время readback
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static Instant envelope(Map<String, Object> reply, String session, String outcome) {
         if (
@@ -396,6 +561,8 @@ public final class FrontierReadback {
      *
      * @param value проверяемые или публикуемые данные
      * @return карта объекта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> object(Object value) {
@@ -417,6 +584,8 @@ public final class FrontierReadback {
      * @param key имя поля
      * @param max верхняя граница
      * @return проверенная строка
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static String text(
             Map<String, Object> value,
@@ -442,6 +611,8 @@ public final class FrontierReadback {
      * @param min нижняя граница
      * @param max верхняя граница
      * @return проверенное число
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static long integer(Object value, long min, long max) {
         if (!(value instanceof Integer || value instanceof Long)) {
@@ -464,6 +635,8 @@ public final class FrontierReadback {
      * @param min нижняя граница
      * @param max верхняя граница
      * @return значение поля
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static int number(Map<String, Object> value, String key, int min, int max) {
         return (int) integer(value.get(key), min, max);

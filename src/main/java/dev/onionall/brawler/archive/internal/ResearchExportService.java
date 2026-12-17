@@ -13,21 +13,49 @@ import static dev.onionall.brawler.archive.internal.ArchiveSupport.*;
  * <p>JDBC и blob reads завершаются до filesystem output; manifest не является
  * scheduling/result authority. Capture bounded, omissions явно обозначены.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class ResearchExportService {
+    /**
+     * <b>Контекст архива.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ArchiveContext context;
+    /**
+     * <b>Хранилище версий.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final SnapshotRepository snapshots;
+    /**
+     * <b>Текстовые документы.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final DocumentRepository documents;
+    /**
+     * <b>Хранилище планов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final PlanRepository plans;
 
     /**
-     * Связывает Archive read-side компоненты без собственного JDBC lifecycle.
+     * <b>Связывает Archive read-side компоненты без собственного JDBC lifecycle.</b>
+     *
      * @param context единый владелец persistence
      * @param snapshots HTML evidence
      * @param documents text evidence
      * @param plans плановые границы
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public ResearchExportService(ArchiveContext context, SnapshotRepository snapshots,
             DocumentRepository documents, PlanRepository plans) {
@@ -38,10 +66,13 @@ public final class ResearchExportService {
     }
 
     /**
-     * Читает latest text либо HTML как явно типизированное research evidence.
+     * <b>Читает latest text либо HTML как явно типизированное research evidence.</b>
+     *
      * @param id text-document/page UUID
      * @return verified projection; unknown fields nullable
      * @throws IOException при неизвестном/повреждённом документе
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> document(String id) throws IOException {
         return context.consistentRead(() -> {
@@ -51,12 +82,15 @@ public final class ResearchExportService {
     }
 
     /**
-     * Экспортирует максимум100 verified latest documents; существующий destination запрещён.
+     * <b>Экспортирует максимум100 verified latest documents; существующий destination запрещён.</b>
+     *
      * @param jobId план
      * @param destination новый каталог
      * @param limit 1..100
      * @return complete manifest
      * @throws IOException при отказе validation/capture/export
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> export(String jobId, Path destination, int limit) throws IOException {
         Capture capture = context.consistentRead(() -> {
@@ -77,6 +111,15 @@ public final class ResearchExportService {
         return ArchiveResearchBundle.write(destination, jobId, capture.documents(), capture.truncated());
     }
 
-    /** Immutable capture отделён от filesystem output lifecycle. */
+    /**
+     * <b>Immutable capture отделён от filesystem output lifecycle.</b>
+     *
+     * <p>Собирает сохранённые версии; не делает новых сетевых запросов.
+     *
+     * @param documents текстовые документы
+     * @param truncated признак усечения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private record Capture(List<Map<String, Object>> documents, boolean truncated) {}
 }

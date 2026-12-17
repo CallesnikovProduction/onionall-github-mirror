@@ -18,11 +18,27 @@ import org.jspecify.annotations.NonNull;
  * <b>Наблюдение scheduler intent перед записью статуса Frontier.</b>
  *
  * <p>Политику nextFetch и maxFetchErrors задаёт superclass. Ошибка каталога распространяется до штатной записи и ACK.
+ * Фиксирует локальное наблюдение; не принимает решения о квоте.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class ArchiveStatusUpdaterBolt extends StatusUpdaterBolt {
 
+    /**
+     * <b>Путь к архиву.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Path root;
 
+    /**
+     * <b>Задание.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String job;
 
     /**
@@ -33,6 +49,8 @@ public final class ArchiveStatusUpdaterBolt extends StatusUpdaterBolt {
      * @param conf конфигурация компонента
      * @param context контекст Storm
      * @param collector collector компонента
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void prepare(
@@ -57,6 +75,8 @@ public final class ArchiveStatusUpdaterBolt extends StatusUpdaterBolt {
      * @param metadata метаданные crawler
      * @param nextFetch рассчитанная superclass дата следующей попытки
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static void recordOutcome(
         Path root,
@@ -130,6 +150,8 @@ public final class ArchiveStatusUpdaterBolt extends StatusUpdaterBolt {
      * @param metadata метаданные crawler
      * @param nextFetch рассчитанная superclass дата следующей попытки
      * @param tuple исходный tuple
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void store(

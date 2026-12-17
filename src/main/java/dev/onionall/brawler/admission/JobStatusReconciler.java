@@ -17,9 +17,11 @@ import static dev.onionall.brawler.admission.FrontierReadback.verifySession;
  * и подтверждённые сведения Frontier. Проверяет согласованность
  * admission-состояния, формирует итоговый статус и сохраняет
  * результаты наблюдений в архиве.
+ * Объединяет каталог, worker и доступный ответ Frontier; не повторяет мутацию.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class JobStatusReconciler {
 
@@ -36,6 +38,8 @@ final class JobStatusReconciler {
      * @param tokenFile путь к файлу admission capability-токена
      * @return карта задания с актуальным статусом и наблюдениями
      * @throws IOException при ошибках доступа, конфигурации или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Map<String, Object> reconcileStatus(
         Path archive,
@@ -87,6 +91,8 @@ final class JobStatusReconciler {
      * @param id идентификатор crawl-задания
      * @return изменяемая карта данных задания
      * @throws IOException при ошибке доступа к архиву
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static Map<String, Object> loadJob(
             Path archive,
@@ -111,6 +117,8 @@ final class JobStatusReconciler {
      * @param archive путь к архиву заданий
      * @param id идентификатор crawl-задания
      * @return наблюдение о состоянии worker
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static WorkerObservation.Observation observeWorker(
         Map<String, Object> runtime,
@@ -149,6 +157,8 @@ final class JobStatusReconciler {
      * @return результат наблюдения Frontier
      * @throws IOException при ошибках конфигурации, чтения токена
      *                     или нарушении согласованности данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static FrontierObservation readFrontier(
         Map<String, Object> runtime,
@@ -212,6 +222,8 @@ final class JobStatusReconciler {
      * @param exception ошибка обращения к Frontier
      * @return наблюдение без подтверждённой сессии и счётчиков
      * @throws IOException если ошибка не связана с gRPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static FrontierObservation unavailableFrontier(IOException exception) throws IOException {
         Throwable cause = exception;
@@ -242,6 +254,8 @@ final class JobStatusReconciler {
      * @param job карта сохранённого задания
      * @return максимально допустимое количество страниц
      * @throws IOException если ограничение отсутствует или некорректно
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static long maxPages(Map<String, Object> job) throws IOException {
         Object value = job.get("max_pages");
@@ -267,6 +281,8 @@ final class JobStatusReconciler {
      * @param job изменяемая карта данных задания
      * @param session подтверждённая серверная сессия Frontier
      * @throws IOException при ошибке чтения или записи архива
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static void recordAdmission(
         Path archive,
@@ -298,6 +314,8 @@ final class JobStatusReconciler {
      * @param result изменяемая карта данных задания
      * @param view сформированное представление статуса
      * @throws IOException при ошибке чтения или записи архива
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static void recordStatus(
         Path archive,
@@ -320,10 +338,13 @@ final class JobStatusReconciler {
      * резервирования и признак доступности Frontier.
      * При отсутствии достоверного readback значения
      * сессии и счётчиков могут быть {@code null}.
+     * Отсутствие ответа не означает нулевых счётчиков.
      *
      * @param session серверная сессия или {@code null}
      * @param counts счётчики Frontier или {@code null}
      * @param reachable признак доступности Frontier или {@code null}
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private record FrontierObservation(
         Map<String, Object> session,
@@ -333,6 +354,12 @@ final class JobStatusReconciler {
     }
 
     // No instances / Запрещены экземпляры
+    /**
+     * <b>Закрытый конструктор JobStatusReconciler.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private JobStatusReconciler() {
     }
 }

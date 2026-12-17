@@ -20,37 +20,92 @@ import org.w3c.dom.DocumentFragment;
  * <b>Допуск найденных ссылок через Frontier.</b>
  *
  * <p>Сервер владеет квотой, глубиной и расписанием; локального admission-кэша нет. Граф bounded HTML сохраняет и отклонённые связи, не разрешая их загрузку.
- * @author Stephan Kolesnikov
+ *
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class DurableDiscoveryFilter extends ParseFilter {
 
-    /** Адрес Frontier RPC-сервера и идентификатор текущей admission-сессии. */
+    /**
+     * <b>Адрес Frontier RPC-сервера и идентификатор текущей admission-сессии.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String host, session;
 
-    /** Путь к файлу capability-токена для авторизации RPC-запросов. */
+    /**
+     * <b>Путь к файлу capability-токена для авторизации RPC-запросов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Path tokenFile;
 
-    /** Порт Frontier RPC-сервера. */
+    /**
+     * <b>Порт Frontier RPC-сервера.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private int port;
 
-    /** Максимальный бюджет времени на discovery одной страницы, в миллисекундах. */
+    /**
+     * <b>Максимальный бюджет времени на discovery одной страницы, в миллисекундах.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private int pageBudgetMillis;
 
-    /** Seed исследуемой ветки форума; null отключает thread-specific фильтрацию. */
+    /**
+     * <b>Seed исследуемой ветки форума; null отключает thread-specific фильтрацию.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String threadSeed;
 
-    /** Монотонный источник времени для контроля deadline и тестирования. */
+    /**
+     * <b>Монотонный источник времени для контроля deadline и тестирования.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final LongSupplier nanoTime;
 
-    /** Политика нормализации и проверки допустимости Tor URL. */
+    /**
+     * <b>Политика нормализации и проверки допустимости Tor URL.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private dev.onionall.brawler.tor.TorPolicy policy;
 
-    /** JSON-сериализатор метаданных обнаруженных ссылок. */
+    /**
+     * <b>JSON-сериализатор метаданных обнаруженных ссылок.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ObjectMapper DURABLE_DISCOVERY_JSON_SERIALIZER = new ObjectMapper();
 
+    /**
+     * <b>Создание экземпляра DurableDiscoveryFilter.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public DurableDiscoveryFilter() { this(System::nanoTime); }
 
+    /**
+     * <b>Создание экземпляра DurableDiscoveryFilter.</b>
+     *
+     * @param nanoTime монотонный источник времени
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     DurableDiscoveryFilter(LongSupplier nanoTime) { this.nanoTime = Objects.requireNonNull(nanoTime); }
 
     /**
@@ -61,6 +116,8 @@ public final class DurableDiscoveryFilter extends ParseFilter {
      * @param conf конфигурация компонента
      * @param params параметры фильтра
      * @param name имя фильтра
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void configure(
@@ -108,6 +165,8 @@ public final class DurableDiscoveryFilter extends ParseFilter {
      * @param conf конфигурация компонента
      * @param key имя поля
      * @return непустое строковое значение
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static String required(
             Map<String, Object> conf,
@@ -128,6 +187,8 @@ public final class DurableDiscoveryFilter extends ParseFilter {
      * @param url проверяемый URL
      * @return нормализованный допустимый URL
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private String canonicalTarget(String url) throws IOException {
         String normalized = policy.normalize(url);
@@ -149,6 +210,8 @@ public final class DurableDiscoveryFilter extends ParseFilter {
      * @param content исходное bounded содержимое HTML
      * @param fragment DOM-фрагмент парсера
      * @param result результат разбора и список outlinks
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void filter(
@@ -291,6 +354,17 @@ public final class DurableDiscoveryFilter extends ParseFilter {
         }
     }
 
+    /**
+     * <b>Представление связи источника и цели.</b>
+     *
+     * @param source исходное значение
+     * @param target целевая запись
+     * @param disposition решение по ссылке
+     * @return представление связи источника и назначения
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String edge(
             String source,
             String target,
@@ -307,6 +381,16 @@ public final class DurableDiscoveryFilter extends ParseFilter {
         );
     }
 
+    /**
+     * <b>Проверка ответа на запрос допуска.</b>
+     *
+     * @param reply ответ
+     * @param url адрес записи
+     * @return проверенные сведения о резервировании
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private FrontierReadback.Reservation verified(
             Map<String, Object> reply,
             String url
@@ -322,11 +406,32 @@ public final class DurableDiscoveryFilter extends ParseFilter {
         return reservation;
     }
 
+    /**
+     * <b>Нормализация источника адреса.</b>
+     *
+     * @param url адрес записи
+     * @return представление источника адреса
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static String origin(String url) {
         URI parsed = URI.create(url);
         return parsed.getScheme() + "://" + parsed.getHost();
     }
 
+    /**
+     * <b>Резервирование записи.</b>
+     *
+     * @param client клиент операции
+     * @param source исходное значение
+     * @param depth глубина относительно источника
+     * @param url адрес записи
+     * @param deadline крайний срок
+     * @return результат резервирования
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String reserve(
             AdmissionClient client,
             String source,
@@ -417,6 +522,17 @@ public final class DurableDiscoveryFilter extends ParseFilter {
         return offered.outcome();
     }
 
+    /**
+     * <b>Формирование запроса к реестру.</b>
+     *
+     * @param client клиент операции
+     * @param command операция реестра
+     * @param deadline крайний срок
+     * @return поля запроса к серверу
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> request(
             AdmissionClient client,
             Map<String, Object> command,
@@ -425,13 +541,37 @@ public final class DurableDiscoveryFilter extends ParseFilter {
         return client.command(command, remaining(deadline));
     }
 
+    /**
+     * <b>Остаток доступного времени.</b>
+     *
+     * @param deadline крайний срок
+     * @return остаток доступного времени
+     * @throws BudgetExceeded при отказе операции
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private long remaining(long deadline) throws BudgetExceeded {
         long remaining = deadline - nanoTime.getAsLong();
         if (remaining <= 0) throw new BudgetExceeded();
         return Math.clamp(TimeUnit.NANOSECONDS.toMillis(remaining), 1, 10000);
     }
 
+    /**
+     * <b>Исчерпанный бюджет обработки.</b>
+     *
+     * <p>Описывает отказ в DurableDiscoveryFilter; решение о повторе остаётся за вызывающим кодом.
+     * Не инициирует повтор операции автоматически.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final class BudgetExceeded extends IOException {
+        /**
+         * <b>Закрытый конструктор BudgetExceeded.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private BudgetExceeded() {
             super("Discovery admission time budget exhausted; processing incomplete");
         }

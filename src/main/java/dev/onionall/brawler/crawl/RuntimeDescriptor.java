@@ -11,9 +11,11 @@ import java.util.Map;
  * Предоставляет методы для чтения JSON-дескриптора
  * и извлечения строковых и числовых параметров с проверкой
  * их типов, допустимых значений и ограничений.
+ * Проверяет значения конфигурации; не открывает соединение с Frontier.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class RuntimeDescriptor {
 
@@ -29,6 +31,8 @@ public final class RuntimeDescriptor {
      * @return карта параметров среды выполнения
      * @throws IOException при ошибке доступа, превышении размера
      *                     или некорректном формате JSON
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static Map<String, Object> descriptor(Path file) throws IOException {
         return dev.onionall.brawler.admission.runtime.RuntimeDescriptor.descriptor(file);
@@ -44,6 +48,8 @@ public final class RuntimeDescriptor {
      * @param key ключ запрашиваемого параметра
      * @return проверенное строковое значение
      * @throws IOException если параметр отсутствует или некорректен
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static String text(Map<String, Object> value, String key) throws IOException {
         return dev.onionall.brawler.admission.runtime.RuntimeDescriptor.text(value, key);
@@ -62,6 +68,8 @@ public final class RuntimeDescriptor {
      * @param max максимально допустимое значение
      * @return проверенное целочисленное значение
      * @throws IOException если значение некорректно или вне диапазона
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static int number(Map<String, Object> value, String key, int fallback, int max) throws IOException {
         return dev.onionall.brawler.admission.runtime.RuntimeDescriptor.number(value, key, fallback, max);

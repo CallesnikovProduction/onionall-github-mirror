@@ -6,9 +6,19 @@ import java.io.PrintWriter;
  * <b>Брендинг, палитра и безопасный текст терминала.</b>
  *
  * <p>Выбирает header по размеру и возможностям терминала; Activity владеет только потоком индикации.
+ * Выбирает текст и цвет; не меняет данные команды.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class Brand {
 
+    /**
+     * <b>Закрытый конструктор Brand.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Brand() {
     }
 
@@ -19,13 +29,27 @@ final class Brand {
      *
      * @param text текст для отображения
      * @return безопасный текст
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static String safe(String text) {
         return text == null ? "" : text.replaceAll("[\\p{Cc}\\p{Cf}]", " ");
     }
 
+    /**
+     * <b>Режим полноцветного терминала.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final String[] RGB = { "124;58;237", "139;92;246", "167;139;250", "196;181;253", "233;213;255" };
 
+    /**
+     * <b>Режим палитры из 256 цветов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final int[] COLORS_256 = { 99, 141, 147, 183, 189 };
 
     /**
@@ -38,6 +62,8 @@ final class Brand {
      * @param env окружение процесса
      * @param color разрешены ли цвета
      * @return строки header
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static java.util.List<String> header(
         int width,
@@ -93,6 +119,18 @@ final class Brand {
         return java.util.List.copyOf(rendered);
     }
 
+    /**
+     * <b>Размещение элементов рядом в терминале.</b>
+     *
+     * @param art рисунок
+     * @param words слова запроса
+     * @param gap промежуток
+     * @param env переменные окружения
+     * @param color режим цветного вывода
+     * @return строки с соседним расположением блоков
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static java.util.List<String> beside(
         java.util.List<String> art,
         java.util.List<String> words,
@@ -112,14 +150,38 @@ final class Brand {
         return rows;
     }
 
+    /**
+     * <b>Ширина строки без управляющих последовательностей.</b>
+     *
+     * @param line строка текста
+     * @return число видимых позиций строки
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static int visibleWidth(String line) {
         return line.replaceAll("\u001b\\[[0-9;]*m", "").length();
     }
 
+    /**
+     * <b>Ширина графического блока.</b>
+     *
+     * @param art рисунок
+     * @return число столбцов, необходимых рисунку
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static int artWidth(java.util.List<String> art) {
         return art.stream().mapToInt(Brand::visibleWidth).max().orElse(0);
     }
 
+    /**
+     * <b>Подбор текста для доступной ширины.</b>
+     *
+     * @param columns число столбцов
+     * @return слова для указанной ширины
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static java.util.List<String> wordsFor(int columns) {
         var single = wordmark("ONIONALL BRAWLER");
         if (artWidth(single) <= columns) {
@@ -131,6 +193,14 @@ final class Brand {
         return stacked;
     }
 
+    /**
+     * <b>Текстовый знак приложения.</b>
+     *
+     * @param text текст записи
+     * @return строки логотипа
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static java.util.List<String> wordmark(String text) {
         StringBuilder[] front = new StringBuilder[5];
         for (int row = 0; row < 5; row++) {
@@ -186,6 +256,15 @@ final class Brand {
         return java.util.Arrays.stream(pixels).map(row -> new String(row).stripTrailing()).toList();
     }
 
+    /**
+     * <b>Подбор оттенка.</b>
+     *
+     * @param shade оттенок
+     * @param env переменные окружения
+     * @return представление выбранного цвета
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static String tone(int shade, java.util.Map<String, String> env) {
         String capability = env.getOrDefault("COLORTERM", "");
         if (capability.equalsIgnoreCase("truecolor") || capability.equalsIgnoreCase("24bit")) {
@@ -197,6 +276,15 @@ final class Brand {
         return shade < 3 ? "\033[35m" : "\033[95m";
     }
 
+    /**
+     * <b>Переход между оттенками.</b>
+     *
+     * @param line строка текста
+     * @param env переменные окружения
+     * @return цветовой переход для вывода
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static String gradient(String line, java.util.Map<String, String> env) {
         StringBuilder result = new StringBuilder();
         int previous = -1;
@@ -224,6 +312,15 @@ final class Brand {
         return result.append("\033[0m").toString();
     }
 
+    /**
+     * <b>Представление одной точки рисунка.</b>
+     *
+     * @param pixel точка изображения
+     * @param env переменные окружения
+     * @return представление точки в терминале
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static char displayPixel(char pixel, java.util.Map<String, String> env) {
         if (!blocks(env)) {
             return pixel;
@@ -249,6 +346,8 @@ final class Brand {
      *
      * @param env окружение процесса
      * @return разрешены ли block-символы
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static boolean blocks(java.util.Map<String, String> env) {
         String locale = env.getOrDefault("LC_ALL", env.getOrDefault("LC_CTYPE", env.getOrDefault("LANG", "")))
@@ -258,6 +357,15 @@ final class Brand {
         return blocks;
     }
 
+    /**
+     * <b>Стартовое оформление сеанса.</b>
+     *
+     * @param out поток вывода
+     * @param color режим цветного вывода
+     * @param width ширина области
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static void welcome(PrintWriter out, boolean color, int width) {
         for (String line : header(width, 40, java.util.Map.of("TERM", "xterm-256color", "COLORTERM", "truecolor"),
             color)) {
@@ -266,12 +374,40 @@ final class Brand {
         out.flush();
     }
 
+    /**
+     * <b>Индикатор активности терминала.</b>
+     *
+     * <p>Выбирает текст и цвет; не меняет данные команды.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static final class Activity implements AutoCloseable {
 
+        /**
+         * <b>Поток выполнения.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final Thread thread;
 
+        /**
+         * <b>Поток ошибок.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final PrintWriter err;
 
+        /**
+         * <b>Создание экземпляра Activity.</b>
+         *
+         * @param err поток ошибок
+         * @param animate признак анимации
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         Activity(PrintWriter err, boolean animate) {
             this.err = err;
             if (!animate) {
@@ -299,6 +435,9 @@ final class Brand {
          * <b>Останавливает поток индикации Activity.</b>
          *
          * <p>Восстанавливает interrupt flag и очищает строку после завершения потока.
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         public void close() {
             if (thread != null) {

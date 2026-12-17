@@ -13,9 +13,11 @@ import java.util.Map;
  * и подтверждённые сведения Frontier. Проверяет согласованность
  * admission-состояния, формирует итоговый статус и сохраняет
  * результаты наблюдений в архиве.
+ * Делегирует сверку наблюдений; не дублирует алгоритм оценки.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public class JobStatusService {
 
@@ -32,6 +34,8 @@ public class JobStatusService {
      * @param tokenFile путь к файлу admission capability-токена
      * @return карта задания с актуальным статусом и наблюдениями
      * @throws IOException при ошибках доступа, конфигурации или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static Map<String, Object> reconcileStatus(
         Path archive,
@@ -42,6 +46,12 @@ public class JobStatusService {
         return CrawlExecution.status(archive, id, runtimeFile, tokenFile);
     }
 
+    /**
+     * <b>Закрытый конструктор JobStatusService.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private JobStatusService() {
     }
 }

@@ -20,21 +20,35 @@ import static dev.onionall.brawler.archive.internal.ArchiveSupport.*;
  * through_sequence. Observation sequence не является счётчиком
  * сетевых попыток или состоянием Frontier scheduler.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class FailureRepository {
 
-    /** Общий владелец JDBC-соединения и транзакционного протокола. */
+    /**
+     * <b>Общий владелец JDBC-соединения и транзакционного протокола.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ArchiveContext context;
 
-    /** Проверяет approval и предоставляет canonical scope плана. */
+    /**
+     * <b>Проверяет approval и предоставляет canonical scope плана.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final PlanRepository plans;
 
     /**
      * <b>Связывает aggregates и observations в одной catalog transaction.</b>
+     *
      * @param context единый владелец JDBC
      * @param plans проверка approval/scope
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public FailureRepository(
             ArchiveContext context,
@@ -54,6 +68,8 @@ public final class FailureRepository {
      * @param category нормализованная категория ошибки
      * @return идентификатор агрегата ошибки, job_id, URL и категория
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> recordFailure(
         String jobId,
@@ -74,6 +90,8 @@ public final class FailureRepository {
      * @param observation структурированное наблюдение
      * @return идентификатор агрегата ошибки, job_id, URL и категория
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> recordFailure(
         String jobId,
@@ -94,6 +112,15 @@ public final class FailureRepository {
      * rollback отменяет обе SQL-операции.
      *
      * <p>Требует активной ArchiveContext transaction с catalog_guard.
+     *
+     * @param jobId идентификатор задания
+     * @param url адрес записи
+     * @param category категория события
+     * @param observation сохранённое наблюдение
+     * @return сведения о зафиксированном отказе
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private Map<String, Object> recordFailureInternal(
             String jobId,
@@ -177,11 +204,14 @@ public final class FailureRepository {
      * между страницами. legacy_aggregate_count отражает состояние
      * агрегатов на момент конкретного чтения и не закрепляется cursor.
      * <p>Под context ownership; sequence не является fetch counter или scheduler queue.
+     *
      * @param jobId UUID плана
      * @param cursor job-scoped continuation либо null
      * @param limit максимум 1..100 observations
      * @return rows, nullable next_cursor и исторические counts
      * @throws IOException при invalid cursor/limit или ошибке чтения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> failureHistory(
             String jobId,
@@ -191,7 +221,17 @@ public final class FailureRepository {
         return context.consistentRead(() -> failureHistoryInternal(jobId, cursor, limit));
     }
 
-    /** Читает одну согласованную страницу под catalog_guard; cursor фиксирует только observations. */
+    /**
+     * <b>Читает одну согласованную страницу под catalog_guard; cursor фиксирует только observations.</b>
+     *
+     * @param jobId идентификатор задания
+     * @param cursor позиция продолжения
+     * @param limit предельное количество элементов
+     * @return наблюдения в порядке, установленном запросом
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> failureHistoryInternal(String jobId, String cursor, int limit) throws IOException {
         plans.plan(jobId);
         bound(limit);
@@ -274,10 +314,13 @@ public final class FailureRepository {
     }
 
     /**
-     * Проецирует immutable observation, сохраняя nullable intent/attempt uncertainty.
+     * <b>Проецирует immutable observation, сохраняя nullable intent/attempt uncertainty.</b>
+     *
      * @param rs текущая observation row под ownership вызывающего
      * @return JSON-compatible карта без scheduler authority
      * @throws SQLException при ошибке чтения column
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Map<String, Object> failureObservationRow(ResultSet rs) throws SQLException {
         Map<String, Object> row = new LinkedHashMap<>();

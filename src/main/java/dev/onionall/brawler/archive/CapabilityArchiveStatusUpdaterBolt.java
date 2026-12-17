@@ -18,14 +18,29 @@ import org.jspecify.annotations.NonNull;
  * <b>Архивный status updater для защищённого Frontier.</b>
  *
  * <p>Проверяет версию до capability-aware PutURLs; stock-вариант остаётся отдельным fixture-компонентом.
+ * Сверяет версию и сохранённые байты; не гарантирует однократную доставку.
  *
  * @author Стефан Колесников
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class CapabilityArchiveStatusUpdaterBolt extends CapabilityStatusUpdaterBolt {
 
+    /**
+     * <b>Путь к архиву.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Path root;
 
+    /**
+     * <b>Задание.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String job;
 
     /**
@@ -36,6 +51,8 @@ public final class CapabilityArchiveStatusUpdaterBolt extends CapabilityStatusUp
      * @param conf конфигурация компонента
      * @param context контекст Storm
      * @param collector collector компонента
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void prepare(
@@ -58,6 +75,8 @@ public final class CapabilityArchiveStatusUpdaterBolt extends CapabilityStatusUp
      * @param metadata метаданные crawler
      * @param nextFetch рассчитанная superclass дата следующей попытки
      * @param tuple исходный tuple
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void store(
@@ -90,6 +109,8 @@ public final class CapabilityArchiveStatusUpdaterBolt extends CapabilityStatusUp
      * @param url адрес из статуса
      * @param tuple исходное сообщение index
      * @throws IllegalStateException если происхождение или версия не подтверждены
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private void verifyFetched(String url, Tuple tuple) {
         try {
@@ -117,6 +138,8 @@ public final class CapabilityArchiveStatusUpdaterBolt extends CapabilityStatusUp
      * @param metadata отфильтрованные поля для Frontier
      * @param tuple исходное сообщение обработчика
      * @return метаданные для наблюдения в каталоге
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static Metadata observationMetadata(Status status, Metadata metadata, Tuple tuple) {
         if (status == Status.ERROR && "content filtering".equals(metadata.getFirstValue("error.source"))

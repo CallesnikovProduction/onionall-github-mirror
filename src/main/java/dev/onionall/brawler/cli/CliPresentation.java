@@ -7,9 +7,19 @@ import java.util.Map;
  * <b>Оформление известных строк интерфейса.</b>
  *
  * <p>Цвет применяется к доверенным типам строк после очистки и clipping внешнего текста.
+ * Форматирует ответ; не меняет состояние задания.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class CliPresentation {
 
+    /**
+     * <b>Закрытый конструктор CliPresentation.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private CliPresentation() {
     }
 
@@ -21,6 +31,8 @@ final class CliPresentation {
      * @param result карта результата
      * @param compact нужна ли краткая форма
      * @return строки отображения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static List<String> status(Map<String, Object> result, boolean compact) {
         String state = Boolean.TRUE.equals(result.get("socks_tcp_reachable")) ? "TCP reachable" : "TCP unavailable";
@@ -46,6 +58,8 @@ final class CliPresentation {
      * @param text текст для отображения
      * @param enabled разрешено ли оформление
      * @return строка с разрешённым оформлением
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static String style(String text, boolean enabled) {
         if (!enabled) {

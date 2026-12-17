@@ -13,9 +13,18 @@ import java.util.concurrent.TimeUnit;
  * <b>Дочерний владелец локального execution lease и deadline.</b>
  *
  * <p>Удерживает archive-lock после завершения CLI. Это локальная защита процессов, а не распределённая блокировка или scheduler.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class CrawlWorker {
 
+    /**
+     * <b>Закрытый конструктор CrawlWorker.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private CrawlWorker() {
     }
 
@@ -26,6 +35,8 @@ public final class CrawlWorker {
      *
      * @param args аргументы запуска wrapper
      * @throws Exception при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static void main(String[] args) throws Exception {
         if (args.length < 4) {
@@ -99,7 +110,12 @@ public final class CrawlWorker {
     }
 
     /**
-     * Probe never creates legacy files and never equates a released lock with cleanup.
+     * <b>Probe never creates legacy files and never equates a released lock with cleanup.</b>
+     *
+     * @param path путь к данным
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static void requireAvailable(Path path) throws IOException {
         WorkerOwnership.requireAvailable(path);
@@ -109,21 +125,70 @@ public final class CrawlWorker {
      * <b>Владелец дочернего процесса и наблюдённых descendants.</b>
      *
      * <p>Публикует cleanup только по подтверждённым идентичностям; UNKNOWN блокирует повторный запуск.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static final class OwnedChild {
 
+        /**
+         * <b>Дочерний процесс.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final Process process;
 
+        /**
+         * <b>Блокировка владельца.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final Path lock;
 
+        /**
+         * <b>Передаваемое значение.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final Map<String, Object> value;
 
+        /**
+         * <b>Известные дочерние процессы.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final Map<Long, Instant> descendants = new HashMap<>();
 
+        /**
+         * <b>Процессы с неподтверждённой идентичностью.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final Set<Long> unidentified = new HashSet<>();
 
+        /**
+         * <b>Результат проверки идентичности процессов; признак завершения.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private boolean identities = true, finished;
 
+        /**
+         * <b>Создание экземпляра OwnedChild.</b>
+         *
+         * @param process дочерний процесс
+         * @param lock блокировка владельца
+         * @param value передаваемое значение
+         * @throws IOException при ошибке ввода-вывода или проверки данных
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         OwnedChild(Process process, Path lock, Map<String, Object> value) throws IOException {
             this.process = process;
             this.lock = lock;
@@ -143,6 +208,9 @@ public final class CrawlWorker {
          * <b>Запоминает идентичности наблюдённых descendants.</b>
          *
          * <p>Отсутствующий start instant сохраняется отдельно и не разрешает сигнал.
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         synchronized void observe() {
             if (!process.isAlive()) {
@@ -166,6 +234,8 @@ public final class CrawlWorker {
          * @param pid идентификатор процесса
          * @param start ожидаемое время запуска
          * @return нужно ли продолжать ожидание
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         private boolean alive(long pid, Instant start) {
             return !Boolean.FALSE.equals(WorkerProcessIdentity.alive(pid, start.toString()));
@@ -177,6 +247,8 @@ public final class CrawlWorker {
          * <p>Проверяет start instant на том же handle; неизвестным PID сигнал не посылается.
          *
          * @param force требуется ли принудительный сигнал
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         private void terminate(boolean force) {
             descendants.forEach((pid, start) -> {
@@ -207,6 +279,8 @@ public final class CrawlWorker {
          * <p>Только отсутствие PID снимает неопределённость наблюдения.
          *
          * @return есть ли ещё неизвестный живой процесс
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         private boolean unverifiedProcessPresent() {
             // Missing identity NEVER permits a signal. Only complete PID absence can
@@ -219,6 +293,9 @@ public final class CrawlWorker {
          * <b>Завершает child и публикует cleanup-наблюдение.</b>
          *
          * <p>Операция синхронизирована и идемпотентна после публикации. При неопределённости сохраняет UNKNOWN; interrupt flag восстанавливается.
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         synchronized void finish() {
             if (finished) {

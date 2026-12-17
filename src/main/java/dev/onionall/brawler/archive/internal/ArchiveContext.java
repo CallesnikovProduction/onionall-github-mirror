@@ -21,56 +21,90 @@ import java.sql.SQLException;
  *         текущего экземпляра; отдельная синхронизация не требуется.
  *     </i>
  * </p>
+ * <p>Рефакторинг: Stephan Kolesnikov.
  *
- * @Refactor: Stephan Kolesnikov
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class ArchiveContext implements AutoCloseable {
 
     /**
-     * Корневой каталог архива и базы H2.
-     * @Documented: Stephan Kolesnikov
-     * */
+     * <b>Корневой каталог архива и базы H2.</b>
+     *
+     * <p>Предыдущая документация: Stephan Kolesnikov.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Path root;
 
     /**
-     * Каталог неизменяемых HTML-объектов.
-     * @Documented: Stephan Kolesnikov
-     * */
+     * <b>Каталог неизменяемых HTML-объектов.</b>
+     *
+     * <p>Предыдущая документация: Stephan Kolesnikov.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Path objects;
 
     /**
-     * Единственное JDBC-соединение, принадлежащее контексту.
-     * @Documented: Stephan Kolesnikov
-     * */
+     * <b>Единственное JDBC-соединение, принадлежащее контексту.</b>
+     *
+     * <p>Предыдущая документация: Stephan Kolesnikov.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Connection db;
 
     /**
-     * ResearchCatalog, использующий общее JDBC-соединение.
-     * @Documented: Stephan Kolesnikov
-     * */
+     * <b>ResearchCatalog, использующий общее JDBC-соединение.</b>
+     *
+     * <p>Предыдущая документация: Stephan Kolesnikov.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ResearchCatalog research;
 
     /**
-     * Запрещает новые операции после закрытия или quarantine.
-     * @Documented: Stephan Kolesnikov
-     * */
+     * <b>Запрещает новые операции после закрытия или quarantine.</b>
+     *
+     * <p>Предыдущая документация: Stephan Kolesnikov.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private boolean closed;
 
     /**
-     * Подтверждает успешное освобождение JDBC-ресурса.
-     * @Documented: Stephan Kolesnikov
-     * */
+     * <b>Подтверждает успешное освобождение JDBC-ресурса.</b>
+     *
+     * <p>Предыдущая документация: Stephan Kolesnikov.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private boolean resourceReleased;
 
     /**
-     * Предотвращает вложенные транзакции.
-     * @Documented: Stephan Kolesnikov
-     * */
+     * <b>Предотвращает вложенные транзакции.</b>
+     *
+     * <p>Предыдущая документация: Stephan Kolesnikov.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private boolean transactionActive;
 
-    /** Глубина reentrant-вызовов под monitor; запрещает close до возврата callback. */
+    /**
+     * <b>Глубина reentrant-вызовов под monitor; запрещает close до возврата callback.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private int operationDepth;
 
     /**
@@ -78,6 +112,8 @@ public final class ArchiveContext implements AutoCloseable {
      *
      * @param location каталог H2 и HTML-объектов
      * @throws IOException при небезопасном пути, несовместимой схеме или ошибке открытия
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public ArchiveContext(Path location) throws IOException {
         root = location.toAbsolutePath().normalize();
@@ -148,6 +184,8 @@ public final class ArchiveContext implements AutoCloseable {
      *
      * @param root временный каталог теста
      * @param db соединение, владение которым передаётся контексту
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     ArchiveContext(Path root, Connection db) {
         this.root = root;
@@ -157,30 +195,39 @@ public final class ArchiveContext implements AutoCloseable {
     }
 
     /**
-     * Возвращает immutable root без JDBC access.
+     * <b>Возвращает immutable root без JDBC access.</b>
+     *
      * @return нормализованный корневой путь
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     Path root() {
         return root;
     }
 
     /**
-     * Возвращает путь объектов; публикацией управляет BlobStore.
+     * <b>Возвращает путь объектов; публикацией управляет BlobStore.</b>
+     *
      * @return каталог content-addressed HTML
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     Path objects() {
         return objects;
     }
 
     /**
-     * Возвращает заимствованное соединение только владельцу monitor.
+     * <b>Возвращает заимствованное соединение только владельцу monitor.</b>
      *
      * <p>Заимствующий компонент не вправе вызывать {@code commit()},
      * {@code rollback()}, {@code close()} или изменять {@code autoCommit}. Управление
      * транзакцией и жизненным циклом принадлежит {@link ArchiveContext}.
+     *
      * @return соединение текущей операции; его нельзя сохранять или закрывать
      * @throws IOException если контекст закрыт
      * @throws IllegalStateException если вызов выполнен вне serializableRead/transaction
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     Connection connection() throws IOException {
         requireOwnership();
@@ -189,10 +236,12 @@ public final class ArchiveContext implements AutoCloseable {
     }
 
     /**
-     * Проверяет участие составной mutation в текущей context transaction.
+     * <b>Проверяет участие составной mutation в текущей context transaction.</b>
      *
      * @throws IOException если контекст закрыт или transaction не начата
      * @throws IllegalStateException если caller не владеет monitor
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     void requireTransaction() throws IOException {
         requireOwnership();
@@ -203,9 +252,12 @@ public final class ArchiveContext implements AutoCloseable {
     }
 
     /**
-     * Возвращает заранее инициализированный research adapter под тем же владением.
+     * <b>Возвращает заранее инициализированный research adapter под тем же владением.</b>
+     *
      * @return адаптер, заимствующий общее JDBC-соединение
      * @throws IOException если контекст закрыт или адаптер отсутствует в test double
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     ResearchCatalog research() throws IOException {
         requireOwnership();
@@ -225,6 +277,8 @@ public final class ArchiveContext implements AutoCloseable {
      *
      * @throws IOException при небезопасном пути, ошибке
      * файловой системы или превышении порога
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     void capacity() throws IOException {
         requireOwnership();
@@ -249,6 +303,8 @@ public final class ArchiveContext implements AutoCloseable {
      * @param <T> тип результата
      * @return результат операции
      * @throws IOException при ошибке операции или закрытом контексте
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public synchronized <T> T serializableRead(Operation<T> operation) throws IOException {
         ensureOpen();
@@ -274,6 +330,8 @@ public final class ArchiveContext implements AutoCloseable {
      * @param <T> тип результата без открытых JDBC-ресурсов
      * @return согласованный относительно catalog_guard результат
      * @throws IOException при закрытом контексте или SQL/I/O/cleanup ошибке
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public synchronized <T> T consistentRead(Operation<T> operation) throws IOException {
         return serializableRead(() -> transactionActive ? operation.execute() : transaction(operation));
@@ -287,6 +345,8 @@ public final class ArchiveContext implements AutoCloseable {
      *
      * @throws IOException при JDBC-ошибке или reentrant-вызове из активной операции;
      * повторное закрытие безопасно
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public synchronized void close() throws IOException {
         if (transactionActive || operationDepth > 0) {
@@ -314,6 +374,8 @@ public final class ArchiveContext implements AutoCloseable {
      * @param <T> тип результата
      * @return результат после успешного commit и восстановления autocommit
      * @throws IOException при ошибке операции, неизвестном commit или cleanup
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public synchronized <T> T transaction(Operation<T> operation) throws IOException {
         ensureOpen();
@@ -420,12 +482,25 @@ public final class ArchiveContext implements AutoCloseable {
         return result;
     }
 
+    /**
+     * <b>Проверка владения контекстом.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private void requireOwnership() {
         if (!Thread.holdsLock(this)) {
             throw new IllegalStateException("Archive connection requires context ownership");
         }
     }
 
+    /**
+     * <b>Проверка доступности открытого контекста.</b>
+     *
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private void ensureOpen() throws IOException {
         if (closed) {
             throw new IOException("Archive is closed");
@@ -435,15 +510,22 @@ public final class ArchiveContext implements AutoCloseable {
     /**
      * <b>Операция над заимствованными ресурсами текущего контекста.</b>
      *
+     * <p>Владеет JDBC-соединением; не координирует транзакцию с RocksDB.
+     *
      * @param <T> тип результата, не содержащего открытые JDBC-ресурсы
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @FunctionalInterface
     public interface Operation<T> {
         /**
-         * Выполняет действие под monitor контекста.
+         * <b>Выполняет действие под monitor контекста.</b>
+         *
          * @return материализованный результат
          * @throws SQLException при ошибке JDBC
          * @throws IOException при ошибке файлов или контракта
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         T execute() throws SQLException, IOException;
     }
