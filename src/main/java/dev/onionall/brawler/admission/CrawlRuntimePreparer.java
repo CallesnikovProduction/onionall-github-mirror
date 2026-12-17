@@ -1,14 +1,14 @@
 package dev.onionall.brawler.admission;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.onionall.brawler.crawl.CrawlConfigurationFactory;
+import dev.onionall.brawler.runtime.WorkerConfiguration;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static dev.onionall.brawler.crawl.RuntimeDescriptor.text;
+import static dev.onionall.brawler.runtime.RuntimeDescriptor.text;
 
 /**
  * <b>Подготовка файлов и classpath-ресурсов задания.</b>
@@ -70,7 +70,7 @@ final class CrawlRuntimePreparer {
         work = configuredWork;
         Map<String, Object> configurationValues;
         try {
-            configurationValues = CrawlConfigurationFactory.build(plan, runtime, archive.toAbsolutePath(),
+            configurationValues = WorkerConfiguration.build(plan, runtime, archive.toAbsolutePath(),
                 tokenFile.toAbsolutePath(), work, httpTimeout, retryMinutes);
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid runtime preparation configuration");
