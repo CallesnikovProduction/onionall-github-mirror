@@ -1,5 +1,6 @@
 package dev.onionall.brawler.archive.internal;
 
+import dev.onionall.brawler.archive.ArchiveReceipt;
 import dev.onionall.brawler.tor.TorPolicy;
 import java.io.IOException;
 import java.sql.*;
@@ -11,24 +12,64 @@ import static dev.onionall.brawler.archive.internal.ArchiveSupport.*;
  *
  * <p>Комбинирует serializableRead-side данные под ownership context. Не задаёт scheduling policy и не управляет транзакциями.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class ArchiveQueryService {
+    /**
+     * <b>Контекст архива.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ArchiveContext context;
+    /**
+     * <b>Хранилище планов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final PlanRepository plans;
+    /**
+     * <b>Наблюдения.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ObservationRepository observations;
+    /**
+     * <b>Хранилище версий.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final SnapshotRepository snapshots;
+    /**
+     * <b>Граф сохранённых связей.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final GraphRepository graph;
+    /**
+     * <b>Текстовые документы.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final DocumentRepository documents;
 
     /**
      * <b>Собирает serializableRead-side проекции одного catalog.</b>
+     *
      * @param context единый владелец JDBC
      * @param plans источник specification
      * @param observations источник cached status/admission
      * @param snapshots источник page metadata
      * @param graph источник связей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public ArchiveQueryService(ArchiveContext context, PlanRepository plans, ObservationRepository observations,
             SnapshotRepository snapshots, GraphRepository graph) {
@@ -38,6 +79,50 @@ public final class ArchiveQueryService {
         this.snapshots = snapshots;
         this.graph = graph;
         this.documents = new DocumentRepository(context, plans);
+    }
+
+    /**
+     * <b>Проверяет точную версию CRAWLER независимо от порядка доставки статусов.</b>
+     *
+     * <p>Ровно одна immutable запись по первичному ключу и один bounded blob.
+     * Не загружает историю и не подменяет старую версию последним снимком.
+     *
+     * @param job одобренное задание
+     * @param url URL из статуса, нормализуемый по тем же правилам, что и при записи
+     * @param receipt ссылка на версию HTML либо текстового документа
+     * @throws IOException при расхождении идентичности, области или байтов
+     * @throws SQLException при ошибке чтения каталога
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    public void verifyReceipt(String job, String url, ArchiveReceipt receipt) throws IOException, SQLException {
+        String canonical = normalize(url, (String) plans.approved(job).get("origin"));
+        boolean text = receipt.getDocumentFormat() != null;
+        String tables = text
+                ? "archive_document_pages_v1 p JOIN archive_document_versions_v1 s"
+                : "pages p JOIN snapshots s";
+        String sql = "SELECT s.content_size FROM " + tables + " ON s.page_id=p.id"
+                + " WHERE p.job_id=? AND p.canonical_url=? AND p.id=? AND s.id=? AND s.content_hash=?"
+                + " AND s.source_kind='CRAWLER' AND s.http_status BETWEEN 200 AND 299"
+                + (text ? " AND s.document_format=?" : "");
+        int size;
+        try (var query = context.connection().prepareStatement(sql)) {
+            query.setString(1, job);
+            query.setString(2, canonical);
+            query.setString(3, receipt.getPageId());
+            query.setString(4, receipt.getSnapshotId());
+            query.setString(5, receipt.getDigest());
+            if (text) {
+                query.setString(6, receipt.getDocumentFormat());
+            }
+            try (var rows = query.executeQuery()) {
+                if (!rows.next()) {
+                    throw new IOException("Archive receipt does not match a crawler snapshot");
+                }
+                size = rows.getInt(1);
+            }
+        }
+        new BlobStore(context.objects(), text ? ".txt" : ".html").verify(receipt.getDigest(), size);
     }
 
     /**
@@ -53,12 +138,22 @@ public final class ArchiveQueryService {
      * @param id идентификатор crawl-плана
      * @return сводная карта задания
      * @throws IOException при неизвестном плане или ошибке чтения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> job(String id) throws IOException {
         return context.consistentRead(() -> jobInternal(id));
     }
 
-    /** Строит проекцию под общим catalog_guard без nested transaction. */
+    /**
+     * <b>Строит проекцию под общим catalog_guard без nested transaction.</b>
+     *
+     * @param id идентификатор
+     * @return сохранённое описание задания
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> jobInternal(String id) throws IOException {
         Map<String, Object> result = new LinkedHashMap<>(plans.plan(id));
         Set<String> specification = new HashSet<>(result.keySet());
@@ -122,6 +217,8 @@ public final class ArchiveQueryService {
      * @param limit максимальный размер результата
      * @return карта результатов
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> search(
             String query,
@@ -147,6 +244,8 @@ public final class ArchiveQueryService {
      * @param limit максимум 1..100 результатов
      * @return результаты поиска по локальному каталогу
      * @throws IOException при некорректных фильтрах или ошибке чтения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> search(
             String query,
@@ -157,7 +256,18 @@ public final class ArchiveQueryService {
         return context.consistentRead(() -> searchInternal(query, jobId, host, limit));
     }
 
-    /** Собирает bounded HTML/text search под единым cooperating-writer guard. */
+    /**
+     * <b>Собирает bounded HTML/text search под единым cooperating-writer guard.</b>
+     *
+     * @param query поисковый запрос
+     * @param jobId идентификатор задания
+     * @param host имя узла
+     * @param limit предельное количество элементов
+     * @return выборка совпавших локальных записей
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> searchInternal(String query, String jobId, String host, int limit) throws IOException {
         bound(limit);
         bounded(query, 256, "search query");
@@ -200,6 +310,8 @@ public final class ArchiveQueryService {
      * @param limit максимальный размер результата
      * @return карта экспортируемых данных
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> exportSummary(
             String jobId,

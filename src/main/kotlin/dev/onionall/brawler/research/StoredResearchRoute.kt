@@ -1,28 +1,104 @@
 package dev.onionall.brawler.research
 
 /**
- * Infers a bounded route from persisted same-job link observations.
+ * **Infers a bounded route from persisted same-job link observations.**
  *
  * A resolved target was archived by the same job. The graph does not establish
  * which links the crawler actually followed or the order it fetched pages.
+ * Ограничивает поиск доступным графом; не запрашивает отсутствующие страницы.
  *
  * @author Стефан Колесников
  * @author GPT-6.2 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 internal object StoredResearchRoute {
+    /**
+     * **Предельное число строк.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val MAX_ROWS = 100
+    /**
+     * **Допустимые решения по связям.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val crawlerDispositions = setOf("RESERVED", "ALREADY_RESERVED")
+    /**
+     * **Отметка добавленной вручную связи.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val MANUAL_LINK = "MANUAL_UNSCHEDULED"
 
+    /**
+     * **Ребро графа наблюдений.**
+     *
+     * Ограничивает поиск доступным графом; не запрашивает отсутствующие страницы.
+     *
+     * @property from исходная точка
+     * @property to конечная точка
+     * @property snapshot снимок версии
+     * @property ordinal порядковый номер записи
+     * @property row строка данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private data class Edge(
+        /**
+         * **Исходная точка.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val from: String,
+        /**
+         * **Конечная точка.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val to: String,
+        /**
+         * **Снимок версии.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val snapshot: String,
+        /**
+         * **Порядковый номер записи.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val ordinal: Int,
+        /**
+         * **Строка данных.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val row: Map<String, Any?>
     )
 
-    /** Returns original edge observations and latest page provenance, with any bounds exposed. */
+    /**
+     * **Returns original edge observations and latest page provenance, with any bounds exposed.**
+     *
+     * @param jobId идентификатор задания
+     * @param fromPageId идентификатор исходной страницы
+     * @param toPageId идентификатор конечной страницы
+     * @param maxHops предел переходов
+     * @param pages предел числа страниц
+     * @param graph граф сохранённых связей
+     * @return представление найденного пути
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @JvmStatic
     fun find(
         jobId: String,
@@ -126,10 +202,26 @@ internal object StoredResearchRoute {
         )
     }
 
+    /**
+     * **Поля подтверждения версии.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val pageEvidenceFields = setOf(
         "page_id", "canonical_url", "snapshot_id", "source_kind", "fetched_at", "http_status", "content_hash"
     )
 
+    /**
+     * **Представление связи источника и цели.**
+     *
+     * @param row строка данных
+     * @param jobId идентификатор задания
+     * @param pages предел числа страниц
+     * @return представление связи источника и назначения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun edge(
         row: Map<String, Any?>,
         jobId: String,
@@ -152,6 +244,16 @@ internal object StoredResearchRoute {
         return Edge(from, to, snapshot, ordinal, row)
     }
 
+    /**
+     * **Проверка происхождения связи.**
+     *
+     * @param evidence подтверждающие данные
+     * @param route сохранённый путь
+     * @param pages предел числа страниц
+     * @return сведения о происхождении связи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun provenance(
         evidence: List<Map<String, Any?>>,
         route: List<Edge>,
@@ -167,13 +269,40 @@ internal object StoredResearchRoute {
         return "MIXED_OR_HISTORICAL"
     }
 
+    /**
+     * **Извлечение текстового поля.**
+     *
+     * @param row строка данных
+     * @param key ключ записи
+     * @return значение текстового поля
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun text(row: Map<String, Any?>, key: String): String? =
         (row[key] as? String)?.takeIf { it.isNotBlank() }
 
+    /**
+     * **Предел чтения сохранённых записей.**
+     *
+     * @param document версия документа
+     * @return допустимое число читаемых строк
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun readLimit(document: Map<String, Any?>): Int =
         (document["limit"] as? Int)?.takeIf { it in 1..MAX_ROWS }
             ?: throw IllegalArgumentException("Invalid archive read limit")
 
+    /**
+     * **Выборка сохранённых строк.**
+     *
+     * @param document версия документа
+     * @param key ключ записи
+     * @param limit предельное количество элементов
+     * @return строки ограниченной выборки
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Suppress("UNCHECKED_CAST")
     private fun rows(document: Map<String, Any?>, key: String, limit: Int): List<Map<String, Any?>> {
         val rows = document[key] as? List<*> ?: throw IllegalArgumentException("Missing archive rows")

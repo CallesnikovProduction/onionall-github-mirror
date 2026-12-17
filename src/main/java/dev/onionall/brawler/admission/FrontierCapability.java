@@ -21,8 +21,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <b>Capability для аутентифицированных RPC Frontier.</b>
  *
  * <p>Ошибка загрузки секрета запрещает запрос; анонимного повтора нет.
- * @author Stephan Kolesnikov
+ * Прикрепляет данные к RPC; не принимает решение о правах.
+ *
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class FrontierCapability extends CallCredentials {
 
@@ -32,13 +35,32 @@ public final class FrontierCapability extends CallCredentials {
      * It does not distinguish operator/worker authority or revoke active streams.
      * Plaintext deployment isolation is a separate transport precondition (RPC-001).
      */
+    /**
+     * <b>Ключ метаданных RPC.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final Metadata.Key<String> HEADER = Metadata.Key.of(
             "x-onionall-admission-token",
             Metadata.ASCII_STRING_MARSHALLER
     );
 
+    /**
+     * <b>Файл операции.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Path file;
 
+    /**
+     * <b>Создание экземпляра FrontierCapability.</b>
+     *
+     * @param file файл операции
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private FrontierCapability(Path file) {
         this.file = file;
     }
@@ -50,6 +72,8 @@ public final class FrontierCapability extends CallCredentials {
      *
      * @param conf конфигурация компонента
      * @return credentials для Frontier RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static FrontierCapability from(Map<String, Object> conf) {
         try {
@@ -71,6 +95,8 @@ public final class FrontierCapability extends CallCredentials {
      * @param file путь к capability-файлу
      * @return credentials для последующих RPC
      * @throws IOException если capability недоступна или некорректна
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static FrontierCapability fromFile(Path file) throws IOException {
         token(file);
@@ -86,6 +112,8 @@ public final class FrontierCapability extends CallCredentials {
      * @param request команда или контекст RPC
      * @param executor executor обработки credentials
      * @param applier получатель metadata либо отказа
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void applyRequestMetadata(
@@ -114,6 +142,14 @@ public final class FrontierCapability extends CallCredentials {
         }
     }
 
+    /**
+     * <b>Передача отказа вызывающему коду.</b>
+     *
+     * @param applier получатель метаданных RPC
+     * @param completed завершённые записи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static void fail(MetadataApplier applier, AtomicBoolean completed) {
         if (completed.compareAndSet(false, true)) {
             applier.fail(Status.PERMISSION_DENIED.withDescription("Frontier capability unavailable"));
@@ -135,6 +171,8 @@ public final class FrontierCapability extends CallCredentials {
      * @param file путь к файлу с admission capability
      * @return проверенный токен
      * @throws IOException если файл недоступен или токен некорректен
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static String token(Path file) throws IOException {
         try {
@@ -172,6 +210,8 @@ public final class FrontierCapability extends CallCredentials {
      * @param channel открытый канал capability-файла
      * @return проверенный токен
      * @throws IOException если чтение или формат токена нарушают контракт
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static String readToken(SeekableByteChannel channel) throws IOException {
         ByteBuffer bytes = ByteBuffer.allocate(258);
@@ -188,6 +228,12 @@ public final class FrontierCapability extends CallCredentials {
         return token;
     }
 
+    /**
+     * <b>Маркер использования нестабильного API gRPC.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void thisUsesUnstableApi() {
     }

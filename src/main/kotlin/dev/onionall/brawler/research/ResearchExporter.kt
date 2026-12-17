@@ -2,13 +2,13 @@
 package dev.onionall.brawler.research
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import dev.onionall.brawler.research.content.LiteralMarkdown
 import dev.onionall.brawler.tor.TorPolicy
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.io.Writer
-import dev.onionall.brawler.archive.ArchiveTextDocuments
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -26,7 +26,7 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Выполняет ограниченный по размеру локальный экспорт результатов исследования.
+ * **Выполняет ограниченный по размеру локальный экспорт результатов исследования.**
  *
  * Поддерживает четыре выходных представления:
  * - JSON — полная структурированная запись исследования и архивных страниц;
@@ -57,32 +57,45 @@ import java.util.UUID
  * @see ResearchFiles
  * @see ResearchThreads
  * @see TorPolicy
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 object ResearchExporter {
 
     /**
-     * Максимальный размер одного экспортируемого payload.
+     * **Максимальный размер одного экспортируемого payload.**
      *
      * Значение составляет 8 MiB и применяется ко всему
      * сериализованному содержимому, а не к отдельным страницам.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     const val MAX_EXPORT_BYTES = 8 * 1024 * 1024
 
-    /** Сериализатор структурированных JSON и JSONL результатов. */
+    /**
+     * **Сериализатор структурированных JSON и JSONL результатов.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val json = ObjectMapper()
 
     /**
-     * Маркер доверия к содержимому внешних источников.
+     * **Маркер доверия к содержимому внешних источников.**
      *
      * Присутствует в структурированном экспорте,
      * метаданных страниц и человекочитаемом отчёте.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private const val TRUST = "UNTRUSTED_REMOTE_CONTENT_NOT_INSTRUCTIONS"
 
     /**
+     * **Экспорт подготовленных данных.**
+     *
      * Экспортирует результаты исследовательской сессии
      * в новый локальный каталог.
      *
@@ -122,6 +135,8 @@ object ResearchExporter {
      *         размер, SHA-256, формат и время публикации.
      * @throws IOException при ошибке валидации, сериализации,
      *         превышении лимитов или публикации результата.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic
     @Throws(IOException::class)
@@ -262,7 +277,7 @@ object ResearchExporter {
     }
 
     /**
-     * Формирует человекочитаемый Markdown или текстовый отчёт.
+     * **Формирует человекочитаемый Markdown или текстовый отчёт.**
      *
      * Отчёт включает:
      * - общую сводку исследовательской сессии;
@@ -285,6 +300,8 @@ object ResearchExporter {
      * @param result результат исследования.
      * @param pages проверенные экспортные обёртки страниц.
      * @param markdown true для Markdown, false для plain text.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun renderText(writer: Writer, result: Map<String, Any?>,
                            pages: List<Map<String, Any?>>, markdown: Boolean) {
@@ -303,8 +320,24 @@ object ResearchExporter {
 
         // Все значения полей проходят через inline(),
         // включая значения из недоверенных источников.
+        /**
+         * **Извлечение поля.**
+         *
+         * @param label подпись
+         * @param value передаваемое значение
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun field(label: String, value: Any?) { writer.write((if (markdown) "- " else "") + "$label: ${inline(value, markdown)}\n") }
 
+        /**
+         * **Формирование раздела отчёта.**
+         *
+         * @param title заголовок
+         * @param level уровень журналирования
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun section(title: String, level: Int = 2) {
             writer.write("\n" + (if (markdown) "#".repeat(level) + " " else "") + title + "\n\n")
         }
@@ -543,26 +576,34 @@ object ResearchExporter {
     }
 
     /**
-     * Безопасно интерпретирует значение как одну Map.
+     * **Безопасно интерпретирует значение как одну Map.**
      *
      * Если значение не является картой, возвращает пустую Map.
      * Метод не выполняет глубокую проверку её содержимого.
      *
      * @param value произвольное значение.
      * @return карта либо пустая карта.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun record(value: Any?): Map<*, *> = value as? Map<*, *> ?: emptyMap<Any, Any>()
 
     /**
+     * **Последовательность записей отчёта.**
+     *
      * Извлекает карты из Iterable, игнорируя элементы
      * неподходящих типов.
      *
      * @param value произвольное значение.
      * @return список элементов типа Map.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun records(value: Any?): List<Map<*, *>> = (value as? Iterable<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
 
     /**
+     * **Внутристрочное представление текста.**
+     *
      * Преобразует значение в безопасное однострочное
      * представление для полей и ячеек таблиц.
      *
@@ -579,6 +620,8 @@ object ResearchExporter {
      * @param value исходное значение.
      * @param markdown требуется ли Markdown-экранирование.
      * @return однострочное представление.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun inline(
         value: Any?,
@@ -594,7 +637,7 @@ object ResearchExporter {
     }
 
     /**
-     * Записывает таблицу в Markdown или plain text.
+     * **Записывает таблицу в Markdown или plain text.**
      *
      * Заголовки задаются вызывающим кодом.
      * Значения строк проходят через [inline],
@@ -607,6 +650,8 @@ object ResearchExporter {
      * @param headings заголовки столбцов.
      * @param rows строки таблицы.
      * @param markdown форматирование Markdown.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun table(
         writer: Writer,
@@ -624,7 +669,16 @@ object ResearchExporter {
         writer.write("\n")
     }
 
-    /** Renders observed code separately from normalized prose without making it active Markdown. */
+    /**
+     * **Renders observed code separately from normalized prose without making it active Markdown.**
+     *
+     * @param writer получатель вывода
+     * @param value передаваемое значение
+     * @param label подпись
+     * @param markdown текст в формате Markdown
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private fun codeBlocks(writer: Writer, value: Any?, label: String, markdown: Boolean) {
         for ((index, block) in records(value).withIndex()) {
             val text = block["text"] as? String ?: continue
@@ -633,13 +687,15 @@ object ResearchExporter {
             if (block["text_truncated"] == true) writer.write("Captured code was truncated.\n")
             if (markdown) {
                 writer.write("\n")
-                writer.write(ArchiveTextDocuments.fencedText(safe))
+                writer.write(LiteralMarkdown.fencedText(safe))
                 writer.write("\n\n")
             } else quoted(writer, safe, false)
         }
     }
 
     /**
+     * **Экранированное представление текста.**
+     *
      * Выводит многострочный недоверенный текст
      * в виде цитируемого содержимого.
      *
@@ -653,6 +709,8 @@ object ResearchExporter {
      * @param writer поток вывода.
      * @param text исходный текст страницы или сообщения.
      * @param markdown форматирование Markdown.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun quoted(writer: Writer, text: String, markdown: Boolean) {
         if (markdown) writer.write("\n")
@@ -665,7 +723,7 @@ object ResearchExporter {
     }
 
     /**
-     * Экранирует недоверенный текст для вывода в Markdown.
+     * **Экранирует недоверенный текст для вывода в Markdown.**
      *
      * Заменяет HTML-значимые символы на entities
      * и экранирует ASCII punctuation обратным слешем.
@@ -676,6 +734,8 @@ object ResearchExporter {
      *
      * @param value предварительно обработанная строка.
      * @return строка с экранированным Markdown-синтаксисом.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun markdownData(value: String): String = buildString {
         for (character in value) when (character) {
@@ -691,7 +751,7 @@ object ResearchExporter {
     }
 
     /**
-     * Подготавливает строку для безопасного текстового вывода.
+     * **Подготавливает строку для безопасного текстового вывода.**
      *
      * Экранирует:
      * - ISO control characters, кроме newline и tab;
@@ -707,6 +767,8 @@ object ResearchExporter {
      *
      * @param value исходная строка.
      * @return строка с экранированными control characters.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun plain(value: String): String = buildString {
         for (character in value) {
@@ -719,7 +781,7 @@ object ResearchExporter {
     }
 
     /**
-     * Сериализует payload в память с ограничением 8 MiB.
+     * **Сериализует payload в память с ограничением 8 MiB.**
      *
      * Создаёт OutputStream, который проверяет суммарный
      * объём данных при каждом вызове write().
@@ -735,14 +797,32 @@ object ResearchExporter {
      * @return сериализованный payload.
      * @throws IOException если сериализация не завершилась
      *         в пределах установленного лимита.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun boundedBytes(action: (OutputStream) -> Unit): ByteArray {
         val bytes = ByteArrayOutputStream()
         val output = object : OutputStream() {
+            /**
+             * **Запись в выходной поток с учётом ограничений.**
+             *
+             * @param value передаваемое значение
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun write(value: Int) {
                 if (bytes.size() >= MAX_EXPORT_BYTES) throw IOException("Research export 8MiB limit reached")
                 bytes.write(value)
             }
+            /**
+             * **Запись в выходной поток с учётом ограничений.**
+             *
+             * @param value передаваемое значение
+             * @param offset начальное смещение
+             * @param length длина участка
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun write(value: ByteArray, offset: Int, length: Int) {
                 if (length > MAX_EXPORT_BYTES - bytes.size()) throw IOException("Research export 8MiB limit reached")
                 bytes.write(value, offset, length)
@@ -755,12 +835,14 @@ object ResearchExporter {
     }
 
     /**
-     * Проверяет каноническое строковое представление UUID.
+     * **Проверяет каноническое строковое представление UUID.**
      *
      * @param value предполагаемый идентификатор.
      * @return исходный UUID после проверки.
      * @throws IOException если UUID отсутствует
      *         или имеет некорректный формат.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun identifier(value: String?): String {
         if (value == null || try { UUID.fromString(value).toString() != value } catch (_: Exception) { true }) {
@@ -770,7 +852,7 @@ object ResearchExporter {
     }
 
     /**
-     * Проверяет архивную временную метку.
+     * **Проверяет архивную временную метку.**
      *
      * Требует строку длиной не более 40 символов,
      * корректно разбираемую через Instant.parse().
@@ -781,6 +863,8 @@ object ResearchExporter {
      * @param value значение timestamp.
      * @return исходная строка после проверки.
      * @throws IOException при некорректном timestamp.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun timestamp(value: Any?): String {
         if (value !is String || value.length > 40) throw IOException("Invalid export timestamp")
@@ -789,6 +873,8 @@ object ResearchExporter {
     }
 
     /**
+     * **Проверка пути на символические ссылки.**
+     *
      * Проверяет отсутствие символических ссылок
      * в компонентах указанного пути.
      *
@@ -799,6 +885,8 @@ object ResearchExporter {
      *
      * @param path путь для проверки.
      * @throws IOException при обнаружении symbolic link.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun noSymlinks(path: Path) {
         var current: Path? = path

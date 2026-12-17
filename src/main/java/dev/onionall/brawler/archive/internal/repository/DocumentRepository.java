@@ -18,21 +18,48 @@ import static dev.onionall.brawler.archive.internal.ArchiveSupport.*;
  * BlobStore в namespace .txt; текст и ссылки являются derived projection.
  * Approval, same-origin, depth, distinct URL budget и общий JDBC lifecycle прежние.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class DocumentRepository {
+    /**
+     * <b>Контекст архива.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ArchiveContext context;
+    /**
+     * <b>Хранилище планов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final PlanRepository plans;
+    /**
+     * <b>Хранилище объектов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final BlobStore blobs;
 
-    /** Полная metadata projection с теми же aliases, что HTML search. */
+    /**
+     * <b>Полная metadata projection с теми же aliases, что HTML search.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static final String LATEST = "SELECT p.id page_id,p.job_id,p.canonical_url,p.last_seen,s.id snapshot_id,s.* FROM archive_document_pages_v1 p JOIN archive_document_versions_v1 s ON s.id=p.latest_version AND s.page_id=p.id";
 
     /**
-     * Привязывает extension к общему context без нового JDBC lifecycle.
+     * <b>Привязывает extension к общему context без нового JDBC lifecycle.</b>
+     *
      * @param context владелец JDBC
      * @param plans источник approval/scope
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public DocumentRepository(ArchiveContext context, PlanRepository plans) {
         this.context = context;
@@ -41,7 +68,8 @@ public final class DocumentRepository {
     }
 
     /**
-     * Сохраняет checked text response или manual import; raw source остаётся неизменным.
+     * <b>Сохраняет checked text response или manual import; raw source остаётся неизменным.</b>
+     *
      * @param jobId подтверждённый план
      * @param url source URL
      * @param depth наблюдаемая глубина
@@ -52,6 +80,8 @@ public final class DocumentRepository {
      * @param manual является ли запись явным ручным импортом
      * @return конкретная committed version, независимо от последующего latest
      * @throws IOException при отказе validation/persistence/readback
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> save(String jobId, String url, int depth, String source, int status,
             String contentType, byte[] bytes, boolean manual) throws IOException {
@@ -69,7 +99,23 @@ public final class DocumentRepository {
         }
     }
 
-    /** Сохраняет полную version под context transaction/catalog_guard. */
+    /**
+     * <b>Сохраняет полную version под context transaction/catalog_guard.</b>
+     *
+     * @param jobId идентификатор задания
+     * @param url адрес записи
+     * @param depth глубина относительно источника
+     * @param source исходное значение
+     * @param status код или состояние ответа
+     * @param contentType тип содержимого
+     * @param bytes байты содержимого
+     * @param manual признак ручного ввода
+     * @return сведения о сохранённой версии
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @throws SQLException при отказе каталога
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String saveInternal(String jobId, String url, int depth, String source, int status,
             String contentType, byte[] bytes, boolean manual) throws IOException, SQLException {
         context.requireTransaction();
@@ -151,10 +197,13 @@ public final class DocumentRepository {
     }
 
     /**
-     * Читает latest text document по стабильному page id, проверяя raw bytes.
+     * <b>Читает latest text document по стабильному page id, проверяя raw bytes.</b>
+     *
      * @param id document/page UUID
      * @return lossless document или null, если UUID принадлежит другому виду evidence
      * @throws IOException при integrity/JDBC failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> find(String id) throws IOException {
         identifier(id);
@@ -164,7 +213,15 @@ public final class DocumentRepository {
         } catch (SQLException error) { throw failure(error); }
     }
 
-    /** Читает exact committed version, не подменяя её текущим latest. */
+    /**
+     * <b>Читает exact committed version, не подменяя её текущим latest.</b>
+     *
+     * @param id идентификатор
+     * @return описание выбранной версии
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> version(String id) throws IOException {
         try (var query = context.connection().prepareStatement(LATEST.replace("s.id=p.latest_version AND s.page_id=p.id", "s.page_id=p.id") + " WHERE s.id=?")) {
             query.setString(1, id);
@@ -176,11 +233,14 @@ public final class DocumentRepository {
     }
 
     /**
-     * Читает bounded latest metadata, без открытия blob; callers держат context monitor.
+     * <b>Читает bounded latest metadata, без открытия blob; callers держат context monitor.</b>
+     *
      * @param jobId UUID плана
      * @param limit 1..100
      * @return metadata rows, отсортированные по реальному Instant
      * @throws IOException при invalid input/JDBC failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public List<Map<String, Object>> list(String jobId, int limit) throws IOException {
         bound(limit);
@@ -194,7 +254,17 @@ public final class DocumentRepository {
         } catch (SQLException error) { throw failure(error); }
     }
 
-    /** Проекция text evidence с проверенным source только при explicit read. */
+    /**
+     * <b>Проекция text evidence с проверенным source только при explicit read.</b>
+     *
+     * @param rows строки результата
+     * @param content содержимое документа
+     * @return представление строки документа
+     * @throws SQLException при отказе каталога
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> documentRow(ResultSet rows, boolean content) throws SQLException, IOException {
         var value = new LinkedHashMap<String, Object>();
         for (String key : List.of("page_id", "job_id", "canonical_url", "last_seen", "snapshot_id", "content_hash",
@@ -226,13 +296,16 @@ public final class DocumentRepository {
     }
 
     /**
-     * Ищет latest text versions; все фильтры применяются до per-source LIMIT.
+     * <b>Ищет latest text versions; все фильтры применяются до per-source LIMIT.</b>
+     *
      * @param query literal substring
      * @param jobId optional job filter
      * @param host optional normalized onion hostname
      * @param limit bound 1..100, проверенный query service
      * @return metadata; source bytes здесь не открываются
      * @throws IOException при JDBC/integrity metadata failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     List<Map<String, Object>> search(String query, String jobId, String host, int limit) throws IOException {
         var result = new ArrayList<Map<String, Object>>();

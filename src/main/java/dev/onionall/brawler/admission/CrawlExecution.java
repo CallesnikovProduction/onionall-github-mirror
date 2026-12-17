@@ -1,7 +1,6 @@
 package dev.onionall.brawler.admission;
 
 import dev.onionall.brawler.archive.ArchiveStore;
-import dev.onionall.brawler.crawl.JobStatusService;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -13,7 +12,7 @@ import java.util.*;
 import static dev.onionall.brawler.admission.AdmissionClient.fromRuntimeWithCapabilityFile;
 import static dev.onionall.brawler.admission.FrontierCapability.token;
 import static dev.onionall.brawler.admission.CrawlRuntimePreparer.write;
-import static dev.onionall.brawler.crawl.RuntimeDescriptor.*;
+import static dev.onionall.brawler.admission.runtime.RuntimeDescriptor.*;
 
 /**
  * <b>Координатор локального запуска и наблюдения обхода.</b>
@@ -22,8 +21,9 @@ import static dev.onionall.brawler.crawl.RuntimeDescriptor.*;
  * Frontier остаётся владельцем расписания.
  * Runtime задаёт оператор, не удалённые метаданные.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class CrawlExecution {
 
@@ -40,6 +40,8 @@ public final class CrawlExecution {
      * @param tokenFile путь к admission capability-токену
      * @return карта задания с итоговым статусом и наблюдениями
      * @throws IOException при ошибках чтения, записи или конфигурации
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static Map<String, Object> status(
         Path archive,
@@ -47,7 +49,7 @@ public final class CrawlExecution {
         Path runtimeFile,
         Path tokenFile
     ) throws IOException {
-        return JobStatusService.reconcileStatus(archive, id, runtimeFile, tokenFile);
+        return JobStatusReconciler.reconcileStatus(archive, id, runtimeFile, tokenFile);
     }
 
     /**
@@ -61,6 +63,8 @@ public final class CrawlExecution {
      * @param tokenFile файл capability
      * @return наблюдение выполнения с версионированным статусом
      * @throws Exception при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static Map<String, Object> start(
         Path archive,
@@ -231,6 +235,8 @@ public final class CrawlExecution {
      * @param session идентификатор или наблюдение сессии Frontier
      * @param plan утверждённый план
      * @throws IOException при ошибке операции или нарушении её контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static void verifySession(
             Map<String, Object> session,
@@ -240,7 +246,12 @@ public final class CrawlExecution {
     }
 
     /**
-     * Cleanup only a launch-pinned wrapper and its identified, directly observed descendants.
+     * <b>Cleanup only a launch-pinned wrapper and its identified, directly observed descendants.</b>
+     *
+     * @param worker наблюдение о процессе
+     * @param identity идентификатор наблюдаемой записи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static void stop(
             Process worker,
@@ -249,6 +260,12 @@ public final class CrawlExecution {
         WorkerLauncher.stop(worker, identity);
     }
 
+    /**
+     * <b>Закрытый конструктор CrawlExecution.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private CrawlExecution() {
         // No instances
     }

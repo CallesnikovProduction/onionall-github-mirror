@@ -7,17 +7,20 @@ import java.net.URI
 import java.util.UUID
 
 /**
- * Archive-owned чтение discussion structure из проверенного immutable snapshot.
+ * **Archive-owned чтение discussion structure из проверенного immutable snapshot.**
+ *
  * Переиспользует conservative ForumExtractor, добавляя readable Markdown и только
  * явно наблюдаемые reply references. Контролируемые DOM contracts не означают
  * универсальную поддержку phpBB, Discourse или XenForo; site completeness неизвестна.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 object ArchiveForumExtractor {
     /**
-     * Не fetch-ит документы; исходные bytes и snapshot identity предоставляет Archive.
+     * **Не fetch-ит документы; исходные bytes и snapshot identity предоставляет Archive.**
+     *
      * Source post ID отделён от deterministic internal observation ID. Неизвестные
      * author/date/thread/reply fields остаются nullable, неоднозначные IDs не связываются.
      *
@@ -26,6 +29,8 @@ object ArchiveForumExtractor {
      * @param snapshotId UUID snapshot, являющийся частью observation identity
      * @return bounded extraction с provenance, posts, limitations и inert Markdown
      * @throws IOException при недопустимом snapshot identifier
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic
     @Throws(IOException::class)
@@ -33,7 +38,7 @@ object ArchiveForumExtractor {
         if (try { UUID.fromString(snapshotId).toString() != snapshotId } catch (_: Exception) { true }) {
             throw IOException("Invalid archive snapshot identifier")
         }
-        val capture = ForumExtractor.capture(url, html, includeRoots = true)
+        val capture = archiveProjection { ForumExtractor.capture(url, html, includeRoots = true) }
         val baseline = capture.result
         if (baseline["extraction_status"] == "FAILED") return baseline + mapOf("schema_version" to 1,
             "snapshot_id" to snapshotId, "body_markdown" to null, "thread_id" to null, "forum" to null,
@@ -47,12 +52,30 @@ object ArchiveForumExtractor {
         val originalPosts = (baseline["posts"] as? List<Map<String, Any?>>).orEmpty()
         val uniqueIds = originalPosts.mapNotNull { it["source_post_id"] as? String }.filter { capture.idCounts[it] == 1 }.toSet()
         val limitations = (baseline["limitations"] as? List<*>)?.filterIsInstance<String>()?.toMutableSet() ?: linkedSetOf()
+        /**
+         * **Выбор явно заданной ссылки.**
+         *
+         * @param selector условие отбора
+         * @param attribute имя атрибута
+         * @return явное значение, если оно установлено
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun explicit(selector: String, attribute: String): String? {
             val values = document.select(selector).map { it.attr(attribute).trim() }.filter { it.isNotEmpty() }.distinct()
             return values.singleOrNull()?.takeIf { it.length <= 256 && it.none { character -> Character.isISOControl(character) } }
         }
         val threadId = explicit("[data-thread-id]", "data-thread-id")
         val forum = explicit("[data-forum-name]", "data-forum-name")
+        /**
+         * **Восстановление адреса назначения.**
+         *
+         * @param rawReference текст ссылки
+         * @param directId явно указанный идентификатор
+         * @return адрес назначения при успешном разборе
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         fun target(rawReference: String, directId: Boolean): String? {
             val reference = rawReference.trim()
             if (directId && reference in uniqueIds) return reference

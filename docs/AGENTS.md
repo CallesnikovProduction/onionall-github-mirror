@@ -8,8 +8,8 @@
 
 | Раздел | Ответственность |
 |---|---|
-| `adr/README.md` | Архитектурные решения: контекст, выбор, причины, последствия и ограничения. |
-| `archive/README.md` | Форматы архивных данных, provenance, структура экспортов и правила интерпретации. |
+| `adr/ARCHITECTURE-DECISION-RECORD-README.md` | Архитектурные решения: контекст, выбор, причины, последствия и ограничения. |
+| `archive/ARCHIVE-README.md` | Форматы архивных данных, provenance, структура экспортов и правила интерпретации. |
 | `engineering/archive-README.md` | H2, blob storage, repositories, транзакции, целостность и ownership архива. |
 | `engineering/frontier-README.md` | RocksDB, admission, квоты, leases, scheduling и восстановление состояния. |
 | `engineering/crawl-execution-README.md` | Storm topology, lifecycle worker, ownership, статус и завершение обхода. |

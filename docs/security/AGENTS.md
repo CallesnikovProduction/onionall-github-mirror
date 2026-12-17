@@ -16,7 +16,7 @@ Review separates authorization, transport, admission/recovery and deployment ris
 
 ## KEY COMPONENTS
 
-`SECURITY-REVIEW.md`; related engineering/security-execution-ledger.md and architecture contracts.
+`SECURITY-REVIEW.md`; related engineering/security-README.md and architecture contracts.
 
 ## DATA FLOW
 
@@ -36,7 +36,7 @@ Record severity, confidence, affected symbols, exact conditions, current evidenc
 
 ## RELATED MODULES
 
-[Execution evidence](../engineering/security-execution-ledger.md); [Authorization](../../frontier-server/src/main/java/crawlercommons/urlfrontier/service/AGENTS.md); [Transport](../../src/main/kotlin/dev/onionall/brawler/tor/AGENTS.md).
+[Execution evidence](../engineering/security-README.md); [Authorization](../../frontier-server/src/main/java/crawlercommons/urlfrontier/service/AGENTS.md); [Transport](../../src/main/kotlin/dev/onionall/brawler/tor/AGENTS.md).
 
 ## KNOWN LIMITATIONS
 

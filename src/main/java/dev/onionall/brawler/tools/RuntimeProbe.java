@@ -31,9 +31,11 @@ import java.util.Map;
  *
  * <p>Класс не создаёт crawl sessions, не получает leases,
  * не запускает Storm topology и не выполняет краулинг.
+ * <p>Рецензент: Stephan Kolesnikov.
  *
- * @Reviewer: Stephan Kolesnikov
  * @author GPT-6.1 Sol Max
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class RuntimeProbe {
 
@@ -42,9 +44,11 @@ public final class RuntimeProbe {
      *
      * <p>RuntimeProbe предоставляет только статическую точку входа
      * и не хранит изменяемое состояние экземпляра.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private RuntimeProbe() {
     }
@@ -61,13 +65,15 @@ public final class RuntimeProbe {
      * <p>При успешном выполнении выводит READY с названием режима.
      * При неверных аргументах, недоступности сервиса или нарушении
      * ожидаемого протокольного контракта завершает выполнение ошибкой.
+     * <p>Рецензент: Stephan Kolesnikov.
      *
      * @param args аргументы запуска:
      *             frontier HOST PORT TOKEN_FILE либо socks HOST PORT
      * @throws Exception если проверка не подтвердила готовность
      *                   соответствующего компонента
-     * @Reviewer: Stephan Kolesnikov
      * @author GPT-6.1 Sol Max
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static void main(String[] args) throws Exception {
         if (args.length == 4 && "frontier".equals(args[0])) {

@@ -15,11 +15,26 @@ import static dev.onionall.brawler.admission.CrawlRuntimePreparer.write;
  * <b>Запуск и ограниченное ожидание локального worker.</b>
  *
  * <p>Сохраняет handoff, readiness и проверку идентичности процессов; не выполняет admission.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class WorkerLauncher {
 
+    /**
+     * <b>Файл состояния запуска.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final ObjectMapper EXECUTION_JSON = new ObjectMapper();
 
+    /**
+     * <b>Закрытый конструктор WorkerLauncher.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private WorkerLauncher() {
     }
 
@@ -40,6 +55,8 @@ final class WorkerLauncher {
      * @param session подтверждённая сессия Frontier
      * @return наблюдение завершившегося worker
      * @throws IOException при ошибке запуска, readiness или timeout
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Map<String, Object> run(
         Path archive,
@@ -134,6 +151,8 @@ final class WorkerLauncher {
      * <p>Пустой элемент сохраняет значение текущего каталога родительской JVM.
      *
      * @return classpath с абсолютными путями
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static String absoluteClasspath() {
         return Arrays.stream(System.getProperty("java.class.path")
@@ -150,6 +169,8 @@ final class WorkerLauncher {
      * @param process проверяемый handle
      * @param start ожидаемое время запуска
      * @return подтверждена ли идентичность
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static boolean matches(ProcessHandle process, Instant start) {
         return start != null && process.isAlive() && process.info().startInstant().filter(start::equals).isPresent();
@@ -163,6 +184,8 @@ final class WorkerLauncher {
      * @param process проверяемый процесс
      * @param start ожидаемое время запуска
      * @param force требуется ли принудительное завершение
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static void signal(ProcessHandle process, Instant start, boolean force) {
         if (matches(process, start)) {
@@ -181,6 +204,8 @@ final class WorkerLauncher {
      *
      * @param worker запущенный wrapper
      * @param identity start instant, полученный при запуске
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static void stop(Process worker, Instant identity) {
         if (!worker.isAlive() || !matches(worker.toHandle(), identity)) {

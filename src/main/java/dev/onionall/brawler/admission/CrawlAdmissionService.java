@@ -13,24 +13,98 @@ import static dev.onionall.brawler.admission.AdmissionClient.fromRuntime;
  * <b>Допуск начальных URL через авторитетную сессию Frontier.</b>
  *
  * <p>Архив не участвует в резервировании; анонимных повторов нет.
- * @author Stephan Kolesnikov
+ *
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class CrawlAdmissionService {
 
-    enum FailureOutcome { REJECTED, UNKNOWN, CONFLICT, PROTOCOL_VIOLATION }
+    /**
+     * <b>Исход попытки согласования.</b>
+     *
+     * <p>Различает варианты в CrawlAdmissionService; выбор значения сам по себе не запускает обработку.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    enum FailureOutcome {
+        /**
+         * <b>Явный отказ.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        REJECTED,
+        /**
+         * <b>Недостаточно подтверждённых данных.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        UNKNOWN,
+        /**
+         * <b>Конфликт с сохранённым состоянием.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        CONFLICT,
+        /**
+         * <b>Нарушение формата ответа.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        PROTOCOL_VIOLATION }
 
+    /**
+     * <b>Отказ в согласовании плана.</b>
+     *
+     * <p>Описывает отказ в CrawlAdmissionService; решение о повторе остаётся за вызывающим кодом.
+     * Не инициирует повтор операции автоматически.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static final class AdmissionFailure extends IOException {
+        /**
+         * <b>Результат операции.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private final FailureOutcome outcome;
 
+        /**
+         * <b>Создание экземпляра AdmissionFailure.</b>
+         *
+         * @param outcome результат операции
+         * @param cause причина сбоя
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         AdmissionFailure(FailureOutcome outcome, IOException cause) {
             super("Admission " + outcome + "; worker launch blocked", cause);
             this.outcome = outcome;
         }
 
+        /**
+         * <b>Полученный результат допуска.</b>
+         *
+         * @return классифицированный исход операции
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         FailureOutcome outcome() { return outcome; }
     }
 
+    /**
+     * <b>Закрытый конструктор CrawlAdmissionService.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private CrawlAdmissionService() {
     }
 
@@ -45,6 +119,8 @@ final class CrawlAdmissionService {
      * @param capability проверенный capability-токен
      * @return подтверждённая сессия
      * @throws IOException при отказе admission или несовпадении readback
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Map<String, Object> admit(
         String id,
@@ -58,6 +134,18 @@ final class CrawlAdmissionService {
         }
     }
 
+    /**
+     * <b>Согласование плана с использованием файла полномочий.</b>
+     *
+     * @param id идентификатор
+     * @param plan план задания
+     * @param runtime описание среды запуска
+     * @param capabilityFile файл полномочий
+     * @return сверенные с планом сведения о допуске
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static Map<String, Object> admitWithCapabilityFile(String id, Map<String, Object> plan,
         Map<String, Object> runtime, Path capabilityFile) throws IOException {
         validatePlanIdentity(id, plan);
@@ -66,6 +154,15 @@ final class CrawlAdmissionService {
         }
     }
 
+    /**
+     * <b>Проверка соответствия плана идентификатору задания.</b>
+     *
+     * @param id идентификатор
+     * @param plan план задания
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static void validatePlanIdentity(String id, Map<String, Object> plan) throws IOException {
         if (plan == null || !Boolean.TRUE.equals(plan.get("approved"))) {
             throw new IOException("Explicit plan approval is required before admission");
@@ -75,6 +172,17 @@ final class CrawlAdmissionService {
         }
     }
 
+    /**
+     * <b>Согласование плана с реестром допуска.</b>
+     *
+     * @param id идентификатор
+     * @param plan план задания
+     * @param rpc граница вызова Frontier
+     * @return результат согласования с реестром
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static Map<String, Object> admit(String id, Map<String, Object> plan, AdmissionClient rpc)
         throws IOException {
         var open = new LinkedHashMap<String, Object>();
@@ -151,6 +259,15 @@ final class CrawlAdmissionService {
         return session;
     }
 
+    /**
+     * <b>Сверка параметров сессии с утверждённым планом.</b>
+     *
+     * @param session сессия допуска
+     * @param plan план задания
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static void verifySession(Map<String, Object> session, Map<String, Object> plan) throws IOException {
         try {
             FrontierReadback.verifySession(session, plan);
@@ -161,6 +278,15 @@ final class CrawlAdmissionService {
         }
     }
 
+    /**
+     * <b>Классификация отказа сервера.</b>
+     *
+     * @param reply ответ
+     * @param rejections зафиксированные отказы
+     * @return исключение с классификацией отказа
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static AdmissionFailure refused(Map<String, Object> reply, Set<String> rejections) {
         Object outcome = reply == null ? null : reply.get("outcome");
         FailureOutcome failure = Set.of("SESSION_CONFLICT", "CRAWL_CONFLICT").contains(outcome == null ? "" : outcome)
@@ -169,6 +295,16 @@ final class CrawlAdmissionService {
         return new AdmissionFailure(failure, null);
     }
 
+    /**
+     * <b>Чтение с проверкой входных данных.</b>
+     *
+     * @param rpc граница вызова Frontier
+     * @param command операция реестра
+     * @return данные, полученные из указанного источника
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static Map<String, Object> read(AdmissionClient rpc, Map<String, Object> command) throws IOException {
         try {
             return rpc.command(command);
@@ -178,7 +314,18 @@ final class CrawlAdmissionService {
         }
     }
 
-    /** Resolve only by a positive authoritative read. A negative read never retries a mutation. */
+    /**
+     * <b>Resolve only by a positive authoritative read. A negative read never retries a mutation.</b>
+     *
+     * @param rpc граница вызова Frontier
+     * @param command операция реестра
+     * @param readback подтверждённые сведения сервера
+     * @param committedOutcome подтверждённый результат записи
+     * @return полученный или подтверждённый чтением результат изменения
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static Map<String, Object> mutate(AdmissionClient rpc, Map<String, Object> command,
         Map<String, Object> readback, String committedOutcome) throws IOException {
         try {

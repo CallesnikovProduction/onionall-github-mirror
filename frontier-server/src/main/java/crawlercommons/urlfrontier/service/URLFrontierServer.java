@@ -35,9 +35,11 @@ import picocli.CommandLine.Parameters;
  * но не реализует планирование URL, резервирование заданий,
  * загрузку веб-страниц или постоянное хранение данных.
  * Эти обязанности принадлежат специализированным службам.</p>
+ * <p>Рецензент: Stephan Kolesnikov.
  *
  * @author GPT-6.1 Sol
- * @Reviewer: Stephan Kolesnikov
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 @Command(
         name = "URL Frontier Server",
@@ -46,14 +48,21 @@ import picocli.CommandLine.Parameters;
 public class URLFrontierServer implements Callable<Integer> {
 
     /**
-     * Журнал событий запуска, работы и остановки сервера.
+     * <b>Журнал событий запуска, работы и остановки сервера.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static final org.slf4j.Logger LOG =
             LoggerFactory.getLogger(URLFrontierServer.class);
 
     /**
-     * Порт, на котором сервер принимает gRPC-соединения.
-     * По умолчанию используется 7071.
+     * <b>Порт, на котором сервер принимает gRPC-соединения.</b>
+     *
+     * <p>По умолчанию используется 7071.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Option(
             names = {"-p", "--port"},
@@ -63,11 +72,16 @@ public class URLFrontierServer implements Callable<Integer> {
     int port;
 
     /**
-     * Имя хоста, передаваемое реализации Frontier
+     * <b>Имя узла.</b>
+     *
+     * <p>Имя хоста, передаваемое реализации Frontier
      * для формирования её адреса.
      *
      * <p>Не определяет сетевой интерфейс,
      * на котором gRPC-сервер принимает соединения.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     // TODO(cli): Устранить конфликт краткого параметра -h
     //  со стандартной справкой Picocli.
@@ -82,8 +96,13 @@ public class URLFrontierServer implements Callable<Integer> {
     String host;
 
     /**
-     * Путь к необязательному файлу настроек
+     * <b>Конфигурация.</b>
+     *
+     * <p>Путь к необязательному файлу настроек
      * в формате «ключ=значение».
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Option(
             names = {"-c", "--config"},
@@ -93,10 +112,13 @@ public class URLFrontierServer implements Callable<Integer> {
     String config;
 
     /**
-     * Порт HTTP-сервера метрик Prometheus.
+     * <b>Порт HTTP-сервера метрик Prometheus.</b>
      *
      * <p>Неположительное значение отключает
      * запуск отдельного сервера метрик.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Option(
             names = {"-s", "--prometheus_server"},
@@ -105,31 +127,49 @@ public class URLFrontierServer implements Callable<Integer> {
     int prometheus_server;
 
     /**
-     * Дополнительные параметры конфигурации,
+     * <b>Позиционные аргументы.</b>
+     *
+     * <p>Дополнительные параметры конфигурации,
      * переданные через командную строку.
      *
      * <p>Обрабатываются после файла настроек
      * и могут переопределять его значения.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Parameters List<String> positional;
 
     /**
-     * Экземпляр gRPC-сервера, принимающего
+     * <b>Экземпляр сервера.</b>
+     *
+     * <p>Экземпляр gRPC-сервера, принимающего
      * запросы клиентов URLFrontier.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private Server server;
 
     /**
-     * Созданная реализация службы Frontier.
+     * <b>Созданная реализация службы Frontier.</b>
      *
      * <p>В текущем варианте Onionall Brawler
      * допускается использование RocksDBService.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private AbstractFrontierService service = null;
 
     /**
-     * Необязательный HTTP-сервер для предоставления
+     * <b>Параметры сбора метрик.</b>
+     *
+     * <p>Необязательный HTTP-сервер для предоставления
      * метрик Prometheus.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private HTTPServer prometheus = null;
 
@@ -140,6 +180,8 @@ public class URLFrontierServer implements Callable<Integer> {
      * запуска и завершает процесс с полученным кодом.</p>
      *
      * @param args аргументы командной строки
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static void main(String... args) {
         CommandLine cli = new CommandLine(new URLFrontierServer());
@@ -155,6 +197,8 @@ public class URLFrontierServer implements Callable<Integer> {
      * при перехваченном исключении — отрицательный.</p>
      *
      * @return код завершения команды
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override public Integer call() {
         try {
@@ -182,6 +226,8 @@ public class URLFrontierServer implements Callable<Integer> {
      *
      * @throws Exception если не удалось создать или запустить
      *                   один из серверных компонентов
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public void start() throws Exception {
         // TODO(lifecycle): Обеспечить освобождение всех уже
@@ -331,6 +377,9 @@ public class URLFrontierServer implements Callable<Integer> {
      * <p>Добавляет поток, который при остановке JVM
      * вызывает {@link #stop()} и записывает сведения
      * об ошибках освобождения ресурсов.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private void registerShutdownHook() {
         Runtime.getRuntime()
@@ -356,6 +405,9 @@ public class URLFrontierServer implements Callable<Integer> {
      * <p>Текущая реализация не ожидает явно завершения
      * всех активных RPC-вызовов перед закрытием службы.
      * Этот аспект требует отдельной проверки.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public void stop() {
         if (server != null) {
@@ -392,6 +444,8 @@ public class URLFrontierServer implements Callable<Integer> {
      * Не инициирует остановку самостоятельно.</p>
      *
      * @throws InterruptedException если ожидающий поток прерван
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private void blockUntilShutdown() throws InterruptedException {
         if (server != null) {
@@ -412,6 +466,8 @@ public class URLFrontierServer implements Callable<Integer> {
      *
      * @param config изменяемая карта настроек
      * @param line строка конфигурации
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static void addToConfig(
             final Map<String, String> config,

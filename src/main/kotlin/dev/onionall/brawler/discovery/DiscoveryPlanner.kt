@@ -6,7 +6,7 @@ import java.io.IOException
 import java.time.Instant
 
 /**
- * Локальный планировщик обнаружения URL в рамках одной crawl-сессии.
+ * **Локальный планировщик обнаружения URL в рамках одной crawl-сессии.**
  *
  * Получает исходную страницу и список найденных на ней ссылок,
  * нормализует адреса через [TorPolicy] и принимает решение
@@ -37,32 +37,57 @@ import java.time.Instant
  *
  * @see TorPolicy
  * @see DiscoveryParseFilter
- * @author Stephan Kolesnikov
  * @author GPT-6 Astra
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 class DiscoveryPlanner(
     config: Map<String, Any>,
+    /**
+     * **Предел числа страниц.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val maxPages: Int,
+    /**
+     * **Предел глубины.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val maxDepth: Int,
+    /**
+     * **Предел числа ссылок.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val maxLinks: Int
 ) {
 
     /**
-     * Политика нормализации и проверки URL.
+     * **Политика нормализации и проверки URL.**
      *
      * Правила допустимых адресов находятся в TorPolicy,
      * а не реализуются повторно в этом классе.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val policy = TorPolicy(config)
 
     /**
-     * Уникальные URL, уже допущенные в текущем экземпляре.
+     * **Уникальные URL, уже допущенные в текущем экземпляре.**
      *
      * LinkedHashSet обеспечивает уникальность и сохраняет
      * порядок добавления.
      *
      * Важно: наличие URL в admitted не означает,
      * что соответствующая страница успешно загружена.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val admitted = linkedSetOf<String>()
 
@@ -83,7 +108,7 @@ class DiscoveryPlanner(
     }
 
     /**
-     * Результат анализа одной обнаруженной ссылки.
+     * **Результат анализа одной обнаруженной ссылки.**
      *
      * Представляет решение Discovery, а не результат HTTP-fetch.
      *
@@ -94,17 +119,49 @@ class DiscoveryPlanner(
      *   в ISO-8601, а не время загрузки целевой страницы.
      * @property depth предполагаемая глубина целевого URL.
      * @property result строковый код решения Discovery.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     data class Edge(
+        /**
+         * **Исходное значение.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val source: String,
+        /**
+         * **Целевая запись.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val target: String?,
+        /**
+         * **Момент обнаружения.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val discoveredAt: String,
+        /**
+         * **Глубина относительно источника.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val depth: Int,
+        /**
+         * **Результат операции.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val result: String
     )
 
     /**
-     * Анализирует ссылки, обнаруженные на исходной странице.
+     * **Анализирует ссылки, обнаруженные на исходной странице.**
      *
      * Алгоритм:
      * 1. Проверяет глубину исходной страницы.
@@ -129,6 +186,8 @@ class DiscoveryPlanner(
      * @throws IllegalArgumentException если depth вне диапазона.
      * @throws IllegalStateException если новый source не помещается
      *   в оставшийся локальный бюджет.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Synchronized fun discover(
         source: String,
@@ -221,9 +280,19 @@ class DiscoveryPlanner(
         }
     }
 
+    /**
+     * **Общие параметры и операции типа.**
+     *
+     * Объединяет объявления на уровне типа DiscoveryPlanner; данные отдельных экземпляров здесь не создаются.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     companion object {
 
         /**
+         * **Проекция метаданных без содержимого.**
+         *
          * Определяет, следует ли оставить URL только
          * в метаданных обнаружения.
          *
@@ -247,6 +316,8 @@ class DiscoveryPlanner(
          *
          * @param url нормализованный URL ресурса.
          * @return true, если URL классифицирован как metadata-only.
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         @JvmStatic fun metadataOnly(url: String): Boolean {
 

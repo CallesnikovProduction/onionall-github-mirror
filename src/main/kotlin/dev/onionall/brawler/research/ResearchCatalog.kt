@@ -15,7 +15,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * Адаптер хранения исследовательских сессий в существующем H2-каталоге.
+ * **Адаптер хранения исследовательских сессий в существующем H2-каталоге.**
  *
  * Использует дополнительную таблицу research_sessions_v1, не изменяя
  * основную схему ArchiveStore и существующие архивные документы.
@@ -57,49 +57,83 @@ import java.util.UUID
  *              либо создаёт её при допустимом состоянии
  *              транзакции.
  * @throws IOException если инициализация каталога недоступна.
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
-class ResearchCatalog @Throws(IOException::class) constructor(private val connection: Connection) {
+class ResearchCatalog @Throws(IOException::class) constructor(
+    /**
+     * **Соединение JDBC контекста архива.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private val connection: Connection) {
 
     /**
-     * Признак допустимости дальнейших операций через адаптер.
+     * **Признак допустимости дальнейших операций через адаптер.**
      *
      * После неоднозначного commit/cleanup caller должен восстановить
      * connection и создать новый adapter.
      *
      * Значение false означает, что адаптер больше не может
      * безопасно предполагать известное состояние транзакции.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private var usable = true
 
     /**
+     * **Общие параметры и операции типа.**
+     *
      * Константы ограничений и средства JSON-сериализации
      * исследовательских документов.
+     * Не хранит состояние отдельно взятого вызова.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     companion object {
 
-        /** Максимальный размер одного JSON-документа: 4 MiB. */
+        /**
+         * **Максимальный размер одного JSON-документа: 4 MiB.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         const val MAX_DOCUMENT_BYTES: Int = 4 * 1024 * 1024
 
-        /** Максимальное число исследовательских сессий в каталоге. */
+        /**
+         * **Максимальное число исследовательских сессий в каталоге.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         const val MAX_SESSIONS: Int = 100
 
         /**
-         * ObjectMapper с дополнительными проверками входного JSON.
+         * **ObjectMapper с дополнительными проверками входного JSON.**
          *
          * STRICT_DUPLICATE_DETECTION запрещает повторяющиеся
          * ключи внутри JSON-объектов.
          *
          * FAIL_ON_TRAILING_TOKENS запрещает дополнительные
          * JSON-токены после основного документа.
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         private val json = ObjectMapper(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 
-        /** Тип десериализации JSON-документа с сохранением порядка полей. */
+        /**
+         * **Тип десериализации JSON-документа с сохранением порядка полей.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         private val documentType = object : TypeReference<LinkedHashMap<String, Any?>>() {}
     }
 
@@ -142,7 +176,7 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
     }
 
     /**
-     * Создаёт новый документ исследовательской сессии.
+     * **Создаёт новый документ исследовательской сессии.**
      *
      * Начальная ревизия всегда равна нулю.
      *
@@ -164,6 +198,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      * @return сохранённый документ с revision=0 и timestamps.
      * @throws IOException при ошибке валидации, превышении
      *         лимитов или невозможности сохранить документ.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(IOException::class)
     fun create(document: Map<String, Any?>): Map<String, Any?> = synchronized(connection) {
@@ -214,7 +250,7 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
     }
 
     /**
-     * Возвращает сохранённый документ исследовательской сессии.
+     * **Возвращает сохранённый документ исследовательской сессии.**
      *
      * Проверяет идентификатор, затем выполняет [read],
      * который сопоставляет SQL-колонки с JSON envelope.
@@ -225,6 +261,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      * @return сохранённый JSON-документ.
      * @throws IOException если сессия отсутствует,
      *         документ повреждён или чтение недоступно.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(IOException::class)
     fun get(id: String): Map<String, Any?> = synchronized(connection) {
@@ -239,7 +277,7 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
     }
 
     /**
-     * Обновляет документ с использованием compare-and-set.
+     * **Обновляет документ с использованием compare-and-set.**
      *
      * Изменение разрешено только при совпадении
      * expectedRevision с текущей сохранённой revision.
@@ -268,6 +306,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      * @throws IOException при конфликте ревизий,
      *         изменении неизменяемых полей, нарушении
      *         ограничений или ошибке транзакции.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(IOException::class)
     fun update(id: String, expectedRevision: Long, document: Map<String, Any?>): Map<String, Any?> =
@@ -332,7 +372,7 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
         }
 
     /**
-     * Проверяет существование исследовательской сессии.
+     * **Проверяет существование исследовательской сессии.**
      *
      * Выполняет SELECT по первичному ключу.
      * Не изменяет содержимое документа, revision
@@ -342,6 +382,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      * @return true, если соответствующая запись существует.
      * @throws IOException при недопустимом идентификаторе
      *         или недоступности чтения каталога.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Throws(IOException::class)
     fun exists(id: String): Boolean = synchronized(connection) {
@@ -358,7 +400,7 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
     }
 
     /**
-     * Загружает JSON-документ и проверяет его SQL envelope.
+     * **Загружает JSON-документ и проверяет его SQL envelope.**
      *
      * Проверяет размер CLOB сначала по CHAR_LENGTH,
      * затем по фактическому UTF-8 представлению.
@@ -379,6 +421,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      * @return проверенный JSON-документ.
      * @throws IOException если запись отсутствует,
      *         превышен размер или нарушен envelope.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun read(id: String): Map<String, Any?> {
         connection.prepareStatement("SELECT revision,document_json,updated_at,CHAR_LENGTH(document_json) " +
@@ -425,6 +469,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
     }
 
     /**
+     * **Изменение с последующей сверкой результата.**
+     *
      * Выполняет изменение каталога с соблюдением
      * транзакционных границ внешнего владельца.
      *
@@ -460,6 +506,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      * @return результат операции action.
      * @throws IOException при ошибке транзакции или
      *         невозможности безопасного продолжения.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun <T> mutate(action: () -> T): T {
         ensureUsable()
@@ -571,7 +619,7 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
     }
 
     /**
-     * Преобразует ошибку транзакции в публичную ошибку адаптера.
+     * **Преобразует ошибку транзакции в публичную ошибку адаптера.**
      *
      * IOException и Error сохраняются без преобразования.
      * Остальные Throwable заменяются обобщённой IOException.
@@ -581,6 +629,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      *
      * @param error исходная ошибка.
      * @return ошибка для передачи вызывающему коду.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun mutationFailure(error: Throwable): Throwable = when (error) {
         is IOException, is Error -> error
@@ -588,20 +638,22 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
     }
 
     /**
-     * Проверяет пригодность адаптера для дальнейших операций.
+     * **Проверяет пригодность адаптера для дальнейших операций.**
      *
      * После необратимой или неоднозначной транзакционной
      * ошибки требуется восстановление соединения его
      * владельцем и создание нового ResearchCatalog.
      *
      * @throws IOException если адаптер помечен непригодным.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun ensureUsable() {
         if (!usable) throw IOException("Research catalog requires connection recovery and a new adapter")
     }
 
     /**
-     * Сериализует исследовательский документ в JSON.
+     * **Сериализует исследовательский документ в JSON.**
      *
      * Использует ограниченный OutputStream, который
      * запрещает запись более [MAX_DOCUMENT_BYTES] байтов.
@@ -613,6 +665,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      * @return JSON-строка в кодировке UTF-8.
      * @throws IOException при ошибке сериализации
      *         или превышении допустимого размера.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun encode(value: Map<String, Any?>): String {
         val output = ByteArrayOutputStream()
@@ -620,11 +674,27 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
         // Ограничиваем не число символов JSON,
         // а фактическое количество записываемых байтов.
         val bounded = object : OutputStream() {
+            /**
+             * **Запись в выходной поток с учётом ограничений.**
+             *
+             * @param value передаваемое значение
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun write(value: Int) {
                 if (output.size() >= MAX_DOCUMENT_BYTES) throw IOException("Research document size limit reached")
                 output.write(value)
             }
 
+            /**
+             * **Запись в выходной поток с учётом ограничений.**
+             *
+             * @param bytes байты содержимого
+             * @param offset начальное смещение
+             * @param length длина участка
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             override fun write(bytes: ByteArray, offset: Int, length: Int) {
                 if (length > MAX_DOCUMENT_BYTES - output.size()) throw IOException("Research document size limit reached")
                 output.write(bytes, offset, length)
@@ -641,7 +711,7 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
     }
 
     /**
-     * Проверяет каноническое представление UUID сессии.
+     * **Проверяет каноническое представление UUID сессии.**
      *
      * Требует строку из 36 символов с lowercase hex
      * и стандартным расположением дефисов.
@@ -652,6 +722,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      * @param id идентификатор для проверки.
      * @return проверенный идентификатор.
      * @throws IOException при некорректном UUID.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun identifier(id: String?): String {
         if (id == null || !id.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")) ||
@@ -662,7 +734,7 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
     }
 
     /**
-     * Проверяет версию схемы исследовательского документа.
+     * **Проверяет версию схемы исследовательского документа.**
      *
      * Поддерживается только schema_version=1.
      * Значение должно проходить целочисленную
@@ -670,13 +742,15 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      *
      * @param value JSON-документ.
      * @throws IOException при неподдерживаемой версии.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun validateVersion(value: Map<String, Any?>) {
         if (revision(value["schema_version"]) != 1L) throw IOException("Unsupported research document version")
     }
 
     /**
-     * Проверяет неотрицательное целочисленное значение.
+     * **Проверяет неотрицательное целочисленное значение.**
      *
      * Допускает только Byte, Short, Int и Long.
      * Float, Double, строки и null отклоняются.
@@ -688,6 +762,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      * @return проверенное значение типа Long.
      * @throws IOException при неподдерживаемом типе
      *         или отрицательном значении.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun revision(value: Any?): Long {
         if (value !is Byte && value !is Short && value !is Int && value !is Long) {
@@ -697,7 +773,7 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
     }
 
     /**
-     * Проверяет временную метку исследовательского документа.
+     * **Проверяет временную метку исследовательского документа.**
      *
      * Требует строку длиной не более 40 символов,
      * корректно разбираемую через Instant.parse().
@@ -707,6 +783,8 @@ class ResearchCatalog @Throws(IOException::class) constructor(private val connec
      * @param value значение timestamp.
      * @return проверенная исходная строка.
      * @throws IOException при некорректной временной метке.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun timestamp(value: Any?): String {
         if (value !is String || value.length > 40) throw IOException("Invalid research timestamp")

@@ -20,6 +20,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  * <b>Точка входа Picocli и интерактивного меню.</b>
  *
  * <p>Проверяет параметры, делегирует transport и сервисам, формирует вывод и exit code. Offline-команды не запускают crawl.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 @Command(name = "onionall", description = "Bounded Tor-native HTML fetch and offline inspection.",
     mixinStandardHelpOptions = true, version = "onionall 0.1.0-SNAPSHOT (Java 25)",
@@ -28,60 +31,180 @@ import static java.nio.charset.StandardCharsets.UTF_8;
     ArchiveCommands.SearchLocal.class, ArchiveCommands.Archive.class, ArchiveCommands.ProviderSearch.class })
 public final class Onionall implements Callable<Integer> {
 
+    /**
+     * <b>Признак вывода в формате JSON.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Option(names = "--json", scope = ScopeType.INHERIT,
         description = "Machine-readable result, no branding or animation.")
     boolean json;
 
+    /**
+     * <b>Отключение цвета.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Option(names = "--no-color", scope = ScopeType.INHERIT)
     boolean noColor;
 
+    /**
+     * <b>Номер порта.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Option(names = "--socks-port", scope = ScopeType.INHERIT, defaultValue = "19050")
     int port;
 
+    /**
+     * <b>Предельное время ожидания.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Option(names = "--timeout-ms", scope = ScopeType.INHERIT, defaultValue = "30000")
     long timeout;
 
+    /**
+     * <b>Предельное количество элементов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Option(names = "--max-bytes", scope = ScopeType.INHERIT, defaultValue = "131072")
     int limit;
 
+    /**
+     * <b>Рабочий каталог.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Option(names = "--download-dir", scope = ScopeType.INHERIT,
         description = "Default output directory (or ONIONALL_DOWNLOAD_DIR).")
     Path directory;
 
+    /**
+     * <b>Каталог архива.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Option(names = "--archive-dir", scope = ScopeType.INHERIT,
         description = "Local document catalog directory (or ONIONALL_ARCHIVE_DIR).")
     Path archiveDirectory;
 
+    /**
+     * <b>Описание команды.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Spec
     Model.CommandSpec spec;
 
+    /**
+     * <b>Переменные окружения.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     final Map<String, String> env;
 
+    /**
+     * <b>Интерактивный терминал.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     final boolean tty;
 
+    /**
+     * <b>Содержимое интерактивного сеанса.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private boolean interactiveContent;
 
+    /**
+     * <b>Транспорт операции.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     final Transport transport;
 
+    /**
+     * <b>Граница транспортной операции.</b>
+     *
+     * <p>Различает варианты в Onionall; выбор значения сам по себе не запускает обработку.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     interface Transport {
 
+        /**
+         * <b>Получение ответа через переданный транспорт.</b>
+         *
+         * @param config конфигурация
+         * @param url адрес записи
+         * @return ответ используемого транспорта
+         * @throws IOException при ошибке ввода-вывода или проверки данных
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         ProtocolResponse fetch(Config config, String url) throws IOException;
     }
 
+    /**
+     * <b>Создание экземпляра Onionall.</b>
+     *
+     * @param tty интерактивный терминал
+     * @param env переменные окружения
+     * @param transport транспорт операции
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     Onionall(boolean tty, Map<String, String> env, Transport transport) {
         this.tty = tty;
         this.env = env;
         this.transport = transport;
     }
 
+    /**
+     * <b>Канал штатного вывода.</b>
+     *
+     * @return поток штатного вывода
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private PrintWriter out() {
         return spec.commandLine().getOut();
     }
 
+    /**
+     * <b>Канал диагностических сообщений.</b>
+     *
+     * @return поток диагностики
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private PrintWriter err() {
         return spec.commandLine().getErr();
     }
 
+    /**
+     * <b>Выбор режима цветного вывода.</b>
+     *
+     * @return true, если разрешён цветной вывод
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private boolean color() {
         return tty && !json && !noColor && !env.containsKey("NO_COLOR") && !"dumb".equals(env.get("TERM"));
     }
@@ -92,6 +215,8 @@ public final class Onionall implements Callable<Integer> {
      * <p>Учитывает CLI, окружение, checkout и XDG fallback без создания каталога.
      *
      * @return путь скачивания
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     Path downloads() {
         if (directory != null) {
@@ -119,6 +244,8 @@ public final class Onionall implements Callable<Integer> {
      * <p>Учитывает CLI и окружение; открытие H2 выполняет сервис.
      *
      * @return путь архива
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     Path archiveDirectory() {
         if (archiveDirectory != null) {
@@ -137,6 +264,8 @@ public final class Onionall implements Callable<Integer> {
      * <p>Проверяет port/timeout/body limit и закрепляет разрешённую smoke-цель.
      *
      * @return конфигурация transport
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     Config config() {
         if (port < 1 || port > 65535 || timeout < 1 || timeout > 120000 || limit < 1 || limit > 131072) {
@@ -164,6 +293,8 @@ public final class Onionall implements Callable<Integer> {
      * @param url URL страницы
      * @return нормализованный URL
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static String normalize(Config config, String url) throws IOException {
         return new TorPolicy(config).normalize(url);
@@ -176,6 +307,8 @@ public final class Onionall implements Callable<Integer> {
      *
      * @param result карта результата
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     void print(Map<String, Object> result) throws IOException {
         if (json) {
@@ -206,6 +339,8 @@ public final class Onionall implements Callable<Integer> {
      *
      * @return код завершения команды
      * @throws Exception при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Integer call() throws Exception {
         if (json) {
@@ -286,6 +421,15 @@ public final class Onionall implements Callable<Integer> {
         }
     }
 
+    /**
+     * <b>Приглашение для чтения команды.</b>
+     *
+     * @param screen область вывода
+     * @param label подпись
+     * @return текст приглашения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static String prompt(PrintWriter screen, String label) {
         screen.print(label);
         screen.flush();
@@ -294,19 +438,51 @@ public final class Onionall implements Callable<Integer> {
         return value;
     }
 
+    /**
+     * <b>Получение одного документа.</b>
+     *
+     * <p>Связывает параметры Picocli с обработчиком; не обращается напрямую к JDBC или RocksDB.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Command(name = "fetch", mixinStandardHelpOptions = true,
         description = "One HTML GET. Only the approved Ahmia v3 host; no redirects or retries.")
     static final class Fetch implements Callable<Integer> {
 
+        /**
+         * <b>Родительская команда.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @ParentCommand
         Onionall root;
 
+        /**
+         * <b>Адрес записи.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Parameters(index = "0", paramLabel = "URL")
         String url;
 
+        /**
+         * <b>Назначение вывода.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Option(names = { "-o", "--output" })
         Path output;
 
+        /**
+         * <b>Разрешение замены файла.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Option(names = "--overwrite")
         boolean overwrite;
 
@@ -317,6 +493,8 @@ public final class Onionall implements Callable<Integer> {
          *
          * @return код завершения команды
          * @throws Exception при ошибке операции или нарушении контракта
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         public Integer call() throws Exception {
             Config c = root.config();
@@ -366,19 +544,51 @@ public final class Onionall implements Callable<Integer> {
         }
     }
 
+    /**
+     * <b>Извлечение кандидатов.</b>
+     *
+     * <p>Связывает параметры Picocli с обработчиком; не обращается напрямую к JDBC или RocksDB.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Command(name = "discover", mixinStandardHelpOptions = true,
         description = "Offline bounded onion link report. No network or Frontier admission.")
     static final class Discover implements Callable<Integer> {
 
+        /**
+         * <b>Родительская команда.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @ParentCommand
         Onionall root;
 
+        /**
+         * <b>Файл операции.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Parameters(index = "0")
         Path file;
 
+        /**
+         * <b>Базовое значение.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Option(names = "--base-url", required = true)
         String base;
 
+        /**
+         * <b>Параметры экспорта.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Option(names = "--export", description = "Create deterministic JSONL (no overwrite); not an admission queue.")
         Path export;
 
@@ -389,6 +599,8 @@ public final class Onionall implements Callable<Integer> {
          *
          * @return код завершения команды
          * @throws Exception при ошибке операции или нарушении контракта
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         public Integer call() throws Exception {
             var report = DiscoveryReport.discover(file, base, root.config());
@@ -420,13 +632,33 @@ public final class Onionall implements Callable<Integer> {
         }
     }
 
+    /**
+     * <b>Анализ сохранённого документа.</b>
+     *
+     * <p>Связывает параметры Picocli с обработчиком; не обращается напрямую к JDBC или RocksDB.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Command(name = "inspect", mixinStandardHelpOptions = true,
         description = "Offline HTML summary, at most 4 MiB; never follows links.")
     static final class Inspect implements Callable<Integer> {
 
+        /**
+         * <b>Родительская команда.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @ParentCommand
         Onionall root;
 
+        /**
+         * <b>Файл операции.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @Parameters(index = "0")
         Path file;
 
@@ -437,6 +669,8 @@ public final class Onionall implements Callable<Integer> {
          *
          * @return код завершения команды
          * @throws Exception при ошибке операции или нарушении контракта
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         public Integer call() throws Exception {
             root.print(HtmlFiles.inspect(file));
@@ -444,10 +678,24 @@ public final class Onionall implements Callable<Integer> {
         }
     }
 
+    /**
+     * <b>Вывод состояния.</b>
+     *
+     * <p>Связывает параметры Picocli с обработчиком; не обращается напрямую к JDBC или RocksDB.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Command(name = "status", mixinStandardHelpOptions = true,
         description = "Local SOCKS TCP reachability only; no Tor/onion connectivity claim.")
     static final class Status implements Callable<Integer> {
 
+        /**
+         * <b>Родительская команда.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         @ParentCommand
         Onionall root;
 
@@ -458,6 +706,8 @@ public final class Onionall implements Callable<Integer> {
          *
          * @return код завершения команды
          * @throws Exception при ошибке операции или нарушении контракта
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         public Integer call() throws Exception {
             root.config();
@@ -495,6 +745,8 @@ public final class Onionall implements Callable<Integer> {
      * @param e исходная ошибка
      * @return код ошибки
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     int failure(int code, Exception e) throws IOException {
         List<String> causes = new ArrayList<>();
@@ -522,6 +774,8 @@ public final class Onionall implements Callable<Integer> {
      * @param env окружение процесса
      * @param transport операция запроса transport
      * @return код завершения CLI
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static int execute(
         String[] args,
@@ -547,6 +801,8 @@ public final class Onionall implements Callable<Integer> {
      * @param transport операция запроса transport
      * @param interactiveContent выводится ли результат внутри меню
      * @return код завершения CLI
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static int execute(
         String[] args,
@@ -610,6 +866,8 @@ public final class Onionall implements Callable<Integer> {
      * @param url URL страницы
      * @return ответ transport
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static ProtocolResponse realFetch(Config config, String url) throws IOException {
         TorProtocol protocol = new TorProtocol();
@@ -633,6 +891,8 @@ public final class Onionall implements Callable<Integer> {
      * <p>Передаёт окружение и наличие console, завершает процесс кодом Picocli.
      *
      * @param args аргументы CLI
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static void main(String[] args) {
         boolean terminal = System.console() != null;

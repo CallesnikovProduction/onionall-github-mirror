@@ -11,20 +11,78 @@ import java.util.*;
  * <b>Ограниченный offline-отчёт о ссылках HTML.</b>
  *
  * <p>Использует TorPolicy и metadata-only правило DiscoveryPlanner, не создаёт transport или Frontier-клиент и не подтверждает admission.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class DiscoveryReport {
 
+    /**
+     * <b>Верхняя граница числа ссылок.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static final int MAX_LINKS = 1000;
 
+    /**
+     * <b>Предельная длина адреса.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static final int MAX_URL = 2048;
 
+    /**
+     * <b>Закрытый конструктор DiscoveryReport.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private DiscoveryReport() {
     }
 
+    /**
+     * <b>Результат разбора одной ссылки.</b>
+     *
+     * <p>Описывает найденные адреса; не подтверждает их допуск.
+     *
+     * @param source исходное значение
+     * @param url адрес записи
+     * @param normalized_target нормализованная цель
+     * @param syntactically_valid результат проверки синтаксиса
+     * @param onion_v3_valid результат проверки формата имени
+     * @param in_scope количество ссылок в заданной области
+     * @param eligible_for_admission кандидат на рассмотрение без выдачи допуска
+     * @param admitted признак допуска
+     * @param reason причина решения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     record Link(String source, String url, String normalized_target, boolean syntactically_valid,
         boolean onion_v3_valid, boolean in_scope, boolean eligible_for_admission, boolean admitted, String reason) {
     }
 
+    /**
+     * <b>Сводка по документу.</b>
+     *
+     * <p>Описывает найденные адреса; не подтверждает их допуск.
+     *
+     * @param source исходное значение
+     * @param base_url базовый адрес
+     * @param links_found общее число найденных ссылок
+     * @param processed число обработанных элементов
+     * @param truncated признак усечения
+     * @param unique число уникальных ссылок
+     * @param duplicates повторные элементы
+     * @param in_scope количество ссылок в заданной области
+     * @param out_of_scope количество ссылок за границей области
+     * @param rejected отклонённые элементы
+     * @param reasons причины отклонения
+     * @param links обнаруженные связи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     record Report(String source, String base_url, int links_found, int processed, boolean truncated, int unique,
         int duplicates, int in_scope, int out_of_scope, int rejected, Map<String, Integer> reasons, List<Link> links) {
 
@@ -34,6 +92,8 @@ final class DiscoveryReport {
          * <p>Сохраняет admitted=0 и network_requests=0.
          *
          * @return карта результата
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
          */
         Map<String, Object> summary() {
             Map<String, Object> r = new LinkedHashMap<>();
@@ -66,6 +126,8 @@ final class DiscoveryReport {
      * @param config конфигурация transport или scope
      * @return отчёт обнаружения
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Report discover(Path file, String source, Map<String, Object> config) throws IOException {
         TorPolicy scope = new TorPolicy(config);
@@ -159,6 +221,8 @@ final class DiscoveryReport {
      * @param url URL страницы
      * @return нормализованный URL
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static String normalize(TorPolicy policy, String url) throws IOException {
         // Kotlin exposes IOException at runtime without a Java throws declaration.
@@ -174,6 +238,8 @@ final class DiscoveryReport {
      * @param config конфигурация transport или scope
      * @return канонический URL
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static String canonical(String value, Map<String, Object> config) throws IOException {
         if (value.length() > MAX_URL) {

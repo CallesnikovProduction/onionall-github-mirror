@@ -1,0 +1,96 @@
+suite_or_class,tests,failures,errors,skips,provisional_category,limit
+dev.onionall.brawler.admission.AdmissionClientReliabilityTest,6,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.AdmissionClientTest,4,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.CrawlAdmissionRecoveryTest,9,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.CrawlAdmissionServiceTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.CrawlExecutionCleanupTest,2,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.CrawlExecutionTest,3,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.CrawlGeneratedPolicyTest,4,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.CrawlResourcesTest,11,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.CrawlRuntimePreparerTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.CrawlServiceTest,4,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.CrawlTopologyContractTest,1,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.CrawlTopologyTest,3,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.CrawlWorkerTest,3,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.DurableDiscoveryAdmissionTest,10,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.DurableDiscoveryFilterTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.FrontierCapabilityTest,10,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.FrontierReadbackTest,3,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.FrontierReadbackValidationTest,6,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.JobStatusIntegrationTest,4,0,0,0,Useful regression coverage,"Local boundary, not whole graph."
+dev.onionall.brawler.admission.JobStatusTest,7,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.ParserDiscoveryFailureTest,1,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.WorkerCrashCharacterizationTest,1,0,0,0,Implementation-coupled,Evidence of current behavior; not proof of correctness. Do not weaken or disable.
+dev.onionall.brawler.admission.WorkerObservationTest,6,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.admission.WorkerOwnershipTest,9,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.ArchiveAuthorityTest,5,0,0,0,Useful regression coverage,"Local boundary, not whole graph."
+dev.onionall.brawler.archive.ArchiveConcurrencyTest,6,0,0,0,Useful regression coverage,"Local boundary, not whole graph."
+dev.onionall.brawler.archive.ArchiveDocumentWorkflowTest,8,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.ArchiveFailureQueryHardeningTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.ArchiveForumExtractionTest,13,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.ArchivePipelineTest,3,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.ArchiveStoreTest,12,0,0,0,Useful regression coverage,"Local boundary, not whole graph."
+dev.onionall.brawler.archive.ArchiveTextParseCallbackTest,2,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.FailureHistoryTest,4,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.ParserArchiveAckCharacterizationTest,2,0,0,0,Implementation-coupled,Evidence of current behavior; not proof of correctness. Do not weaken or disable.
+dev.onionall.brawler.archive.internal.ArchiveContextTest,13,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.internal.ArchiveOwnershipHardeningTest,12,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.internal.ArchiveQueryConsistencyTest,2,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.internal.ArchiveRepositoryContractsTest,3,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.internal.ArchiveSnapshotHardeningTest,4,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.internal.BlobStoreTest,6,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.internal.ResearchCatalogHardeningTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.archive.internal.SnapshotPersistenceTest,1,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.ArchiveCommandsTest,8,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.CliPresentationTest,2,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.DiscoveryReportTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.InteractiveSessionTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.MascotTest,2,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.OnionallEncodingTest,1,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.OnionallTest,16,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.R100BaselineTest,1,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.R100DocumentFormatsTest,3,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.R100DocumentationEvidenceTest,2,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.R100DocumentationRoutesTest,3,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.R100ForumEvidenceTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.R100TopicEvidenceTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.ResearchBatchCommandsTest,2,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.ResearchCommandsTest,7,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.ResearchSessionCommandsTest,8,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.ResearchThreadCommandsTest,3,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.cli.RuntimeCommandsTest,4,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.discovery.DiscoveryTest,6,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.research.AhmiaDiscoveryProviderTest,9,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.research.ForumCodeEvidenceTest,4,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.research.ForumExtractorTest,13,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.research.ForumPaginationTest,6,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.research.ResearchBatchValidationTest,6,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.research.ResearchCatalogTest,6,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.research.ResearchExporterTest,13,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.research.ResearchFilesTest,6,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.research.ResearchThreadsTest,10,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.research.ResearchWorkflowConcurrencyTest,6,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.research.StoredResearchRouteTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.tools.OnionSmokeTest,2,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.tor.FrontierSchedulingTest,2,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.tor.TorPolicyTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.tor.TorProtocolTest,36,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.tor.TorRobotsCacheTest,6,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+dev.onionall.brawler.tor.TorScopeFilterTest,4,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+org.apache.stormcrawler.urlfrontier.CapabilityClientsTest,5,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+org.apache.stormcrawler.urlfrontier.CapabilityReliabilityTest,9,0,0,0,Unverified,Past timing concern in engineering docs; no flakiness inferred from this run.
+org.apache.stormcrawler.urlfrontier.CapabilitySerializationTest,1,0,0,0,Unverified,Executed; requirement alignment needs per-assertion review.
+python-controlled,37,0,0,1,Incomplete,Optional loopback HTTP smoke separately failed once then passed 20 times. Flaky observation; keep every failure.
+python-transport,99,0,0,0,Unverified,Runner family; not a per-assertion review.
+python-m3,2,0,0,0,Unverified,Runner family; not a per-assertion review.
+python-archive,2,0,0,0,Unverified,Runner family; not a per-assertion review.
+python-security,1,0,0,1,Incomplete,"Initial runner skipped; locked Rust tooling supplied for separate fixture test, passed."
+python-scripts,49,0,1,4,Incomplete,AF_UNIX denied; one Windows-only and three Compose-only skips.
+python-cli,17,0,0,17,Incomplete,Initial runner skips; separate packaged CLI run 17/17 passed.
+frontier-AdmissionConformance,1,0,0,0,Useful regression coverage,Isolated v1 compatibility only; contradictory if applied to protected execution. See CONTRACT.md.
+frontier-AdmissionMigrationConformance,1,0,0,0,Useful regression coverage,"One executable driver, not a JUnit test count; no v2 qualification."
+frontier-AdmissionShutdownConformance,1,0,0,0,Useful regression coverage,"One executable driver, not a JUnit test count; no v2 qualification."
+frontier-AdmissionRpcConformance,1,0,0,0,Useful regression coverage,Isolated v1 compatibility only; contradictory if applied to protected execution. See CONTRACT.md.
+frontier-RecoveryCountersConformance,1,0,0,0,Useful regression coverage,"One executable driver, not a JUnit test count; no v2 qualification."
+frontier-AdmissionStateConformance,1,0,0,0,Useful regression coverage,Isolated v1 compatibility only; contradictory if applied to protected execution. See CONTRACT.md.
+frontier-AdmissionAmbiguousRpcConformance,1,0,0,0,Useful regression coverage,"One executable driver, not a JUnit test count; no v2 qualification."

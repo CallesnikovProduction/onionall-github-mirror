@@ -24,27 +24,52 @@ import org.slf4j.LoggerFactory;
  * <p>Сканирование выполняется до публикации службы, сохранение — при остановке.
  * Создаваемые RocksIterator закрываются внутри операций. Алгоритмы перенесены
  * из исходного RocksDBService проекта Crawler-commons с сохранением поведения.</p>
+ * <p>Рецензент: Stephan Kolesnikov.
  *
  * @author GPT-6.1 Sol
- * @Reviewer Stephan Kolesnikov
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class QueueRecovery {
+    /**
+     * <b>Журнал компонента.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final Logger LOG = LoggerFactory.getLogger(QueueRecovery.class);
-    /** Заимствованная база; закрывается только RocksDBService. */
+    /**
+     * <b>Заимствованная база; закрывается только RocksDBService.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final RocksDB rocksDB;
-    /** Заимствованные семейства столбцов: URL, расписание и восьмибайтовые счётчики. */
+    /**
+     * <b>Заимствованные семейства столбцов: URL, расписание и восьмибайтовые счётчики.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ColumnFamilyHandle urls, scheduled, metadata;
-    /** Общая карта службы; не отдельный источник решений планировщика. */
+    /**
+     * <b>Общая карта службы; не отдельный источник решений планировщика.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Map<QueueWithinCrawl, QueueInterface> queues;
 
     /**
-     * Заимствует уже открытые ресурсы службы без передачи владения.
+     * <b>Заимствует уже открытые ресурсы службы без передачи владения.</b>
      *
      * @param rocksDB база, закрываемая только RocksDBService
      * @param urls семейство указателей URL
      * @param scheduled семейство записей расписания
      * @param metadata семейство сохранённых счётчиков очередей
      * @param queues исходная общая карта очередей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     QueueRecovery(RocksDB rocksDB, ColumnFamilyHandle urls, ColumnFamilyHandle scheduled,
                   ColumnFamilyHandle metadata, Map<QueueWithinCrawl, QueueInterface> queues) {
@@ -56,11 +81,14 @@ final class QueueRecovery {
     }
 
     /**
-     * Восстанавливает исторический путь через сохранённые счётчики очередей.
+     * <b>Восстанавливает исторический путь через сохранённые счётчики очередей.</b>
      *
      * <p>Разрешён только до публикации службы, без конкурентных обращений к базе
      * и очередям. При отсутствии счётчиков вызывает scan(false). Текущая защищённая
      * реализация всегда выбирает scan(true), но прежняя ветка сохранена.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     void recover() {
         // Сначала читаем сохранённые вспомогательные счётчики очередей.
@@ -78,7 +106,7 @@ final class QueueRecovery {
     }
 
     /**
-     * Восстанавливает очереди из постоянных указателей и записей расписания.
+     * <b>Восстанавливает очереди из постоянных указателей и записей расписания.</b>
      *
      * <p>Вызывается до публикации службы и не вводит собственных блокировок.
      * В режиме проверки сначала считает строки расписания, затем сопоставляет
@@ -87,6 +115,8 @@ final class QueueRecovery {
      *
      * @param check проверять соответствие активных указателей таблице расписания
      * @throws RuntimeException при несовпадении числа активных URL
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     void scan(boolean check) {
 
@@ -170,13 +200,15 @@ final class QueueRecovery {
     }
 
     /**
-     * Сохраняет вспомогательные счётчики очередей в прежнем восьмибайтовом формате.
+     * <b>Сохраняет вспомогательные счётчики очередей в прежнем восьмибайтовом формате.</b>
      *
      * <p>Служба вызывает метод при остановке под admissionLock после ожидания
      * унаследованных пулов. Обход карты выполняется под её монитором; порядок
      * блокировок и владение базой не меняются.</p>
      *
      * @throws RocksDBException при ошибке сохранения счётчиков
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     void writeQueueInfos() throws RocksDBException {
         long start = System.currentTimeMillis();
@@ -206,13 +238,15 @@ final class QueueRecovery {
     }
 
     /**
-     * Читает сохранённые счётчики и удаляет прочитанный диапазон их таблицы.
+     * <b>Читает сохранённые счётчики и удаляет прочитанный диапазон их таблицы.</b>
      *
      * <p>Допускается только до публикации службы без конкурентных операций.
      * Созданный итератор закрывается локально, карта и дескрипторы заимствованы.</p>
      *
      * @return число прочитанных записей очередей
      * @throws RocksDBException при ошибке чтения или удаления диапазона
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private int readQueueInfos() throws RocksDBException {
         long start = System.currentTimeMillis();

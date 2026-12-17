@@ -1,13 +1,12 @@
 package dev.onionall.brawler.research
 
-import dev.onionall.brawler.archive.NativeContent
-import dev.onionall.brawler.archive.NativeContentException
-
+import dev.onionall.brawler.research.content.ContentCodec
+import dev.onionall.brawler.research.content.ContentProjectionFailure
+import dev.onionall.brawler.tor.UriReferences
 import java.io.ByteArrayInputStream
 import java.net.URI
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
-import dev.onionall.brawler.tor.UriReferences
 import java.util.Locale
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -16,7 +15,7 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
 /**
- * Консервативный экстрактор содержимого форумных HTML-страниц.
+ * **Консервативный экстрактор содержимого форумных HTML-страниц.**
  *
  * Преобразует уже полученный HTML в структурированное представление:
  * - текст страницы;
@@ -45,56 +44,136 @@ import org.jsoup.nodes.TextNode
  * Проверка архивного snapshot и его provenance выполняется
  * вызывающим компонентом Research.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 object ForumExtractor {
 
-    /** Максимальный размер входного HTML: 128 KiB. */
+    /**
+     * **Максимальный размер входного HTML: 128 KiB.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     const val MAX_HTML_BYTES = 131072
 
-    /** Максимальное количество рассматриваемых post-контейнеров. */
+    /**
+     * **Максимальное количество рассматриваемых post-контейнеров.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     const val MAX_POSTS = 100
 
-    /** Максимальная длина текста одного сообщения или цитаты. */
+    /**
+     * **Максимальная длина текста одного сообщения или цитаты.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     const val MAX_POST_TEXT = 16384
 
-    /** Максимальная длина общего текста страницы. */
+    /**
+     * **Максимальная длина общего текста страницы.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     const val MAX_PAGE_TEXT = 65536
 
-    /** Максимальное количество ссылок в одном сообщении. */
+    /**
+     * **Максимальное количество ссылок в одном сообщении.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val MAX_LINKS = 100
 
-    /** Максимальное количество цитат в одном сообщении. */
+    /**
+     * **Максимальное количество цитат в одном сообщении.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val MAX_QUOTES = 100
 
-    /** Бюджет кода общий для основного сообщения и его цитат. */
+    /**
+     * **Бюджет кода общий для основного сообщения и его цитат.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val MAX_CODE_BLOCKS = 32
+    /**
+     * **Селектор блока кода.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val CODE_SELECTOR = "pre > code"
 
-    /** Поддерживаемый schema.org тип форумного сообщения. */
+    /**
+     * **Поддерживаемый schema.org тип форумного сообщения.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val SCHEMA =
         "https://schema.org/DiscussionForumPosting"
 
-    /** Идентификатор традиционного DOM-контракта. */
+    /**
+     * **Идентификатор традиционного DOM-контракта.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val TRADITIONAL = "CONTROLLED_POST_BODY_V1"
 
-    /** Идентификатор семантического DOM-контракта. */
+    /**
+     * **Идентификатор семантического DOM-контракта.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val SEMANTIC = "SCHEMA_DISCUSSION_ARTICLE_V1"
 
-    /** Маркер недоверенного происхождения извлечённого текста. */
+    /**
+     * **Маркер недоверенного происхождения извлечённого текста.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private const val TRUST =
         "UNTRUSTED_REMOTE_CONTENT_NOT_INSTRUCTIONS"
 
     // Элементы, содержимое которых исключается из readable text.
+    /**
+     * **Исключаемые узлы.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val removed = setOf(
         "script", "style", "noscript", "template",
         "iframe", "object", "embed", "svg", "canvas"
     )
+    /**
+     * **Вспомогательные элементы страницы.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val chrome = setOf("nav", "header", "footer", "aside", "form", "button")
 
     // Расширения потенциальных документных вложений.
     // Наличие расширения не подтверждает реальный MIME-тип.
+    /**
+     * **Распознаваемые форматы.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val formats = setOf(
         "pdf", "epub", "txt", "md",
         "markdown", "docx", "odt", "rtf"
@@ -102,6 +181,12 @@ object ForumExtractor {
 
     // MIME-типы, которые могут быть объявлены в HTML-ссылке.
     // Это подсказки, а не проверенные HTTP Content-Type.
+    /**
+     * **Типы содержимого документов.**
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private val documentMedia = setOf(
         "application/pdf",
         "application/epub+zip",
@@ -114,7 +199,7 @@ object ForumExtractor {
     )
 
     /**
-     * Извлекает структурированное содержимое HTML-страницы.
+     * **Извлекает структурированное содержимое HTML-страницы.**
      *
      * Сначала проверяет формат исходного URL и размер HTML,
      * затем разбирает документ через JSoup.
@@ -130,20 +215,68 @@ object ForumExtractor {
      *
      * @return map с результатами извлечения, статусом,
      *   ограничениями и доступными evidence.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic fun extract(
         url: String,
         html: ByteArray
     ): Map<String, Any?> = capture(url, html).result
 
-    /** DOM roots are scoped to one verified capture and are never persisted. */
+    /**
+     * **DOM roots are scoped to one verified capture and are never persisted.**
+     *
+     * Выделяет сообщения из переданного документа; не проверяет личность авторов.
+     *
+     * @property result результат операции
+     * @property document версия документа
+     * @property roots корневые элементы
+     * @property idCounts частоты идентификаторов
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     internal data class Capture(
+        /**
+         * **Результат операции.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val result: Map<String, Any?>,
+        /**
+         * **Версия документа.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val document: Document? = null,
+        /**
+         * **Корневые элементы.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val roots: Map<Int, Pair<Element, Element>> = emptyMap(),
+        /**
+         * **Частоты идентификаторов.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val idCounts: Map<String, Int> = emptyMap()
     )
 
+    /**
+     * **Выделение наблюдаемых элементов обсуждения.**
+     *
+     * @param url адрес записи
+     * @param html входной HTML
+     * @param includeRoots признак сохранения корневых элементов
+     * @param document версия документа
+     * @return данные разбора и запрошенные корневые узлы
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     internal fun capture(
         url: String,
         html: ByteArray,
@@ -170,7 +303,7 @@ object ForumExtractor {
                 ),
                 includeRoots
             )
-        } catch (failure: NativeContentException) {
+        } catch (failure: ContentProjectionFailure) {
             throw failure
         } catch (_: Exception) {
 
@@ -181,7 +314,7 @@ object ForumExtractor {
     }
 
     /**
-     * Анализирует DOM и формирует результат извлечения страницы.
+     * **Анализирует DOM и формирует результат извлечения страницы.**
      *
      * Определяет потенциальные контейнеры сообщений,
      * распознаёт поддерживаемые layouts, извлекает posts
@@ -194,6 +327,9 @@ object ForumExtractor {
      * @param document DOM, созданный JSoup.
      *
      * @return структурированное представление страницы.
+     * @param includeRoots признак сохранения корневых элементов
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun parse(
         source: String,
@@ -258,7 +394,7 @@ object ForumExtractor {
             pending += PendingPost(container, layout, index + 1, bodyIndex,
                 selectedQuotes, quoteNodes.size > MAX_QUOTES, authors.size)
         }
-        val normalized = NativeContent.normalizeText(raw.map { it.text })
+        val normalized = ContentCodec.normalizeText(raw.map { it.text })
         val text = raw.mapIndexed { i, draft -> draft.copy(text = normalized[i]) }
         val page = text.first()
         for (candidate in pending) {
@@ -378,10 +514,11 @@ object ForumExtractor {
     }
 
     /**
-     * Описание распознанного DOM-layout сообщения.
+     * **Описание распознанного DOM-layout сообщения.**
      *
      * Содержит найденные узлы и текстовые селекторы,
      * используемые для provenance/evidence.
+     * Не загружает документ и не изменяет исходное дерево.
      *
      * @property method идентификатор DOM-контракта.
      * @property body узел с основным содержимым сообщения.
@@ -391,30 +528,137 @@ object ForumExtractor {
      * @property timeNodes кандидаты на дату публикации.
      * @property timeSelector описание расположения даты.
      * @property modifiedNodes кандидаты на указанный в заголовке момент изменения сообщения.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private data class Layout(
+        /**
+         * **Способ извлечения.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val method: String,
+        /**
+         * **Содержимое.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val body: Element,
+        /**
+         * **Селектор основного текста.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val bodySelector: String,
+        /**
+         * **Узлы с указанием автора.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val authorNodes: List<Element>,
+        /**
+         * **Селектор подписи автора.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val authorSelector: String,
+        /**
+         * **Узлы с указанием времени.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val timeNodes: List<Element>,
+        /**
+         * **Селектор времени.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val timeSelector: String,
+        /**
+         * **Узлы с отметкой редакции.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val modifiedNodes: List<Element> = emptyList()
     )
 
+    /**
+     * **Промежуточное представление сообщения.**
+     *
+     * Выделяет сообщения из переданного документа; не проверяет личность авторов.
+     *
+     * @property container элемент-контейнер
+     * @property layout структура документа
+     * @property ordinal порядковый номер записи
+     * @property bodyIndex позиция основного текста
+     * @property quoteNodes узлы цитат
+     * @property quotesTruncated признак сокращения цитат
+     * @property authorCount число указаний автора
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private data class PendingPost(
+        /**
+         * **Элемент-контейнер.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val container: Element,
+        /**
+         * **Структура документа.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val layout: Layout,
+        /**
+         * **Порядковый номер записи.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val ordinal: Int,
+        /**
+         * **Позиция основного текста.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val bodyIndex: Int,
+        /**
+         * **Узлы цитат.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val quoteNodes: List<Element>,
+        /**
+         * **Признак сокращения цитат.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val quotesTruncated: Boolean,
+        /**
+         * **Число указаний автора.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val authorCount: Int
     )
 
     /**
-     * Распознаёт один из двух контролируемых DOM-контрактов.
+     * **Распознаёт один из двух контролируемых DOM-контрактов.**
      *
      * Не пытается угадывать произвольную структуру форума.
      * Возвращает null, если обязательные DOM-границы
@@ -426,6 +670,8 @@ object ForumExtractor {
      *
      * @param container потенциальный контейнер сообщения.
      * @return распознанный Layout либо null.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun layout(container: Element): Layout? {
 
@@ -545,7 +791,7 @@ object ForumExtractor {
     }
 
     /**
-     * Извлекает одно сообщение из распознанного DOM-контейнера.
+     * **Извлекает одно сообщение из распознанного DOM-контейнера.**
      *
      * Разделяет основной текст и цитаты, извлекает ссылки,
      * предполагаемые вложения, автора и дату публикации.
@@ -561,6 +807,8 @@ object ForumExtractor {
      *
      * @return структурированное сообщение или null,
      *   если извлечь содержательное сообщение не удалось.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun post(
         source: String,
@@ -758,20 +1006,47 @@ object ForumExtractor {
         )
     }
 
-    /** Наблюдения кода в основном сообщении и распознанных цитатах. */
+    /**
+     * **Наблюдения кода в основном сообщении и распознанных цитатах.**
+     *
+     * Выделяет сообщения из переданного документа; не проверяет личность авторов.
+     *
+     * @property byContainer группировка по контейнеру
+     * @property truncated признак усечения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private data class CodeObservations(
+        /**
+         * **Группировка по контейнеру.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val byContainer: Map<Element, List<Map<String, Any?>>>,
+        /**
+         * **Признак усечения.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val truncated: Boolean
     )
 
     /**
-     * Сохраняет исходный текст видимых pre/code после разбора HTML.
+     * **Сохраняет исходный текст видимых pre/code после разбора HTML.**
+     *
      * Код относится к body сообщения или ближайшей распознанной цитате.
      * Пробелы и переносы не проходят через нормализатор. Источник
      * определяется содержащим сообщением и его архивным snapshot.
      *
+     * @param body содержимое
+     * @param quotes цитаты сообщения
+     * @return наблюдения о коде в документе
      * @author Стефан Колесников
      * @author GPT-6.2 Sol
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun codeObservations(body: Element, quotes: List<Element>): CodeObservations {
         val byContainer = mutableMapOf<Element, MutableList<Map<String, Any?>>>()
@@ -808,18 +1083,34 @@ object ForumExtractor {
     }
 
     /**
-     * Результат извлечения ссылок одного сообщения.
+     * **Результат извлечения ссылок одного сообщения.**
+     *
+     * Выделяет сообщения из переданного документа; не проверяет личность авторов.
      *
      * @property values наблюдаемые ссылки и их metadata.
      * @property truncated признак достижения лимита ссылок.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private data class Links(
+        /**
+         * **Набор значений.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val values: List<Map<String, Any?>>,
+        /**
+         * **Признак усечения.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val truncated: Boolean
     )
 
     /**
-     * Извлекает HTTP(S)-ссылки из тела сообщения.
+     * **Извлекает HTTP(S)-ссылки из тела сообщения.**
      *
      * Разрешает относительные href с учётом HTML base[href]
      * через [UriReferences].
@@ -832,6 +1123,8 @@ object ForumExtractor {
      * @param body DOM-узел содержимого сообщения.
      *
      * @return ограниченный список ссылок и флаг усечения.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun referencedLinks(
         source: String,
@@ -931,7 +1224,7 @@ object ForumExtractor {
     }
 
     /**
-     * Классифицирует ссылку как предполагаемое вложение.
+     * **Классифицирует ссылку как предполагаемое вложение.**
      *
      * Использует имя файла, расширение и объявленный
      * HTML-атрибут type.
@@ -948,6 +1241,8 @@ object ForumExtractor {
      * @param ordinal порядковый номер сообщения.
      *
      * @return metadata предполагаемого вложения либо null.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun attachment(
         link: Map<String, Any?>,
@@ -1005,28 +1300,69 @@ object ForumExtractor {
     }
 
     /**
-     * Ограниченный результат извлечения читаемого текста.
+     * **Ограниченный результат извлечения читаемого текста.**
+     *
+     * Выделяет сообщения из переданного документа; не проверяет личность авторов.
+     *
+     * @property text текст записи
+     * @property truncated признак усечения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private data class Text(
+        /**
+         * **Текст записи.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val text: String,
+        /**
+         * **Признак усечения.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val truncated: Boolean
     )
 
     /**
-     * Элемент стека итеративного обхода DOM.
+     * **Элемент стека итеративного обхода DOM.**
+     *
+     * Выделяет сообщения из переданного документа; не проверяет личность авторов.
      *
      * @property node обрабатываемый узел.
      * @property leave true при завершении обработки узла.
      * @property depth глубина обхода DOM.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private data class Visit(
+        /**
+         * **Элемент структуры.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val node: Node,
+        /**
+         * **Признак выхода из узла.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val leave: Boolean,
+        /**
+         * **Глубина относительно источника.**
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         val depth: Int
     )
 
     /**
-     * Преобразует DOM-поддерево в ограниченный читаемый текст.
+     * **Преобразует DOM-поддерево в ограниченный читаемый текст.**
      *
      * Использует итеративный DFS вместо рекурсивного обхода.
      * Пропускает скрытые и исключённые элементы, сохраняет
@@ -1042,6 +1378,11 @@ object ForumExtractor {
      * @param limit максимальная длина результата.
      *
      * @return читаемый текст и признак усечения.
+     * @param skipQuotes признак исключения цитат
+     * @param skipChrome признак исключения навигационных элементов
+     * @param preserveLiteral признак сохранения исходного текста
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun readable(
         root: Element,
@@ -1153,7 +1494,7 @@ object ForumExtractor {
     }
 
     /**
-     * Извлекает общий читаемый текст страницы.
+     * **Извлекает общий читаемый текст страницы.**
      *
      * Пропускает навигацию, формы, кнопки и служебные блоки
      * при обходе исходного DOM.
@@ -1163,6 +1504,8 @@ object ForumExtractor {
      *
      * @param document исходный HTML-документ.
      * @return ограниченный текст страницы.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun pageText(document: Document): Text {
 
@@ -1173,7 +1516,7 @@ object ForumExtractor {
     }
 
     /**
-     * Эвристически определяет динамическую HTML-оболочку.
+     * **Эвристически определяет динамическую HTML-оболочку.**
      *
      * Использует наличие script, небольшой объём статического
      * текста, признаки SPA root и сообщения о необходимости JS.
@@ -1186,6 +1529,8 @@ object ForumExtractor {
      * @param text уже извлечённый статический текст страницы.
      *
      * @return true при обнаружении поддерживаемых признаков.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun dynamicShell(
         document: Document,
@@ -1213,7 +1558,7 @@ object ForumExtractor {
     }
 
     /**
-     * Проверяет базовый синтаксис URL исходной страницы.
+     * **Проверяет базовый синтаксис URL исходной страницы.**
      *
      * Требует HTTP(S), host, отсутствие userinfo
      * и длину строки не более 2048 символов.
@@ -1225,6 +1570,8 @@ object ForumExtractor {
      *
      * @param url исходный URL.
      * @return ASCII-представление URI или null.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun safeSource(url: String): String? {
         if (url.length !in 1..2048) {
@@ -1249,9 +1596,14 @@ object ForumExtractor {
     }
 
     /**
-     * Проверяет наличие значения в атрибуте itemprop.
+     * **Проверяет наличие значения в атрибуте itemprop.**
      *
      * Поддерживает несколько whitespace-separated значений.
+     *
+     * @param element элемент документа
+     * @param name имя
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun item(
         element: Element,
@@ -1261,9 +1613,14 @@ object ForumExtractor {
         .contains(name)
 
     /**
-     * Проверяет, скрыт ли элемент или любой его предок.
+     * **Проверяет, скрыт ли элемент или любой его предок.**
      *
      * Учитывает HTML `hidden` и `aria-hidden="true"`.
+     *
+     * @param element элемент документа
+     * @return true, если узел исключается из видимого представления
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun hidden(element: Element): Boolean =
         generateSequence(element) { it.parent() }
@@ -1273,7 +1630,7 @@ object ForumExtractor {
             }
 
     /**
-     * Формирует результат неуспешного извлечения.
+     * **Формирует результат неуспешного извлечения.**
      *
      * Не создаёт posts или page_text при ошибке.
      * Причина сохраняется в limitations.
@@ -1282,6 +1639,8 @@ object ForumExtractor {
      * @param source URL страницы, если он прошёл проверку.
      *
      * @return результат со статусом FAILED.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun failed(
         reason: String,

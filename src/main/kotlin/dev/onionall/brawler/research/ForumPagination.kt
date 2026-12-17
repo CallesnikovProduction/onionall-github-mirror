@@ -4,7 +4,7 @@ import java.net.URI
 import dev.onionall.brawler.tor.UriReferences
 
 /**
- * Утилиты идентификации и проверки HTML-пагинации форумных тем.
+ * **Утилиты идентификации и проверки HTML-пагинации форумных тем.**
  *
  * Предоставляет отдельную, узкую модель идентичности дискуссии,
  * не изменяя общие правила нормализации URL приложения.
@@ -32,15 +32,20 @@ import dev.onionall.brawler.tor.UriReferences
  *
  * @see ResearchWorkflow
  * @see UriReferences
- *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 object ForumPagination {
 
     /**
+     * **Имена служебных полей.**
+     *
      * Известные имена query-параметров, участвующие
      * в формировании идентичности форумной темы.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val keys = setOf(
         "t", "f", "id", "topic",
@@ -48,20 +53,23 @@ object ForumPagination {
     )
 
     /**
-     * Параметры позиции в пагинации.
+     * **Параметры позиции в пагинации.**
      *
      * page обозначает номер страницы, тогда как start
      * и offset обычно обозначают смещение.
      *
      * Эти величины нельзя напрямую сравнивать между собой
      * без дополнительного контекста.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val counters = setOf(
         "page", "start", "offset"
     )
 
     /**
-     * Поддерживаемый числовой сегмент пагинации в path.
+     * **Поддерживаемый числовой сегмент пагинации в path.**
      *
      * Примеры:
      * /thread/page/2
@@ -69,11 +77,14 @@ object ForumPagination {
      *
      * Число должно быть положительным и содержать
      * не более шести цифр.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private val pathPage = Regex("/page/[1-9][0-9]{0,5}/?$")
 
     /**
-     * Формирует канонический URL страницы форума.
+     * **Формирует канонический URL страницы форума.**
      *
      * Сначала применяет общую нормализацию
      * [ResearchWorkflow.canonical].
@@ -93,6 +104,8 @@ object ForumPagination {
      *
      * @param value исходный URL.
      * @return нормализованный URL страницы.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic fun canonical(value: String): String {
 
@@ -126,7 +139,7 @@ object ForumPagination {
     }
 
     /**
-     * Вычисляет идентичность форумной темы без её позиции.
+     * **Вычисляет идентичность форумной темы без её позиции.**
      *
      * Сначала нормализует URL через [canonical].
      *
@@ -146,6 +159,8 @@ object ForumPagination {
      *
      * @param value URL страницы дискуссии.
      * @return строковая идентичность темы.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic fun identity(value: String): String {
 
@@ -197,7 +212,7 @@ object ForumPagination {
     }
 
     /**
-     * Формирует специальные параметры thread-only crawl.
+     * **Формирует специальные параметры thread-only crawl.**
      *
      * Применяется только к планам с provider="m61:thread".
      * Для остальных планов возвращает пустую карту.
@@ -220,6 +235,8 @@ object ForumPagination {
      * @throws IllegalArgumentException при нарушении
      *   проверяемых ограничений.
      * @throws IllegalStateException при отсутствии seeds.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic fun configuration(
         plan: Map<String, Any?>
@@ -261,7 +278,7 @@ object ForumPagination {
     }
 
     /**
-     * Проверяет допустимость URL как ссылки пагинации той же темы.
+     * **Проверяет допустимость URL как ссылки пагинации той же темы.**
      *
      * Для успешной проверки требуются:
      * - совпадение origin кандидата и текущей страницы;
@@ -285,6 +302,8 @@ object ForumPagination {
      *
      * @return канонический URL допустимого кандидата
      *   либо null при несовпадении или ошибке.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic fun eligible(
         seed: String,
@@ -329,7 +348,7 @@ object ForumPagination {
     }
 
     /**
-     * Извлекает наблюдаемые ссылки пагинации из HTML.
+     * **Извлекает наблюдаемые ссылки пагинации из HTML.**
      *
      * Разбирает HTML через JSoup, удаляет base-элементы
      * и рассматривает первые 100 подходящих ссылок.
@@ -346,6 +365,8 @@ object ForumPagination {
      * @param source URL HTML-страницы.
      * @param html байты HTML-документа.
      * @return наблюдаемые pagination-ссылки с evidence.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic fun observations(
         source: String,
@@ -360,6 +381,15 @@ object ForumPagination {
         return observations(source, doc)
     }
 
+    /**
+     * **Наблюдаемые связи между страницами обсуждения.**
+     *
+     * @param source исходное значение
+     * @param doc разобранный документ
+     * @return связи, подтверждённые текущим документом
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     internal fun observations(source: String, doc: org.jsoup.nodes.Document): List<Map<String, Any?>> {
         // Для pagination используется source, а не base из документа.
         // DOM остаётся доступен другим потребителям снимка.
@@ -410,7 +440,7 @@ object ForumPagination {
     }
 
     /**
-     * Извлекает числовую позицию из URL пагинации.
+     * **Извлекает числовую позицию из URL пагинации.**
      *
      * Приоритет:
      * 1. Первый числовой query-параметр из
@@ -425,6 +455,8 @@ object ForumPagination {
      *
      * @param value URL страницы.
      * @return обнаруженная числовая позиция или 0.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic fun position(value: String): Int {
 
@@ -447,7 +479,7 @@ object ForumPagination {
     }
 
     /**
-     * Определяет типы числовых счётчиков пагинации.
+     * **Определяет типы числовых счётчиков пагинации.**
      *
      * Возвращает названия обнаруженных параметров:
      * page, start, offset.
@@ -461,6 +493,8 @@ object ForumPagination {
      *
      * @param value URL страницы пагинации.
      * @return множество типов обнаруженных счётчиков.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic fun counterKinds(value: String): Set<String> {
 
@@ -483,7 +517,7 @@ object ForumPagination {
     }
 
     /**
-     * Разбирает rawQuery в список пар key=value.
+     * **Разбирает rawQuery в список пар key=value.**
      *
      * Значения остаются в исходном encoded-представлении.
      * URL decoding здесь не выполняется.
@@ -497,6 +531,8 @@ object ForumPagination {
      *
      * @param uri URL для разбора query.
      * @return список пар или null при неоднозначной форме.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun query(
         uri: URI
@@ -531,7 +567,7 @@ object ForumPagination {
     }
 
     /**
-     * Формирует строковое представление origin.
+     * **Формирует строковое представление origin.**
      *
      * Использует scheme и host.
      *
@@ -542,11 +578,15 @@ object ForumPagination {
      *
      * @param uri исходный URI.
      * @return строка вида scheme://host.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun origin(uri: URI) =
         "${uri.scheme}://${uri.host}"
 
     /**
+     * **Проверка наличия сведений о записи.**
+     *
      * Проверяет, что все query-параметры известны
      * и числовые счётчики имеют допустимый формат.
      *
@@ -558,6 +598,8 @@ object ForumPagination {
      *
      * @param pairs разобранные query-параметры.
      * @return true, если все пары соответствуют контракту.
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private fun known(
         pairs: List<Pair<String, String>>

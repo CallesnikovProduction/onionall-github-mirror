@@ -16,29 +16,54 @@ import static dev.onionall.brawler.archive.internal.ArchiveSupport.*;
  * <b>HTML snapshots, версии и latest projection.</b>
  *
  * <p>Проверяет approval и budgets, публикует blob до commit. Context владеет транзакцией; SQL rollback допускает orphan blob.
+ * Сопоставляет объекты и снимки; не управляет планировщиком.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class SnapshotRepository {
 
-    /** Координатор JDBC-транзакций и доступа к каталогу. */
+    /**
+     * <b>Координатор JDBC-транзакций и доступа к каталогу.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ArchiveContext context;
 
-    /** Проверяет существование и approval crawl-плана. */
+    /**
+     * <b>Проверяет существование и approval crawl-плана.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final PlanRepository plans;
 
-    /** Сохраняет и читает связи архивных snapshots. */
+    /**
+     * <b>Сохраняет и читает связи архивных snapshots.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final GraphRepository graph;
 
-    /** Публикует и проверяет HTML-объекты по хешу содержимого. */
+    /**
+     * <b>Публикует и проверяет HTML-объекты по хешу содержимого.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final BlobStore blobs;
 
     /**
      * <b>Собирает snapshot persistence без нового connection lifecycle.</b>
+     *
      * @param context единый владелец JDBC/transaction
      * @param plans проверка approval/scope/budgets
      * @param graph запись первых edges и graph queries
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public SnapshotRepository(
             ArchiveContext context,
@@ -52,11 +77,14 @@ public final class SnapshotRepository {
     }
 
     /**
-     * SQL-проекция последнего snapshot каждой страницы.
+     * <b>SQL-проекция последнего snapshot каждой страницы.</b>
      *
      * <p>Возвращает метаданные без чтения HTML-файла.
      * Проверка целостности blob выполняется отдельно в page().
      * JDBC ownership обеспечивает вызывающий код через ArchiveContext.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static final String LATEST = "SELECT p.id page_id,p.job_id,p.canonical_url,p.last_seen,s.id snapshot_id,s.* FROM pages p JOIN snapshots s ON s.id=p.latest_snapshot";
 
@@ -75,6 +103,8 @@ public final class SnapshotRepository {
      * @param links наблюдения связей
      * @return метаданные страницы
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> archive(
         String jobId,
@@ -104,6 +134,8 @@ public final class SnapshotRepository {
      * @param links наблюдения связей
      * @return метаданные страницы
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> importHtml(
         String jobId,
@@ -134,6 +166,8 @@ public final class SnapshotRepository {
      * @param manual признак ручного импорта
      * @return метаданные страницы
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private Map<String, Object> archiveInternal(
         String jobId,
@@ -174,8 +208,23 @@ public final class SnapshotRepository {
     }
 
     /**
-     * Записывает snapshot под context transaction/catalog_guard; возвращает только page id.
-     * Blob публикуется до SQL commit, readback выполняется вызывающим кодом после commit.
+     * <b>Записывает snapshot под context transaction/catalog_guard; возвращает только page id.</b>
+     *
+     * <p>Blob публикуется до SQL commit, readback выполняется вызывающим кодом после commit.
+     *
+     * @param jobId идентификатор задания
+     * @param url адрес записи
+     * @param depth глубина относительно источника
+     * @param source исходное значение
+     * @param status код или состояние ответа
+     * @param contentType тип содержимого
+     * @param html входной HTML
+     * @param links обнаруженные связи
+     * @param manual признак ручного ввода
+     * @return идентификаторы страницы и версии
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private SnapshotIdentity archiveSnapshot(
         String jobId,
@@ -346,10 +395,13 @@ public final class SnapshotRepository {
     }
 
     /**
-     * Формирует metadata-only JSON projection текущей строки под context ownership.
+     * <b>Формирует metadata-only JSON projection текущей строки под context ownership.</b>
+     *
      * @param rs текущая строка LATEST query
      * @return snapshot metadata; файл здесь не проверяется
      * @throws SQLException при ошибке чтения column
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private Map<String, Object> snapshotRow(ResultSet rs) throws SQLException {
         Map<String, Object> row = new LinkedHashMap<>();
@@ -395,6 +447,8 @@ public final class SnapshotRepository {
      * @param limit проверенный максимум 1..100
      * @return detached metadata без JDBC-ресурсов
      * @throws IOException при JDBC failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     List<Map<String, Object>> search(String query, String jobId, String host, int limit) throws IOException {
         List<Map<String, Object>> result = new ArrayList<>();
@@ -439,6 +493,8 @@ public final class SnapshotRepository {
      * @param limit максимальный размер результата
      * @return карта списка страниц
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> pages(String jobId, int limit) throws IOException {
         bound(limit);
@@ -475,18 +531,39 @@ public final class SnapshotRepository {
      * @param pageId идентификатор архивной страницы
      * @return метаданные страницы
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> page(String pageId) throws IOException {
         return verifiedPage(pageId, null);
     }
 
+    /**
+     * <b>Страница с проверенными байтами архивной версии.</b>
+     *
+     * @param pageId идентификатор страницы или документа
+     * @param snapshotId идентификатор версии
+     * @return сведения о проверенной странице
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> verifiedPage(String pageId, String snapshotId) throws IOException {
         var result = readPage(pageId, snapshotId);
         blobs.verify((String) result.get("content_hash"), ((Number) result.get("content_size")).intValue());
         return result;
     }
 
-    /** Читает current latest либо exact committed version, сохраняя прежний page JSON. */
+    /**
+     * <b>Читает current latest либо exact committed version, сохраняя прежний page JSON.</b>
+     *
+     * @param pageId идентификатор страницы или документа
+     * @param snapshotId идентификатор версии
+     * @return представление сохранённой страницы
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> readPage(String pageId, String snapshotId) throws IOException {
         identifier(pageId);
         String select = snapshotId == null ? LATEST : LATEST.replace("s.id=p.latest_snapshot", "s.page_id=p.id");
@@ -529,10 +606,29 @@ public final class SnapshotRepository {
     }
 
 
-    /** Identity созданной/переиспользованной immutable version, не mutable latest pointer. */
+    /**
+     * <b>Identity созданной/переиспользованной immutable version, не mutable latest pointer.</b>
+     *
+     * <p>Сопоставляет объекты и снимки; не управляет планировщиком.
+     *
+     * @param pageId идентификатор страницы или документа
+     * @param snapshotId идентификатор версии
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private record SnapshotIdentity(String pageId, String snapshotId) {}
 
-    /** Проверяет совместно расходуемый URL budget HTML/text внутри catalog_guard. */
+    /**
+     * <b>Проверяет совместно расходуемый URL budget HTML/text внутри catalog_guard.</b>
+     *
+     * @param jobId идентификатор задания
+     * @param url адрес записи
+     * @return true при наличии соответствующей текстовой версии
+     * @throws SQLException при отказе каталога
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private boolean hasTextPage(String jobId, String url) throws SQLException, IOException {
         try (var query = context.connection().prepareStatement("SELECT id FROM archive_document_pages_v1 WHERE job_id=? AND canonical_url=?")) {
             query.setString(1, jobId); query.setString(2, url);
@@ -541,10 +637,13 @@ public final class SnapshotRepository {
     }
 
     /**
-     * Формирует derived structural evidence из verified HTML, не исполняя документ.
+     * <b>Формирует derived structural evidence из verified HTML, не исполняя документ.</b>
+     *
      * @param pageId UUID страницы
      * @return metadata, forum structure и inert Markdown; raw HTML остаётся blob evidence
      * @throws IOException при недоступном/повреждённом snapshot
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> researchDocument(String pageId) throws IOException {
         var value = readPage(pageId, null);

@@ -14,9 +14,21 @@ import java.util.*;
  *
  * @author Стефан Колесников
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class WorkerObservation {
 
+    /**
+     * <b>Сведения о рабочем процессе и их источник.</b>
+     *
+     * <p>Читает сведения о запуске; не останавливает процессы.
+     *
+     * @param worker наблюдение о процессе
+     * @param details детали наблюдения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public record Observation(JobStatus.Worker worker, Map<String, Object> details) {
     }
 
@@ -26,6 +38,8 @@ public final class WorkerObservation {
      * <p>Хэширует Windows host либо Linux boot/PID namespace; при ошибке возвращает null.
      *
      * @return хэш области или null
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static String scope() {
         return WorkerProcessIdentity.scope();
@@ -38,6 +52,8 @@ public final class WorkerObservation {
      *
      * @param pid идентификатор процесса
      * @return start instant или null
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static String start(long pid) {
         return WorkerProcessIdentity.start(pid);
@@ -51,6 +67,8 @@ public final class WorkerObservation {
      * @param pid идентификатор процесса
      * @param expected ожидаемый start instant
      * @return true, false либо null при неопределённости
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Boolean alive(Object pid, Object expected) {
         return WorkerProcessIdentity.alive(pid, expected);
@@ -63,6 +81,8 @@ public final class WorkerObservation {
      *
      * @param path проверяемый путь
      * @return состояние lock либо null
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static Boolean lockHeld(Path path) {
         try {
@@ -90,6 +110,8 @@ public final class WorkerObservation {
      *
      * @param basis основание наблюдения
      * @return наблюдение с указанным основанием
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static Observation unavailable(String basis) {
         return observation(null, null, null, null, null, basis);
@@ -107,6 +129,8 @@ public final class WorkerObservation {
      * @param exit код завершения
      * @param basis основание наблюдения
      * @return наблюдение worker
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static Observation observation(
         Boolean alive,
@@ -136,6 +160,8 @@ public final class WorkerObservation {
      * @param archive каталог архива
      * @param plan утверждённый план
      * @return проверенное или недоступное наблюдение
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static Observation read(Path execution, Path archive, String plan) {
         try {

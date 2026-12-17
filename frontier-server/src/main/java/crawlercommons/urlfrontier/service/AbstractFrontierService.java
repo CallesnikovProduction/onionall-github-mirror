@@ -41,7 +41,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -49,43 +48,94 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.commons.io.FileUtils;
 import org.slf4j.LoggerFactory;
 
+/**
+ * <b>Общий слой RPC Frontier.</b>
+ *
+ * <p>Распределяет вызовы между очередями; конкретное хранилище выбирает реализация.
+ * Не определяет формат хранения записей.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
+ */
 public abstract class AbstractFrontierService
         extends crawlercommons.urlfrontier.URLFrontierGrpc.URLFrontierImplBase
         implements Closeable {
 
+    /**
+     * <b>Журнал компонента.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static final org.slf4j.Logger LOG =
             LoggerFactory.getLogger(AbstractFrontierService.class);
 
+    /**
+     * <b>Счётчик запросов выдачи.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected static final Counter getURLs_calls =
             Counter.build()
                     .name("frontier_getURLs_calls_total")
                     .help("Number of times getURLs has been called.")
                     .register();
 
+    /**
+     * <b>Счётчик выданных адресов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected static final Counter getURLs_urls_count =
             Counter.build()
                     .name("frontier_getURLs_total")
                     .help("Number of URLs returned.")
                     .register();
 
+    /**
+     * <b>Распределение времени выдачи.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected static final Summary getURLs_Latency =
             Summary.build()
                     .name("frontier_getURLs_latency_seconds")
                     .help("getURLs latency in seconds.")
                     .register();
 
+    /**
+     * <b>Счётчик обращений записи.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected static final Counter putURLs_calls =
             Counter.build()
                     .name("frontier_putURLs_calls_total")
                     .help("Number of times putURLs has been called.")
                     .register();
 
+    /**
+     * <b>Число входящих адресов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected static final Counter putURLs_urls_count =
             Counter.build()
                     .name("frontier_putURLs_total")
                     .help("Number of URLs sent to the Frontier")
                     .register();
 
+    /**
+     * <b>Число новых адресов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected static final Counter putURLs_discovered_count =
             Counter.build()
                     .name("frontier_putURLs_discovered_total")
@@ -93,39 +143,110 @@ public abstract class AbstractFrontierService
                     .labelNames("discovered")
                     .register();
 
+    /**
+     * <b>Число известных адресов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected static final Counter putURLs_alreadyknown_count =
             Counter.build()
                     .name("frontier_putURLs_ignored_total")
                     .help("Number of discovered URLs already known to the Frontier")
                     .register();
 
+    /**
+     * <b>Число завершённых адресов.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected static final Counter putURLs_completed_count =
             Counter.build()
                     .name("frontier_putURLs_completed_total")
                     .help("Number of completed URLs")
                     .register();
 
-    private boolean active = true;
+    /**
+     * <b>Признак разрешённой выдачи.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private volatile boolean active = true;
 
-    private int defaultDelayForQueues = 1;
+    /**
+     * <b>Базовый интервал очередей.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private volatile int defaultDelayForQueues = 1;
 
     // used for reporting itself in a cluster setup
+    /**
+     * <b>Адрес узла.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected final String address;
 
     // known nodes in a cluster setup
+    /**
+     * <b>Узлы службы.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private List<String> nodes;
 
     // in memory map of metadata for each queue
+    /**
+     * <b>Реестр очередей.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Map<QueueWithinCrawl, QueueInterface> queues =
             Collections.synchronizedMap(new LinkedHashMap<>());
 
+    /**
+     * <b>Исполнитель операций чтения.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected final ExecutorService readExecutorService;
+    /**
+     * <b>Исполнитель операций записи.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected final ExecutorService writeExecutorService;
 
+    /**
+     * <b>Создание экземпляра AbstractFrontierService.</b>
+     *
+     * @param host имя узла
+     * @param port номер порта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected AbstractFrontierService(String host, int port) {
         this(Collections.emptyMap(), host, port);
     }
 
+    /**
+     * <b>Создание экземпляра AbstractFrontierService.</b>
+     *
+     * @param configuration параметры компонента
+     * @param host имя узла
+     * @param port номер порта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected AbstractFrontierService(
             final Map<String, String> configuration, String host, int port) {
         address = host + ":" + port;
@@ -144,36 +265,98 @@ public abstract class AbstractFrontierService
         LOG.info("Using {} threads for writing to queues", wthreadNum);
     }
 
+    /**
+     * <b>Доступ к реестру очередей.</b>
+     *
+     * @return доступ к реестру очередей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public Map<QueueWithinCrawl, QueueInterface> getQueues() {
         return queues;
     }
 
+    /**
+     * <b>Признак начала остановки.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private volatile boolean closing = false;
 
+    /**
+     * <b>Проверка начала остановки службы.</b>
+     *
+     * @return true, если начата остановка
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected boolean isClosing() {
         return closing;
     }
 
+    /**
+     * <b>Задержка по умолчанию для очередей.</b>
+     *
+     * @return задержка по умолчанию для очередей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public int getDefaultDelayForQueues() {
         return defaultDelayForQueues;
     }
 
+    /**
+     * <b>Текущий состав узлов.</b>
+     *
+     * @return текущий состав узлов
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected List<String> getNodes() {
         return nodes;
     }
 
+    /**
+     * <b>Установка общей задержки очередей.</b>
+     *
+     * @param defaultDelayForQueues базовый интервал очередей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public void setDefaultDelayForQueues(int defaultDelayForQueues) {
         this.defaultDelayForQueues = defaultDelayForQueues;
     }
 
+    /**
+     * <b>Проверка активности службы.</b>
+     *
+     * @return true, если выдача разрешена
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected boolean isActive() {
         return active;
     }
 
+    /**
+     * <b>Адрес текущего узла.</b>
+     *
+     * @return адрес текущего узла
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public String getAddress() {
         return address;
     }
 
+    /**
+     * <b>Обновление известного состава узлов.</b>
+     *
+     * @param n количество элементов
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public void setNodes(List<String> n) {
         nodes = n;
         Collections.sort(nodes);
@@ -185,6 +368,13 @@ public abstract class AbstractFrontierService
         }
     }
 
+    /**
+     * <b>Подготовка пустого рабочего каталога.</b>
+     *
+     * @param path путь к данным
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public void createOrCleanDirectory(String path) {
         try {
             File file = new File(path);
@@ -198,6 +388,14 @@ public abstract class AbstractFrontierService
         }
     }
 
+    /**
+     * <b>Список известных заданий.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void listCrawls(
             crawlercommons.urlfrontier.Urlfrontier.Local request,
@@ -218,6 +416,14 @@ public abstract class AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Удаление указанного задания из службы.</b>
+     *
+     * @param crawlID идентификатор задания
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void deleteCrawl(
             crawlercommons.urlfrontier.Urlfrontier.DeleteCrawlMessage crawlID,
@@ -253,6 +459,14 @@ public abstract class AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Изменение режима выдачи.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void setActive(
             crawlercommons.urlfrontier.Urlfrontier.Active request,
@@ -262,12 +476,28 @@ public abstract class AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Передача текущего режима выдачи.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void getActive(Local request, StreamObserver<Boolean> responseObserver) {
         responseObserver.onNext(Boolean.newBuilder().setState(active).build());
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Вычисление отсутствующего ключа очереди.</b>
+     *
+     * @param url адрес записи
+     * @return ключ очереди или значение отсутствия при ошибке разбора
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected String provideMissingKey(final String url) {
         String host = url;
         // find protocol part
@@ -301,6 +531,14 @@ public abstract class AbstractFrontierService
         return host;
     }
 
+    /**
+     * <b>Выборка очередей по запросу.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void listQueues(
             crawlercommons.urlfrontier.Urlfrontier.Pagination request,
@@ -362,6 +600,14 @@ public abstract class AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Временная блокировка выдачи из очереди.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void blockQueueUntil(BlockQueueParams request, StreamObserver<Empty> responseObserver) {
         if (!isClosing()) {
@@ -375,6 +621,14 @@ public abstract class AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Изменение интервала выдачи.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void setDelay(QueueDelayParams request, StreamObserver<Empty> responseObserver) {
         if (!isClosing()) {
@@ -393,11 +647,16 @@ public abstract class AbstractFrontierService
     }
 
     /**
-     *
+     * <b>Удаление очереди.</b>
      *
      * <pre>
      * * Delete the queue based on the key in parameter *
      * </pre>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void deleteQueue(
@@ -417,6 +676,14 @@ public abstract class AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Статистика по заданному срезу.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void getStats(
             crawlercommons.urlfrontier.Urlfrontier.QueueWithinCrawlParams request,
@@ -498,244 +765,133 @@ public abstract class AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Выдача записей через единственного производителя RPC.</b>
+     *
+     * <p>Один производитель на RPC. Повторный вызов из observer не ждёт свободного
+     * потока того же read pool. Нет очереди фоновых задач, способных выдать URL
+     * после завершения ответа. Независимые запросы выполняются параллельно.
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void getURLs(GetParams request, StreamObserver<URLInfo> responseObserver) {
-        // on hold or shutting down
-        if (!isActive() || isClosing()) {
-            responseObserver.onCompleted();
+        int maxQueues = request.getMaxQueues() == 0 ? Integer.MAX_VALUE : request.getMaxQueues();
+        int maxUrls = request.getMaxUrlsPerQueue() == 0
+                ? Integer.MAX_VALUE : request.getMaxUrlsPerQueue();
+        int seconds = request.getDelayRequestable() == 0 ? 30 : request.getDelayRequestable();
+        SynchronizedStreamObserver<URLInfo> output =
+                new SynchronizedStreamObserver<>(responseObserver, maxQueues);
+        if (output.isCancelled()) return;
+        if (maxQueues < 0 || maxUrls < 0 || seconds < 0) {
+            output.onError(io.grpc.Status.INVALID_ARGUMENT
+                    .withDescription("Negative GetURLs parameter").asRuntimeException());
             return;
         }
 
         getURLs_calls.inc();
-
-        UUID requestID = UUID.randomUUID();
-
-        Summary.Timer requestTimer = getURLs_Latency.startTimer();
-
-        final int maxQueues;
-
-        // 0 by default
-        if (request.getMaxQueues() == 0) {
-            maxQueues = Integer.MAX_VALUE;
-        } else {
-            maxQueues = request.getMaxQueues();
-        }
-
-        final int maxURLsPerQueue;
-
-        if (request.getMaxUrlsPerQueue() == 0) {
-            maxURLsPerQueue = Integer.MAX_VALUE;
-        } else {
-            maxURLsPerQueue = request.getMaxUrlsPerQueue();
-        }
-
-        final int secsUntilRequestable;
-
-        if (request.getDelayRequestable() == 0) {
-            secsUntilRequestable = 30;
-        } else {
-            secsUntilRequestable = request.getDelayRequestable();
-        }
-
-        LOG.info(
-                "Received request to get fetchable URLs [max queues {}, max URLs {}, delay {}] {}",
-                maxQueues,
-                maxURLsPerQueue,
-                secsUntilRequestable,
-                requestID.toString());
-
-        long start = System.currentTimeMillis();
-
-        // if null -> don't care about a particular crawl
-        String crawlID = null;
-
-        // default is an empty string
-        if (request.hasCrawlID()) crawlID = request.getCrawlID();
-
-        String key = request.getKey();
-
-        long now = Instant.now().getEpochSecond();
-
-        final SynchronizedStreamObserver<URLInfo> synchStreamObs =
-                (SynchronizedStreamObserver<URLInfo>)
-                        SynchronizedStreamObserver.wrapping(responseObserver, maxQueues);
-
-        // want a specific key only?
-        // default is an empty string so should never be null
-        if (key != null && key.length() >= 1) {
-
-            // if want a specific queue - must be in a crawlID
-            // even the default one
-
-            if (crawlID == null) {
-                LOG.error("Want URLs from a specific queue but the crawlID is not set");
-                synchStreamObs.onCompleted();
-                return;
+        Summary.Timer timer = getURLs_Latency.startTimer();
+        try {
+            if (isActive() && !isClosing()) {
+                dispatch(request, maxQueues, maxUrls, seconds, output);
             }
-
-            QueueWithinCrawl qwc = QueueWithinCrawl.get(key, crawlID);
-            QueueInterface queue = getQueues().get(qwc);
-
-            // the queue does not exist
-            if (queue == null) {
-                synchStreamObs.onCompleted();
-                return;
-            }
-
-            // it is locked
-            if (queue.getBlockedUntil() >= now) {
-                synchStreamObs.onCompleted();
-                return;
-            }
-
-            // too early?
-            int delay = queue.getDelay();
-            if (delay == -1) delay = getDefaultDelayForQueues();
-            if (queue.getLastProduced() + delay >= now) {
-                responseObserver.onCompleted();
-                return;
-            }
-
-            // already has its fill of URLs in process
-            if (queue.getInProcess(now) >= maxURLsPerQueue) {
-                responseObserver.onCompleted();
-                return;
-            }
-
-            int totalSent =
-                    sendURLsForQueue(
-                            queue, qwc, maxURLsPerQueue, secsUntilRequestable, now, synchStreamObs);
-            responseObserver.onCompleted();
-
-            getURLs_urls_count.inc(totalSent);
-
-            LOG.info(
-                    "Sent {} from queue {} in {} msec {}",
-                    totalSent,
-                    key,
-                    (System.currentTimeMillis() - start),
-                    requestID.toString());
-
-            if (totalSent != 0) {
-                queue.setLastProduced(now);
-            }
-
-            requestTimer.observeDuration();
-
+        } catch (RuntimeException failure) {
+            // Не повторяем onNext и не раскрываем данные URL в ответе или журнале.
+            LOG.warn("GetURLs delivery failed: {}", failure.getClass().getSimpleName());
+            if (!output.isCancelled()) output.onError(io.grpc.Status.INTERNAL
+                    .withDescription("GetURLs delivery failed").asRuntimeException());
             return;
+        } finally {
+            timer.observeDuration();
         }
-
-        final AtomicInteger numQueuesTried = new AtomicInteger();
-        final AtomicInteger numQueuesSent = new AtomicInteger();
-        final AtomicInteger totalSent = new AtomicInteger();
-        final AtomicInteger inProcess = new AtomicInteger();
-
-        QueueWithinCrawl firstCrawlQueue = null;
-
-        if (getQueues().isEmpty()) {
-            LOG.info("No queues to get URLs from! {}", requestID.toString());
-            responseObserver.onCompleted();
-            return;
-        }
-
-        while (numQueuesSent.get() < maxQueues) {
-
-            final QueueInterface currentQueue;
-            final QueueWithinCrawl currentCrawlQueue;
-
-            synchronized (getQueues()) {
-                Iterator<Entry<QueueWithinCrawl, QueueInterface>> iterator =
-                        getQueues().entrySet().iterator();
-                Entry<QueueWithinCrawl, QueueInterface> e = iterator.next();
-                currentQueue = e.getValue();
-                currentCrawlQueue = e.getKey();
-
-                // to make sure we don't loop over the ones we already processed
-                if (firstCrawlQueue == null) {
-                    firstCrawlQueue = currentCrawlQueue;
-                } else if (firstCrawlQueue.equals(currentCrawlQueue)) {
-                    break;
-                }
-                // We remove the entry and put it at the end of the map
-                iterator.remove();
-                getQueues().put(currentCrawlQueue, currentQueue);
-            }
-
-            // if a crawlID has been specified make sure it matches
-            if (crawlID != null && !currentCrawlQueue.getCrawlid().equals(crawlID)) {
-                continue;
-            }
-
-            // it is locked
-            if (currentQueue.getBlockedUntil() >= now) {
-                continue;
-            }
-
-            // Max urls reached
-            if (currentQueue.isLimitReached()) {
-                continue;
-            }
-
-            // too early?
-            int delay = currentQueue.getDelay();
-            if (delay == -1) delay = getDefaultDelayForQueues();
-            if (currentQueue.getLastProduced() + delay >= now) {
-                continue;
-            }
-
-            // already has its fill of URLs in process
-            if (currentQueue.getInProcess(now) >= maxURLsPerQueue) {
-                continue;
-            }
-
-            inProcess.incrementAndGet();
-
-            readExecutorService.execute(
-                    () -> {
-                        final int sentForQ =
-                                sendURLsForQueue(
-                                        currentQueue,
-                                        currentCrawlQueue,
-                                        maxURLsPerQueue,
-                                        secsUntilRequestable,
-                                        now,
-                                        synchStreamObs);
-
-                        if (sentForQ > 0) {
-                            currentQueue.setLastProduced(now);
-                            totalSent.addAndGet(sentForQ);
-                            numQueuesSent.incrementAndGet();
-                        }
-
-                        inProcess.decrementAndGet();
-                        numQueuesTried.incrementAndGet();
-                    });
-        }
-
-        // wait for all threads to have finished
-        while (inProcess.get() != 0) {
-            try {
-                Thread.sleep(10);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
-
-        LOG.info(
-                "Sent {} from {} queue(s) in {} msec; tried {} queues. {}",
-                totalSent,
-                numQueuesSent,
-                (System.currentTimeMillis() - start),
-                numQueuesTried,
-                requestID.toString());
-
-        getURLs_urls_count.inc(totalSent.get());
-
-        requestTimer.observeDuration();
-
-        synchStreamObs.onCompleted();
+        // Ошибка самого terminal callback не должна приводить ко второму terminal.
+        if (!output.isCancelled()) output.onCompleted();
     }
 
+    /**
+     * <b>Ограниченный проход по подходящим очередям.</b>
+     *
+     * <p>Число шагов ограничено начальным размером реестра. Внешний получатель не вызывается под блокировкой карты.
+     *
+     * @param request входящий запрос
+     * @param maxQueues предел числа очередей
+     * @param maxUrls верхняя граница числа адресов
+     * @param seconds интервал в секундах
+     * @param output назначение вывода
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private void dispatch(GetParams request, int maxQueues, int maxUrls, int seconds,
+                          SynchronizedStreamObserver<URLInfo> output) {
+        String crawl = request.hasCrawlID() ? request.getCrawlID() : null;
+        boolean keyed = !request.getKey().isEmpty();
+        if (keyed && crawl == null) return;
+        long now = Instant.now().getEpochSecond();
+        Map<QueueWithinCrawl, QueueInterface> queues = getQueues();
+        // Ограничиваем проход исходным размером: callback может менять состав очередей.
+        int remaining = keyed ? 1 : queues.size();
+        while (remaining-- > 0 && maxQueues > 0 && isActive() && !isClosing()
+                && output.canDeliver()) {
+            QueueWithinCrawl id;
+            QueueInterface queue;
+            if (keyed) {
+                id = QueueWithinCrawl.get(request.getKey(), crawl);
+                queue = queues.get(id);
+                if (queue == null) return;
+            } else {
+                synchronized (queues) {
+                    Iterator<Entry<QueueWithinCrawl, QueueInterface>> it = queues.entrySet().iterator();
+                    if (!it.hasNext()) return;
+                    Entry<QueueWithinCrawl, QueueInterface> head = it.next();
+                    id = head.getKey();
+                    queue = head.getValue();
+                    it.remove();
+                    queues.put(id, queue);
+                }
+                if (crawl != null && !id.getCrawlid().equals(crawl)) continue;
+            }
+
+            if (!eligible(queue, now) || queue.getInProcess(now) >= maxUrls) continue;
+            int sent = sendURLsForQueue(queue, id, maxUrls, seconds, now, output);
+            if (sent > 0) {
+                getURLs_urls_count.inc(sent);
+                maxQueues--;
+            }
+        }
+    }
+
+    /**
+     * <b>Предварительный фильтр; RocksDB повторяет проверку в момент резервирования.</b>
+     *
+     * @param queue очередь
+     * @param now момент наблюдения
+     * @return true для очереди, прошедшей предварительные ограничения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    protected final boolean eligible(QueueInterface queue, long now) {
+        int delay = queue.getDelay();
+        if (delay == -1) delay = getDefaultDelayForQueues();
+        return queue.getBlockedUntil() < now && !queue.isLimitReached()
+                && queue.getLastProduced() + delay < now;
+    }
+
+    /**
+     * <b>Передача доступных записей одной очереди.</b>
+     *
+     * @param queue очередь
+     * @param key ключ записи
+     * @param maxURLsPerQueue предел выдачи на очередь
+     * @param secsUntilRequestable интервал в секундах
+     * @param now момент наблюдения
+     * @param responseObserver получатель ответа RPC
+     * @return число переданных записей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected abstract int sendURLsForQueue(
             QueueInterface queue,
             QueueWithinCrawl key,
@@ -744,6 +900,14 @@ public abstract class AbstractFrontierService
             long now,
             SynchronizedStreamObserver<URLInfo> responseObserver);
 
+    /**
+     * <b>Изменение порога журналирования.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void setLogLevel(LogLevelParams request, StreamObserver<Empty> responseObserver) {
         LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
@@ -754,6 +918,14 @@ public abstract class AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Список известных узлов.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void listNodes(Empty request, StreamObserver<StringList> responseObserver) {
 
@@ -769,6 +941,14 @@ public abstract class AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Обработка входящего потока URL и подтверждений.</b>
+     *
+     * @param responseObserver получатель ответа RPC
+     * @return получатель входящих сообщений
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public StreamObserver<URLItem> putURLs(
             StreamObserver<crawlercommons.urlfrontier.Urlfrontier.AckMessage> responseObserver) {
@@ -780,8 +960,23 @@ public abstract class AbstractFrontierService
 
         return new StreamObserver<URLItem>() {
 
+            /**
+             * <b>Неподтверждённые элементы.</b>
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             final AtomicInteger unacked = new AtomicInteger();
 
+            /**
+             * <b>Обработка очередного элемента потока.</b>
+             *
+             * <p>Передаёт элемент по текущему потоку; не подменяет терминальный сигнал.
+             *
+             * @param value передаваемое значение
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             @Override
             public void onNext(URLItem value) {
                 String url;
@@ -816,6 +1011,15 @@ public abstract class AbstractFrontierService
                         });
             }
 
+            /**
+             * <b>Обработка аварийного завершения потока.</b>
+             *
+             * <p>Сообщает об отказе текущего потока; не означает успешного подтверждения.
+             *
+             * @param t причина завершения потока
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             @Override
             public void onError(Throwable t) {
                 if (t instanceof StatusRuntimeException) {
@@ -830,6 +1034,14 @@ public abstract class AbstractFrontierService
                 LOG.error("Error reported {}", t.getMessage());
             }
 
+            /**
+             * <b>Обработка штатного завершения потока.</b>
+             *
+             * <p>Отмечает конец потока; не является подтверждением отдельной транзакции.
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             @Override
             public void onCompleted() {
                 // will this ever get called if the client is constantly streaming?
@@ -847,11 +1059,25 @@ public abstract class AbstractFrontierService
     }
 
     /**
-     * logic for handling an individual item, returns a status indicating whether the addition has
+     * <b>Обработка одной входящей записи.</b>
+     *
+     * <p>logic for handling an individual item, returns a status indicating whether the addition has
      * succeeded
+     *
+     * @param value передаваемое значение
+     * @return статус обработки входящей записи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     protected abstract AckMessage.Status putURLItem(URLItem value);
 
+    /**
+     * <b>Освобождение принадлежащих экземпляру ресурсов.</b>
+     *
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void close() throws IOException {
         closing = true;
@@ -870,10 +1096,26 @@ public abstract class AbstractFrontierService
         }
     }
 
+    /**
+     * <b>Сведения о состоянии одного адреса.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public abstract void getURLStatus(
             crawlercommons.urlfrontier.Urlfrontier.URLStatusRequest request,
             io.grpc.stub.StreamObserver<URLItem> responseObserver);
 
+    /**
+     * <b>Выборка адресов с ограничениями запроса.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public void listURLs(
             crawlercommons.urlfrontier.Urlfrontier.ListUrlParams request,
             io.grpc.stub.StreamObserver<crawlercommons.urlfrontier.Urlfrontier.URLItem>
@@ -936,15 +1178,35 @@ public abstract class AbstractFrontierService
         responseObserver.onCompleted();
     }
 
+    /**
+     * <b>Итератор по выбранному диапазону адресов.</b>
+     *
+     * @param qentry запись реестра очередей
+     * @return итератор указанного диапазона
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected Iterator<URLItem> urlIterator(Entry<QueueWithinCrawl, QueueInterface> qentry) {
         return urlIterator(qentry, 0L, Long.MAX_VALUE);
     }
 
+    /**
+     * <b>Итератор по выбранному диапазону адресов.</b>
+     *
+     * @param qentry запись реестра очередей
+     * @param start начало диапазона
+     * @param max верхняя граница
+     * @return итератор указанного диапазона
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     protected abstract Iterator<URLItem> urlIterator(
             Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long max);
 
     /**
-     * Builds an URLItem for listURLs (used by fetchURLItems, avoids builder instantiation for every
+     * <b>Построение сообщения URLItem.</b>
+     *
+     * <p>Builds an URLItem for listURLs (used by fetchURLItems, avoids builder instantiation for every
      * URL)
      *
      * @param builder The URLItem builder
@@ -952,6 +1214,8 @@ public abstract class AbstractFrontierService
      * @param info URLInfo
      * @param refetch refetch date from Epoch in seconds
      * @return
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public static URLItem buildURLItem(
             URLItem.Builder builder, KnownURLItem.Builder kbuilder, URLInfo info, long refetch) {

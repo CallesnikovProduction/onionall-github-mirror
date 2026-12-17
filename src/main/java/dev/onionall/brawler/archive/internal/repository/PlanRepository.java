@@ -16,17 +16,27 @@ import static dev.onionall.brawler.archive.internal.ArchiveSupport.*;
  * {@link ArchiveContext#serializableRead}, изменения — через
  * {@link ArchiveContext#transaction}. Approval фиксируется только
  * в локальном каталоге и не означает admission в Frontier.
- * @author Stephan Kolesnikov
+ *
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class PlanRepository {
 
-    /** Общий координатор JDBC-доступа и транзакций; репозиторий не владеет его lifecycle. */
+    /**
+     * <b>Общий координатор JDBC-доступа и транзакций; репозиторий не владеет его lifecycle.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ArchiveContext context;
 
     /**
      * <b>Создаёт адаптер планов; context сохраняет JDBC ownership.</b>
+     *
      * @param context единый владелец lifecycle и транзакций
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public PlanRepository(ArchiveContext context) {
         this.context = context;
@@ -43,6 +53,8 @@ public final class PlanRepository {
      * @param provider атрибуция источника
      * @return карта сохранённого плана
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> createPlan(
         List<String> seeds,
@@ -55,7 +67,18 @@ public final class PlanRepository {
         );
     }
 
-    /** Проверяет specification и записывает план в context transaction. */
+    /**
+     * <b>Проверяет specification и записывает план в context transaction.</b>
+     *
+     * @param seeds исходные адреса
+     * @param depth глубина относительно источника
+     * @param maxPages предел числа страниц
+     * @param provider источник результатов
+     * @return созданный план с идентификатором
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> createPlanInternal(
             List<String> seeds,
             int depth,
@@ -121,11 +144,15 @@ public final class PlanRepository {
 
     /**
      * <b>Читает bounded keyset список планов.</b>
+     *
      * <p>Live membership, не frozen snapshot и не scheduler queue.
+     *
      * @param after предыдущий plan_id либо null
      * @param limit максимум 1..100 планов
      * @return plans, next_cursor и признак truncated
      * @throws IOException при invalid cursor/limit или ошибке чтения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> plans(
             String after,
@@ -175,9 +202,12 @@ public final class PlanRepository {
      * <p>Поля state и admission отражают только каталоговый план:
      * APPROVED не означает запуск обхода, а UNOBSERVED не является
      * проверкой текущего состояния Frontier.
+     *
      * @param id идентификатор записи
      * @return карта плана
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> plan(String id) throws IOException {
         identifier(id);
@@ -222,12 +252,22 @@ public final class PlanRepository {
      * @param id идентификатор записи
      * @return обновлённая карта плана
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> approvePlan(String id) throws IOException {
         return context.transaction(() -> approvePlanInternal(id));
     }
 
-    /** Устанавливает approval внутри общей transaction без изменения specification. */
+    /**
+     * <b>Устанавливает approval внутри общей transaction без изменения specification.</b>
+     *
+     * @param id идентификатор
+     * @return план после подтверждения
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Map<String, Object> approvePlanInternal(String id) throws IOException {
         context.capacity();
         plan(id);
@@ -248,6 +288,8 @@ public final class PlanRepository {
      * @param id идентификатор записи
      * @return подтверждённый план
      * @throws IOException при ошибке операции или нарушении контракта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     Map<String, Object> approved(String id) throws IOException {
         Map<String, Object> plan = plan(id);

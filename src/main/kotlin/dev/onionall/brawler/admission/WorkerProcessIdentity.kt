@@ -8,17 +8,24 @@ import java.time.Instant
 import java.util.HexFormat
 
 /**
- * Наблюдает локальную идентичность процессов для ownership и статуса worker.
+ * **Наблюдает локальную идентичность процессов для ownership и статуса worker.**
+ *
  * Не читает журнал, не формирует статус и не посылает сигналы процессам.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 internal object WorkerProcessIdentity {
 
     /**
-     * Хэш Windows host либо Linux boot/PID namespace; ошибка оставляет scope неизвестным.
+     * **Хэш Windows host либо Linux boot/PID namespace; ошибка оставляет scope неизвестным.**
+     *
      * Scope ограничивает применимость PID, но сам по себе не доказывает containment.
+     *
+     * @return область идентификации процесса
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic fun scope(): String? {
         return try {
@@ -42,7 +49,14 @@ internal object WorkerProcessIdentity {
         }
     }
 
-    /** Возвращает start instant PID либо null, если идентичность недоступна. */
+    /**
+     * **Возвращает start instant PID либо null, если идентичность недоступна.**
+     *
+     * @param pid идентификатор процесса
+     * @return наблюдаемая отметка запуска или null, если она недоступна
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @JvmStatic fun start(pid: Long): String? = try {
         ProcessHandle.of(pid)
             .flatMap { it.info().startInstant() }
@@ -53,9 +67,17 @@ internal object WorkerProcessIdentity {
     }
 
     /**
+     * **Сведения о состоянии дочернего процесса.**
+     *
      * Сохраняет три состояния: true для живого совпадающего процесса, false для
      * отсутствующего процесса или другого start instant, null для неизвестной идентичности.
      * Принимает только Integer/Long PID из существующих JSON-наблюдений.
+     *
+     * @param pid идентификатор процесса
+     * @param expected ожидаемое значение
+     * @return сведения о наличии процесса
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @JvmStatic fun alive(
         pid: Any?,

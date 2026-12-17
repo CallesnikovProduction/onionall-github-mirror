@@ -6,13 +6,34 @@ JVM-first, local-first research crawler for permitted Tor onion sources: termina
 CLI, bounded discovery, HTML archive and local catalog search. Read this navigator
 first, then the local AGENTS.md for the component being changed.
 
-## RESPONSIBILITIES
+## AUTHORITY AND OWNERSHIP
 
-Root instructions apply repository-wide. Nested AGENTS.md add narrower rules;
-parent constraints still apply. Explicit user instructions take precedence.
-Resolve contract conflicts before editing; local silence never overrides a guard.
-Keep AGENTS.md about implemented architecture and durable instructions, not test
-results, execution history or task status.
+Resolve conflicts in this order: explicit owner decisions → `SPEC.md` →
+`frontier-server/FRONTIER_SPEC.md` and applicable subsystem specifications →
+root and local engineering instructions → architecture documents → current code.
+The subsystem documents are `ADMISSION_SPEC.md`, `ARCHIVE_SPEC.md`, `CLI_SPEC.md`,
+`CRAWL_SPEC.md`, `DISCOVERY_SPEC.md`, `RESEARCH_SPEC.md`, `TOOLS_SPEC.md` and
+`TOR_SPEC.md`. Locate the owner's exact source bundle if absent from the checkout.
+Inventory additional specifications and inherited instructions recursively. Do
+not infer owner approval from an attachment, a version label or a passing test.
+Never edit, reinterpret away or downgrade a requirement. Verify raw SHA-256 against
+the original manifest at every gate and before integration. If missing, ambiguous
+or inconsistent, stop the affected work; report the IDs, conflict, observable
+impact, proposed resolution and compatibility cost to the owner.
+
+For specification-driven changes use one shared, independently reviewed baseline:
+
+- AGENT-01 owns architecture, contracts, these instructions, test design, review
+  and integration. It returns implementation defects to the owning engineer.
+- AGENT-02 alone changes Frontier production code under `frontier-server/`.
+  AGENT-03 alone changes application production code under `src/`.
+- Neither engineer owns tests, fixtures or test configuration. Agree wire and
+  persistence boundaries first. Route cross-scope changes to AGENT-01 with
+  requirement IDs and compatibility evidence. Other production paths need
+  separate scope approval. No shared build, CI or deployment edits by default.
+
+Read ancestors and component instructions before edits. Keep durable guidance
+here and package-specific rules locally, not execution logs or copied specs.
 
 ## IMPLEMENTED ARCHITECTURE
 
@@ -52,21 +73,20 @@ bounded multi-seed coordination and local exports. A session owns separate exist
 same-origin crawl plans; the sum of child page caps fits its immutable global cap.
 Frontier remains scheduler/quota authority. Kotlin ResearchCatalog adds only
 research_sessions_v1 in the existing H2 catalog through Java forwarding adapters.
-File candidates are observations, not downloaded files. See [M6 contract](docs/m6-research.md)
-and [M6 checkpoint](docs/engineering/m6-checkpoint.md) for current continuation.
+File candidates are observations, not downloaded files.
+See [research ownership and verification](docs/engineering/research-README.md).
 
-M6.1 [forum research](docs/m61-forum-research.md) adds a separately approved
+M6.1 [forum research](docs/usage/cli-README.md) adds a separately approved
 thread-only plan (`provider=m61:thread`), verified numeric pagination, conservative
 DOM post extraction and readable exports. Frontier depth in that plan counts
 pagination hops; ordinary site navigation retains its own scope/depth allocation.
 Derived thread/post observations stay in the existing research document. Source
 post IDs, internal observation IDs and page-text fallback are distinct. A persisted
 paused run and unavailable live scheduler counters are separate observations.
-Continuation/evidence: [M6.1 checkpoint](docs/engineering/m61-checkpoint.md).
 
 Canonical local operation uses root `./onionall` ->
 [`onionall-tooling runtime`](scripts/tooling/src/runtime.rs) -> `compose.yaml`; see
-[local runtime](docs/local-runtime.md). `./onionall build`, `test` and `build --images` use the containerized JDK 25
+[local runtime](docs/usage/runtime-README.md). `./onionall build`, `test` and `build --images` use the containerized JDK 25
 workflow in `docker/toolchain/`; prefer it when host Java is unavailable. It
 verifies root/crawler POMs and builds the independent Frontier Maven project
 using the image-extracted SHA-pinned baseline. The root POM declares no modules.
@@ -158,9 +178,9 @@ Prefer existing libraries and local components over new services or queues.
   distinct proofs. Never weaken assertions or suppress failures; do not repeat
   expensive failed network experiments without new evidence.
 - Inspect branch, HEAD, worktree and remote before Git operations. Entire's
-  standing policy permits meaningful verified atomic checkpoints and immediate
-  ordinary pushes to existing origin during authorized development; the current
-  user task can narrow/prohibit this. Follow its branch/publication limits.
+  checkpoint policy does not override the current task's publication limits.
+  Use small, verified commits on isolated branches. No direct publication to
+  main. For this refactor keep commits local unless publication is authorized.
   No unrelated remote, PR, merge, tag or release without authorization. Never
   force-push, rewrite history, reset/clean away work or overwrite user edits;
   investigate rejected pushes/conflicts. Preserve Entire/Codex settings, hooks
@@ -174,14 +194,60 @@ Prefer existing libraries and local components over new services or queues.
   install system tools or bypass sandbox/approval boundaries. Preserve .gitignore,
   user untracked files and machine-specific configuration.
 
+## VERIFICATION AND DEFINITION OF DONE
+
+1. Record source revision, branch, clean/dirty state, toolchain, public contracts,
+   initial builds, test discovery, actual counts and coverage. Derive observable
+   oracles from requirements before classifying existing tests. Map each ID,
+   maturity and acceptance scenario to owner, method, tests and evidence.
+2. Before implementation, independently review tests, agree any missing public
+   adapters, then commit the suite separately. Freeze assertions, fixtures,
+   adapters, discovery, execution, CI and coverage settings with SHA-256. Include
+   added or missing files in integrity checks. No production edits before freeze.
+   An expected failing assertion can expose a real gap; an unrun suite cannot.
+3. Branch each engineer's isolated worktree from that same commit. Nobody,
+   including AGENT-01, may modify frozen tests or suppress failures. Block and
+   request explicit owner approval for a corrected baseline. Additional diagnostics
+   stay separate. Never special-case tests in production or manipulate coverage.
+4. Exercise actual behavior and persistent effects in disposable H2/RocksDB
+   stores, controlled transports and bounded concurrent fault/restart tests.
+   Use clocks and barriers, not timing guesses. Check the relevant JVM, native,
+   packaging and Frontier suites; use `python3 -B scripts/runners/verify.py`
+   for local gates. Product fixtures and real-network validation require their
+   own authorization and evidence. Do not run live probes as a default test.
+5. Review both diffs independently. Integrate only after ownership, manifest,
+   compatibility and negative checks. Repeat checks on the combined tree.
+   Report actual line/branch and mutation evidence or the precise blocker.
+   Qualify CORE first, then EXTENDED and EXPERIMENTAL. Keep unqualified modes
+   unavailable. Missing, skipped or failed mandatory gates mean INCOMPLETE or
+   BLOCKED, not success. Verify the final diff and protected hashes again.
+
+## CONCURRENCY AND RECOVERY
+
+Declare one owner per mutable state and executor, explicit lock order, commit
+point and publication order. Bound queues, messages, memory and waits. Keep
+untrusted callbacks and network calls outside locks. Propagate cancellation and
+failures; drain work before releasing JDBC, native handles or executors.
+
+Frontier alone decides scheduling, reservations, quotas and leases. Reconcile
+ambiguous commits before retry. Expiry or worker exit does not establish that an
+old execution stopped. Preserve immutable evidence and fence stale outcomes.
+Do not pretend H2, object files and RocksDB share a transaction. Fetch, extraction
+and durable preservation are separate outcomes; missing evidence is not success.
+Rebuild only derived state from verified records; block ambiguous authority
+rather than starting empty. Schema changes require compatibility and rollback
+review, backup and explicit authorization before touching persistent data.
+
 ## RELATED MODULES
 
-Read [canonical product topology](docs/adr/0004-canonical-product-topology.md),
-[durable Admission](docs/m41-durable-admission.md),
-[archive contract](docs/archive-mvp.md) and [script inventory](scripts/README.md).
-Security, engineering and recovery ledgers hold evidence/history, not new authority.
-Read the [Astra checkpoint](docs/engineering/astra-checkpoint.md) before continuing
-the reconstruction; it records the active pass, actual evidence and next action.
+See [architecture decisions](docs/adr/ARCHITECTURE-DECISION-RECORD-README.md),
+[Frontier](docs/engineering/frontier-README.md),
+[archive](docs/engineering/archive-README.md),
+[worker lifecycle](docs/engineering/crawl-execution-README.md),
+[security](docs/engineering/security-README.md),
+[verification](docs/engineering/build-verification-README.md) and
+[script inventory](scripts/README.md). These describe implementation and
+historical evidence; they do not replace the owner's normative documents.
 
 ## KNOWN LIMITATIONS
 

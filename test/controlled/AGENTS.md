@@ -36,7 +36,7 @@ Check preparation/unit cases first; run the controlled runtime to validate timin
 
 ## RELATED MODULES
 
-[Entrypoints](../../scripts/runners/AGENTS.md); [Graph distinction](../../docs/adr/0004-canonical-product-topology.md).
+[Entrypoints](../../scripts/runners/AGENTS.md); [Graph distinction](../../docs/engineering/crawl-execution-README.md).
 
 ## KNOWN LIMITATIONS
 

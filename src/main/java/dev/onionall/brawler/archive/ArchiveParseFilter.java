@@ -18,19 +18,50 @@ import org.w3c.dom.DocumentFragment;
  *
  * <p>Не меняет transport/parser MIME gates до callback. Проверяет Tor-конфигурацию и approval. Ошибка commit попадает в существующий ERROR-путь JSoupParserBolt; replay использует идемпотентную запись каталога.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class ArchiveParseFilter extends ParseFilter {
 
+    /**
+     * <b>Путь к архиву.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Path root;
 
+    /**
+     * <b>Задание.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String job;
 
+    /**
+     * <b>Префикс ключей конфигурации.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String prefix;
 
+    /**
+     * <b>Правила обработки.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private TorPolicy policy;
 
+    /**
+     * <b>Кодек JSON.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ObjectMapper json = new ObjectMapper();
 
     /**
@@ -41,6 +72,8 @@ public final class ArchiveParseFilter extends ParseFilter {
      * @param conf конфигурация компонента
      * @param params параметры ParseFilter
      * @param name имя фильтра
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void configure(
@@ -76,6 +109,8 @@ public final class ArchiveParseFilter extends ParseFilter {
      *
      * @param conf конфигурация компонента
      * @return путь архива
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static Path requiredRoot(Map<String, Object> conf) {
         Object value = conf.get("archive.root");
@@ -92,6 +127,8 @@ public final class ArchiveParseFilter extends ParseFilter {
      *
      * @param conf конфигурация компонента
      * @return идентификатор задания
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static String requiredJob(Map<String, Object> conf) {
         Object value = conf.get("archive.job.id");
@@ -104,12 +141,15 @@ public final class ArchiveParseFilter extends ParseFilter {
     /**
      * <b>Сохраняет bounded успешный HTML в каталог.</b>
      *
-     * <p>После commit записывает archive.page.id и archive.committed в metadata; ошибка сохраняет штатный ERROR-путь parser.
+     * <p>Сбрасывает предыдущую ссылку до проверки ответа; новый снимок публикует
+     * только после readback и close. Ошибка сохраняет штатный ERROR-путь parser.
      *
      * @param url URL страницы
      * @param content байты HTML
      * @param fragment DOM-фрагмент
      * @param parse результат разбора
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     @Override
     public void filter(
@@ -121,9 +161,10 @@ public final class ArchiveParseFilter extends ParseFilter {
         if (root == null) {
             throw new IllegalStateException("Archive filter not configured");
         }
+        Metadata md = Objects.requireNonNull(parse.get(url), "Missing parent").getMetadata();
+        ArchiveReceipt.clear(md);
         try {
             String canonical = policy.normalize(url);
-            Metadata md = Objects.requireNonNull(parse.get(url), "Missing parent").getMetadata();
             int status = Integer.parseInt(Objects.requireNonNull(md.getFirstValue("fetch.statusCode"),
                 "Missing HTTP status"));
             String type = md.getFirstValue(prefix + "content-type");
@@ -149,20 +190,17 @@ public final class ArchiveParseFilter extends ParseFilter {
                     }));
                 }
             }
+            Map<String, Object> archived;
             try (var store = new ArchiveStore(root)) {
-                Map<String, Object> archived = media.equals("text/html")
+                archived = media.equals("text/html")
                     ? store.archive(job, canonical, depth, source, status, type, content, links)
                     : store.archiveDocument(job, canonical, depth, source, status, type, content);
-                if (media.equals("text/html")) {
-                    md.setValue("archive.page.id", Objects.toString(archived.get("page_id")));
-                } else {
-                    md.setValue("archive.document.id", Objects.toString(archived.get("document_id")));
-                    md.setValue("archive.document.format", Objects.toString(archived.get("document_format")));
-                }
-                md.setValue("archive.committed", "true");
             }
-        } catch (IOException | IllegalArgumentException e) {
-            throw new IllegalStateException("Archive commit failed; fetched success must not be acknowledged", e);
+            ArchiveReceipt.publish(md, archived);
+        } catch (IOException | RuntimeException e) {
+            ArchiveReceipt.failed(md);
+            // JSoupParser переносит текст ошибки в metadata. Не раскрываем URL, тело или путь каталога.
+            throw new IllegalStateException("Archive commit failed; fetched success must not be acknowledged");
         }
     }
 }

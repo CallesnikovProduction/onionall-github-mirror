@@ -21,13 +21,34 @@ import java.util.Map;
 import java.util.Map.Entry;
 
 /**
- * Started with a pre-set and definitive list of nodes, forwards incoming data to each node based on
+ * <b>Разделение очередей по узлам.</b>
+ *
+ * <p>Started with a pre-set and definitive list of nodes, forwards incoming data to each node based on
  * a hash of the queue
+ * Делегирует операции своему экземпляру хранилища; не доказывает согласие других узлов.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public class ShardedRocksDBService extends DistributedFrontierService {
 
+    /**
+     * <b>Локальный экземпляр службы.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final RocksDBService instance;
 
+    /**
+     * <b>Создание экземпляра ShardedRocksDBService.</b>
+     *
+     * @param configuration параметры компонента
+     * @param host имя узла
+     * @param port номер порта
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     public ShardedRocksDBService(final Map<String, String> configuration, String host, int port) {
         super(host, port);
 
@@ -49,16 +70,45 @@ public class ShardedRocksDBService extends DistributedFrontierService {
         setNodes(lnodes);
     }
 
+    /**
+     * <b>Удаление очереди текущего узла.</b>
+     *
+     * @param qc состояние очереди
+     * @return число удалённых локальных записей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     protected int deleteLocalQueue(QueueWithinCrawl qc) {
         return instance.deleteLocalQueue(qc);
     }
 
+    /**
+     * <b>Удаление локальной части задания.</b>
+     *
+     * @param crawlID идентификатор задания
+     * @return результат удаления локальных очередей задания
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     protected long deleteLocalCrawl(String crawlID) {
         return instance.deleteLocalCrawl(crawlID);
     }
 
+    /**
+     * <b>Передача доступных записей одной очереди.</b>
+     *
+     * @param queue очередь
+     * @param key ключ записи
+     * @param maxURLsPerQueue предел выдачи на очередь
+     * @param secsUntilRequestable интервал в секундах
+     * @param now момент наблюдения
+     * @param responseObserver получатель ответа RPC
+     * @return число переданных записей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     protected int sendURLsForQueue(
             QueueInterface queue,
@@ -71,34 +121,82 @@ public class ShardedRocksDBService extends DistributedFrontierService {
                 queue, key, maxURLsPerQueue, secsUntilRequestable, now, responseObserver);
     }
 
+    /**
+     * <b>Освобождение принадлежащих экземпляру ресурсов.</b>
+     *
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public void close() throws IOException {
         super.close();
         instance.close();
     }
 
+    /**
+     * <b>Обработка одной входящей записи.</b>
+     *
+     * @param item обрабатываемая запись
+     * @return статус обработки входящей записи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     protected Status putURLItem(URLItem item) {
         return instance.putURLItem(item);
     }
 
+    /**
+     * <b>Доступ к реестру очередей.</b>
+     *
+     * @return доступ к реестру очередей
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     public Map<QueueWithinCrawl, QueueInterface> getQueues() {
         return instance.getQueues();
     }
 
+    /**
+     * <b>Сведения о состоянии одного адреса.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     // TODO Implementation of getURLStatus for ShardedRocksDB
     public void getURLStatus(URLStatusRequest request, StreamObserver<URLItem> responseObserver) {
         responseObserver.onError(io.grpc.Status.UNIMPLEMENTED.asException());
     }
 
+    /**
+     * <b>Выборка адресов с ограничениями запроса.</b>
+     *
+     * @param request входящий запрос
+     * @param responseObserver получатель ответа RPC
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     // TODO Implementation of listURLs for ShardedRocksDB
     public void listURLs(ListUrlParams request, StreamObserver<URLItem> responseObserver) {
         responseObserver.onError(io.grpc.Status.UNIMPLEMENTED.asException());
     }
 
+    /**
+     * <b>Итератор по выбранному диапазону адресов.</b>
+     *
+     * @param qentry запись реестра очередей
+     * @param start начало диапазона
+     * @param max верхняя граница
+     * @return итератор указанного диапазона
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     @Override
     // TODO Implementation of urlIterator for ShardedRocksDB
     protected Iterator<URLItem> urlIterator(

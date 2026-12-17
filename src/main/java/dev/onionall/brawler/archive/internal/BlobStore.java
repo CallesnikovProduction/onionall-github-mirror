@@ -35,26 +35,47 @@ import java.util.Set;
  *  archive ownership; never delete blobs solely by file age.
  *  Add recovery and quota-exhaustion regression tests.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class BlobStore {
 
-    /** Каталог content-addressed HTML-объектов; lifecycle каталога принадлежит ArchiveContext. */
+    /**
+     * <b>Каталог content-addressed HTML-объектов; lifecycle каталога принадлежит ArchiveContext.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Path objects;
 
+    /**
+     * <b>Расширение файла.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final String suffix;
 
     /**
      * <b>Привязывает хранилище к уже созданному каталогу объектов.</b>
      *
      * @param objects каталог, которым владеет archive context
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     BlobStore(Path objects) {
         this(objects, ".html");
     }
 
-    /** Выбирает фиксированный storage namespace; URL не участвует в имени файла. */
+    /**
+     * <b>Выбирает фиксированный storage namespace; URL не участвует в имени файла.</b>
+     *
+     * @param objects объекты архива
+     * @param suffix расширение файла
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     BlobStore(Path objects, String suffix) {
         if (!Set.of(".html", ".txt").contains(suffix)) {
             throw new IllegalArgumentException("Unsupported archive object namespace");
@@ -69,6 +90,8 @@ final class BlobStore {
      * @param content неизменяемые во время вызова bytes
      * @return 64 hexadecimal символа
      * @throws IOException если JVM не предоставляет SHA-256
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static String hash(byte[] content) throws IOException {
         try {
@@ -89,6 +112,8 @@ final class BlobStore {
      * @param digest ожидаемый lowercase SHA-256
      * @param expectedSize размер исходного HTML
      * @throws IOException при отсутствующем, повреждённом или небезопасном объекте
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     void verify(
             String digest,
@@ -98,11 +123,14 @@ final class BlobStore {
     }
 
     /**
-     * Читает только проверенные bounded bytes для derived research/export.
+     * <b>Читает только проверенные bounded bytes для derived research/export.</b>
+     *
      * @param digest ожидаемый SHA-256
      * @param expectedSize ожидаемый размер 1..131072
      * @return новая byte array
      * @throws IOException при отсутствующем или повреждённом объекте
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     byte[] read(String digest, int expectedSize) throws IOException {
         return readVerified(destination(digest), digest, expectedSize);
@@ -122,6 +150,8 @@ final class BlobStore {
      * @param digest SHA-256 переданных bytes
      * @param html bounded HTML, неизменяемый на протяжении вызова
      * @throws IOException при cancellation, capacity, integrity или filesystem failure
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     void publish(
             String digest,
@@ -211,7 +241,15 @@ final class BlobStore {
         }
     }
 
-    /** Проверяет digest до построения пути и исключает известные symlink. */
+    /**
+     * <b>Проверяет digest до построения пути и исключает известные symlink.</b>
+     *
+     * @param digest контрольная сумма содержимого
+     * @return путь, соответствующий идентификатору содержимого
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Path destination(String digest) throws IOException {
         if (digest == null || !digest.matches("[a-f0-9]{64}")) {
             throw new IOException("Invalid archive content hash");
@@ -221,7 +259,16 @@ final class BlobStore {
         return destination;
     }
 
-    /** Читает bytes только после bounded size check; не заменяет повреждённый объект. */
+    /**
+     * <b>Читает bytes только после bounded size check; не заменяет повреждённый объект.</b>
+     *
+     * @param file файл операции
+     * @param digest контрольная сумма содержимого
+     * @param expectedSize ожидаемый размер объекта
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static void verifyFile(
             Path file,
             String digest,
@@ -230,6 +277,17 @@ final class BlobStore {
         readVerified(file, digest, expectedSize);
     }
 
+    /**
+     * <b>Чтение объекта с проверкой размера и хеша.</b>
+     *
+     * @param file файл операции
+     * @param digest контрольная сумма содержимого
+     * @param expectedSize ожидаемый размер объекта
+     * @return байты, прошедшие сверку
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static byte[] readVerified(Path file, String digest, int expectedSize) throws IOException {
         ArchiveSupport.noSymlinks(file);
         if (expectedSize < 1 || expectedSize > ArchiveStore.MAX_HTML_BYTES
@@ -246,7 +304,13 @@ final class BlobStore {
         }
     }
 
-    /** Сохраняет interrupt flag, прекращая работу до публикации нового объекта. */
+    /**
+     * <b>Сохраняет interrupt flag, прекращая работу до публикации нового объекта.</b>
+     *
+     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static void cancelled() throws IOException {
         if (Thread.currentThread().isInterrupted()) {
             throw new IOException("Archive cancelled");

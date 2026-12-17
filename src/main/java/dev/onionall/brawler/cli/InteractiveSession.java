@@ -8,49 +8,181 @@ import java.util.concurrent.*;
  * <b>Владелец ANSI viewport и восстановления терминала.</b>
  *
  * <p>Управляет только выводом и чтением размера. Ввод пользователя принадлежит Onionall; сеть здесь не используется.
+ *
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 final class InteractiveSession implements AutoCloseable {
 
+    /**
+     * <b>Размер терминала.</b>
+     *
+     * <p>Управляет выводом и вводом пользователя; не хранит каталог.
+     *
+     * @param columns число столбцов
+     * @param rows высота терминала в строках
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     record Size(int columns, int rows) {
     }
 
+    /**
+     * <b>Источник размеров терминала.</b>
+     *
+     * <p>Управляет выводом и вводом пользователя; не хранит каталог.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     interface Dimensions {
 
+        /**
+         * <b>Чтение с проверкой входных данных.</b>
+         *
+         * @return размеры терминала
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
         Size read();
     }
 
+    /**
+     * <b>Терминальный интерфейс.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final PrintWriter terminal;
 
+    /**
+     * <b>Переменные окружения.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Map<String, String> env;
 
+    /**
+     * <b>Фиксированное значение.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final boolean pinned;
 
+    /**
+     * <b>Размеры терминала.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Dimensions dimensions;
 
+    /**
+     * <b>Таймер обновления.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ScheduledExecutorService timer;
 
+    /**
+     * <b>Строки вывода.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final List<String> lines = new ArrayList<>();
 
+    /**
+     * <b>Число отрисованных строк.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final List<String> painted = new ArrayList<>();
 
+    /**
+     * <b>Текущее значение.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private StringBuilder current = new StringBuilder();
 
+    /**
+     * <b>Размер.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private Size size;
 
+    /**
+     * <b>Высота заголовка.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private int headerRows;
 
+    /**
+     * <b>Признак закрытия.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private boolean closed;
 
+    /**
+     * <b>Состояние операции.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private String progress;
 
+    /**
+     * <b>Обработчик завершения.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final Thread shutdown;
 
+    /**
+     * <b>Получатель вывода.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final PrintWriter writer;
 
+    /**
+     * <b>Создание экземпляра InteractiveSession.</b>
+     *
+     * @param terminal терминальный интерфейс
+     * @param env переменные окружения
+     * @param pinned фиксированное значение
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     InteractiveSession(PrintWriter terminal, Map<String, String> env, boolean pinned) {
         this(terminal, env, pinned, () -> terminalSize(env), true);
     }
 
+    /**
+     * <b>Создание экземпляра InteractiveSession.</b>
+     *
+     * @param terminal терминальный интерфейс
+     * @param env переменные окружения
+     * @param pinned фиксированное значение
+     * @param dimensions размеры терминала
+     * @param poll интервал проверки
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     InteractiveSession(PrintWriter terminal, Map<String, String> env, boolean pinned, Dimensions dimensions,
         boolean poll) {
         pinned = pinned && env.getOrDefault("TERM", "")
@@ -61,10 +193,25 @@ final class InteractiveSession implements AutoCloseable {
         this.dimensions = dimensions;
         this.writer = new PrintWriter(new Writer() {
 
+            /**
+             * <b>Запись в выходной поток с учётом ограничений.</b>
+             *
+             * @param chars символы текста
+             * @param offset начальное смещение
+             * @param length длина участка
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             public void write(char[] chars, int offset, int length) {
                 accept(new String(chars, offset, length));
             }
 
+            /**
+             * <b>Передача накопленного вывода.</b>
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
+             */
             public void flush() {
                 synchronized (InteractiveSession.this) {
                     paint();
@@ -75,6 +222,9 @@ final class InteractiveSession implements AutoCloseable {
              * <b>Идемпотентно восстанавливает терминал.</b>
              *
              * <p>Останавливает poll, возвращает cursor/margins/alternate buffer и снимает shutdown hook.
+             *
+             * @author Stephan Kolesnikov
+             * @author GPT-6.3 Astra
              */
             public void close() {
             }
@@ -97,10 +247,24 @@ final class InteractiveSession implements AutoCloseable {
         }
     }
 
+    /**
+     * <b>Количество строк, доступных для вывода.</b>
+     *
+     * @return число свободных строк
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     synchronized int availableRows() {
         return Math.max(1, size.rows() - headerRows);
     }
 
+    /**
+     * <b>Канал форматированного вывода.</b>
+     *
+     * @return объект записи вывода
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     PrintWriter writer() {
         return writer;
     }
@@ -109,6 +273,9 @@ final class InteractiveSession implements AutoCloseable {
      * <b>Очищает логическое содержимое viewport.</b>
      *
      * <p>Сбрасывает progress и перерисовывает текущую область.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     synchronized void begin() {
         lines.clear();
@@ -123,6 +290,8 @@ final class InteractiveSession implements AutoCloseable {
      * <p>Изменение и перерисовка защищены monitor сессии.
      *
      * @param text текст для отображения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     synchronized void progress(String text) {
         progress = text;
@@ -133,12 +302,22 @@ final class InteractiveSession implements AutoCloseable {
      * <b>Снимает строку progress.</b>
      *
      * <p>Сохраняет текущее содержимое viewport.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     synchronized void stopProgress() {
         progress = null;
         paint();
     }
 
+    /**
+     * <b>Обработка очередной порции вывода.</b>
+     *
+     * @param text текст записи
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private synchronized void accept(String text) {
         if (closed) {
             return;
@@ -168,6 +347,9 @@ final class InteractiveSession implements AutoCloseable {
      * <b>Перечитывает размер и обновляет геометрию.</b>
      *
      * <p>Работает только для открытого pinned viewport; poll не меняет terminal modes.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     synchronized void resize() {
         if (closed || !pinned) {
@@ -188,6 +370,12 @@ final class InteractiveSession implements AutoCloseable {
         }
     }
 
+    /**
+     * <b>Заголовок интерактивного сеанса.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private void header() {
         List<String> header = Brand.header(size.columns(), size.rows(), env, pinned);
         headerRows = header.size();
@@ -205,6 +393,12 @@ final class InteractiveSession implements AutoCloseable {
         terminal.flush();
     }
 
+    /**
+     * <b>Обновление видимой области терминала.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private void paint() {
         if (!pinned || closed) {
             return;
@@ -235,6 +429,14 @@ final class InteractiveSession implements AutoCloseable {
         terminal.flush();
     }
 
+    /**
+     * <b>Краткое представление текущего результата.</b>
+     *
+     * @param result результат операции
+     * @return краткое описание результата
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     static List<String> summary(Map<String, Object> result) {
         if (result.containsKey("socks_tcp_reachable")) {
             return List.of("JVM " + result.get("java") + " | onionall " + result.get("version"), "SOCKS " +
@@ -262,6 +464,8 @@ final class InteractiveSession implements AutoCloseable {
      * @param text текст для отображения
      * @param width ширина изображения или строки
      * @return ограниченная строка
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     static String clip(String text, int width) {
         StringBuilder ascii = new StringBuilder();
@@ -279,6 +483,9 @@ final class InteractiveSession implements AutoCloseable {
      * <b>Идемпотентно восстанавливает терминал.</b>
      *
      * <p>Останавливает poll, возвращает cursor/margins/alternate buffer и снимает shutdown hook.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public synchronized void close() {
         if (closed) {
@@ -305,6 +512,8 @@ final class InteractiveSession implements AutoCloseable {
      *
      * @param env окружение процесса
      * @return ограниченный размер терминала
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     private static Size terminalSize(Map<String, String> env) {
         int cols = number(env.get("COLUMNS"), 80), rows = number(env.get("LINES"), 24);
@@ -340,6 +549,15 @@ final class InteractiveSession implements AutoCloseable {
         return new Size(Math.max(2, cols), Math.max(3, rows));
     }
 
+    /**
+     * <b>Извлечение числового значения.</b>
+     *
+     * @param text текст записи
+     * @param fallback резервное значение
+     * @return извлечённое числовое значение
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static int number(String text, int fallback) {
         try {
             int n = Integer.parseInt(text);

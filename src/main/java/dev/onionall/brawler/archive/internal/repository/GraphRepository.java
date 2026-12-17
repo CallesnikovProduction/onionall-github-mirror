@@ -19,21 +19,35 @@ import static dev.onionall.brawler.archive.internal.ArchiveSupport.*;
  * только внутри того же job. Не выполняет Frontier admission,
  * сетевые запросы или самостоятельное управление JDBC.
  *
- * @author Stephan Kolesnikov
  * @author GPT-6.1 Sol
+ * @author Stephan Kolesnikov
+ * @author GPT-6.3 Astra
  */
 public final class GraphRepository {
 
-    /** Общий координатор JDBC-доступа; соединение репозиторию не принадлежит. */
+    /**
+     * <b>Общий координатор JDBC-доступа; соединение репозиторию не принадлежит.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final ArchiveContext context;
 
-    /** Проверяет существование job перед чтением его графа. */
+    /**
+     * <b>Проверяет существование job перед чтением его графа.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private final PlanRepository plans;
 
     /**
      * <b>Связывает graph reads/writes с тем же context.</b>
+     *
      * @param context единый владелец JDBC
      * @param plans проверка job identity
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public GraphRepository(
             ArchiveContext context,
@@ -43,7 +57,14 @@ public final class GraphRepository {
         this.plans = plans;
     }
 
-    /** Извлекает display host untrusted target; malformed URL даёт пустую строку. */
+    /**
+     * <b>Извлекает display host untrusted target; malformed URL даёт пустую строку.</b>
+     *
+     * @param url адрес записи
+     * @return имя узла для адреса
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
     private static String hostOf(String url) {
         try {
             return Objects.toString(URI.create(url).getHost(), "");
@@ -65,6 +86,8 @@ public final class GraphRepository {
      * @return материализованные связи с вычисленными {@code target_page_id}
      * @throws SQLException при ошибке JDBC
      * @throws IOException если контекст закрыт
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     List<Map<String, Object>> readLinks(
             String suffix,
@@ -110,11 +133,15 @@ public final class GraphRepository {
 
     /**
      * <b>Читает bounded historical directed edges одного job.</b>
+     *
      * <p>Сохраняет rejected/foreign targets; target_page разрешается внутри job.
+     *
      * @param jobId UUID плана
      * @param limit максимум 1..100 связей
      * @return {@code job_id}, {@code links} и {@code limit}
      * @throws IOException при invalid input или ошибке чтения
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     public Map<String, Object> links(
             String jobId,
@@ -147,6 +174,8 @@ public final class GraphRepository {
      * @param safeLinks проверенные bounded observations
      * @throws SQLException при SQL-ошибке; откат выполняет context
      * @throws IOException при отсутствии ownership/open context
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
      */
     void recordFirstLinks(
             String snapshotId,
