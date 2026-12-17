@@ -172,7 +172,7 @@ abstract Map<String, Object> search(String query, int limit) throws IOException;
 SQL schema/JSON compatibility и distinction между наблюдением и scheduling authority.
 
 Формат и Javadoc: [общие соглашения](../AGENTS.md).
-Полезные внешние контракты: [архив](../../../../../../../docs/archive-mvp.md),
+Полезные внешние контракты: [архив](../../../../../../../docs/archive/ARCHIVE-README.md),
 [fixtures](../../../../../../../test/archive/AGENTS.md).
 
 ## Ownership и failure semantics
@@ -216,7 +216,7 @@ mvn -B -o -Dkotlin.compiler.daemon=false -Dmaven.repo.local=.runtime/maven-linux
 Без готового local cache используйте штатную сборку из root AGENTS. Полный verify
 требует разрешённых loopback sockets. Unit proxy tests проверяют coordinator faults;
 реальный disposable H2 — concurrency/reopen/readback. Они не доказывают Tor crawl.
-Архитектура, baseline и фактические проверки: [отчёт](../../../../../../../docs/engineering/archive-modularization.md).
+Архитектура и границы доказательств: [хранение и целостность](../../../../../../../docs/engineering/archive-README.md).
 
 ## Текстовые документы и research export
 
@@ -265,9 +265,8 @@ threads/documents и raw text .source.txt. Manifest schema_version=1 публи�
 Текущие TODO: BLOB-001 (power-loss protocol), BLOB-002 (проверяемый recovery/GC без
 автоудаления), FAIL-002-PRODUCER (worker stop/recovery после saturation). First-snapshot
 links — существующий immutable contract, не полный discovery event journal.
-Архивный hardening: [отчёт](../../../../../../../docs/archive-hardening-report.md),
-[readability](../../../../../../../docs/LLM_READABILITY_REPORT.md),
-[fixture example](../../../../../../../docs/archive/examples/README.md).
+См. [контракт нативной обработки](../../../../../../../docs/engineering/native-README.md)
+и [эталонные файлы экспорта](../../../../../../test/resources/research/export/).
 
 Repository sources live in internal/repository for navigation but retain the
 archive.internal Java package: package-private JDBC ownership and helpers remain

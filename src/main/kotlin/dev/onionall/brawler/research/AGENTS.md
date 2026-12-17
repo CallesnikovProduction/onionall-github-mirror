@@ -61,6 +61,6 @@ ArchiveCommands/ArchiveStore supply only Java compilation-boundary forwarding.
 - Existing single-scope worker/archive ownership is a concurrency boundary. Do not launch
   uncontrolled child processes/coroutines or widen allowed hosts to simulate parallelism.
 
-Contracts and operator examples: docs/m6-research.md. Evidence and continuation:
-docs/engineering/m6-checkpoint.md. JVM regression tests live under src/test.
-Forum workflow/compatibility: docs/m61-forum-research.md.
+See [research workflows](../../../../../../../docs/engineering/research-README.md)
+and [operator examples](../../../../../../../docs/usage/cli-README.md).
+JVM regression tests live under src/test.
