@@ -1,13 +1,12 @@
 package dev.onionall.brawler.research
 
-import dev.onionall.brawler.archive.NativeContent
-import dev.onionall.brawler.archive.NativeContentException
-
+import dev.onionall.brawler.research.content.ContentCodec
+import dev.onionall.brawler.research.content.ContentProjectionFailure
+import dev.onionall.brawler.tor.UriReferences
 import java.io.ByteArrayInputStream
 import java.net.URI
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
-import dev.onionall.brawler.tor.UriReferences
 import java.util.Locale
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -170,7 +169,7 @@ object ForumExtractor {
                 ),
                 includeRoots
             )
-        } catch (failure: NativeContentException) {
+        } catch (failure: ContentProjectionFailure) {
             throw failure
         } catch (_: Exception) {
 
@@ -258,7 +257,7 @@ object ForumExtractor {
             pending += PendingPost(container, layout, index + 1, bodyIndex,
                 selectedQuotes, quoteNodes.size > MAX_QUOTES, authors.size)
         }
-        val normalized = NativeContent.normalizeText(raw.map { it.text })
+        val normalized = ContentCodec.normalizeText(raw.map { it.text })
         val text = raw.mapIndexed { i, draft -> draft.copy(text = normalized[i]) }
         val page = text.first()
         for (candidate in pending) {

@@ -1,7 +1,6 @@
 package dev.onionall.brawler.admission;
 
 import dev.onionall.brawler.archive.ArchiveStore;
-import dev.onionall.brawler.crawl.JobStatusService;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -13,7 +12,7 @@ import java.util.*;
 import static dev.onionall.brawler.admission.AdmissionClient.fromRuntimeWithCapabilityFile;
 import static dev.onionall.brawler.admission.FrontierCapability.token;
 import static dev.onionall.brawler.admission.CrawlRuntimePreparer.write;
-import static dev.onionall.brawler.crawl.RuntimeDescriptor.*;
+import static dev.onionall.brawler.admission.runtime.RuntimeDescriptor.*;
 
 /**
  * <b>Координатор локального запуска и наблюдения обхода.</b>
@@ -47,7 +46,7 @@ public final class CrawlExecution {
         Path runtimeFile,
         Path tokenFile
     ) throws IOException {
-        return JobStatusService.reconcileStatus(archive, id, runtimeFile, tokenFile);
+        return JobStatusReconciler.reconcileStatus(archive, id, runtimeFile, tokenFile);
     }
 
     /**

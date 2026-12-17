@@ -15,8 +15,8 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import static dev.onionall.brawler.crawl.RuntimeDescriptor.number;
-import static dev.onionall.brawler.crawl.RuntimeDescriptor.text;
+import static dev.onionall.brawler.admission.runtime.RuntimeDescriptor.number;
+import static dev.onionall.brawler.admission.runtime.RuntimeDescriptor.text;
 
 /**
  * <b>Ограниченный аутентифицированный RPC-клиент Frontier.</b>

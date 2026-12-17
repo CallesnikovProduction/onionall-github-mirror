@@ -33,7 +33,7 @@ object ArchiveForumExtractor {
         if (try { UUID.fromString(snapshotId).toString() != snapshotId } catch (_: Exception) { true }) {
             throw IOException("Invalid archive snapshot identifier")
         }
-        val capture = ForumExtractor.capture(url, html, includeRoots = true)
+        val capture = archiveProjection { ForumExtractor.capture(url, html, includeRoots = true) }
         val baseline = capture.result
         if (baseline["extraction_status"] == "FAILED") return baseline + mapOf("schema_version" to 1,
             "snapshot_id" to snapshotId, "body_markdown" to null, "thread_id" to null, "forum" to null,
