@@ -1,11 +1,11 @@
-package dev.onionall.brawler.runtime;
+package dev.onionall.brawler.admission.runtime;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import static dev.onionall.brawler.runtime.RuntimeDescriptor.*;
+import static dev.onionall.brawler.admission.runtime.RuntimeDescriptor.*;
 
 /**
  * <b>Построение конфигурации ограниченного Tor-обхода.</b>

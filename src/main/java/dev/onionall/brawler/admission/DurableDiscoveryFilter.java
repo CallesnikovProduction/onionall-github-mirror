@@ -75,7 +75,7 @@ public final class DurableDiscoveryFilter extends ParseFilter {
         policy = new dev.onionall.brawler.tor.TorPolicy(conf);
         threadSeed = conf.get("research.thread.seed") instanceof String value ? value : null;
         try {
-            pageBudgetMillis = dev.onionall.brawler.runtime.RuntimeDescriptor.number(
+            pageBudgetMillis = dev.onionall.brawler.admission.runtime.RuntimeDescriptor.number(
                 conf, "discovery.admission.timeout.ms", 30000, 30000);
         } catch (IOException invalid) {
             throw new IllegalArgumentException("Invalid discovery admission budget");

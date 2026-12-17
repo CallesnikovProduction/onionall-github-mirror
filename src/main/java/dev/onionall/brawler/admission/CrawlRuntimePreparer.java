@@ -1,14 +1,14 @@
 package dev.onionall.brawler.admission;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.onionall.brawler.runtime.WorkerConfiguration;
+import dev.onionall.brawler.admission.runtime.WorkerConfiguration;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static dev.onionall.brawler.runtime.RuntimeDescriptor.text;
+import static dev.onionall.brawler.admission.runtime.RuntimeDescriptor.text;
 
 /**
  * <b>Подготовка файлов и classpath-ресурсов задания.</b>

@@ -1,6 +1,6 @@
 package dev.onionall.brawler.crawl;
 
-import dev.onionall.brawler.runtime.WorkerConfiguration;
+import dev.onionall.brawler.admission.runtime.WorkerConfiguration;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;

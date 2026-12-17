@@ -7,7 +7,7 @@ import java.util.Map;
 /**
  * <b>Загрузка и валидация конфигурации среды выполнения crawler.</b>
  *
- * <p>Совместимый вход в {@link dev.onionall.brawler.runtime.RuntimeDescriptor}.
+ * <p>Совместимый вход в {@link dev.onionall.brawler.admission.runtime.RuntimeDescriptor}.
  * Предоставляет методы для чтения JSON-дескриптора
  * и извлечения строковых и числовых параметров с проверкой
  * их типов, допустимых значений и ограничений.
@@ -31,7 +31,7 @@ public final class RuntimeDescriptor {
      *                     или некорректном формате JSON
      */
     public static Map<String, Object> descriptor(Path file) throws IOException {
-        return dev.onionall.brawler.runtime.RuntimeDescriptor.descriptor(file);
+        return dev.onionall.brawler.admission.runtime.RuntimeDescriptor.descriptor(file);
     }
 
     /**
@@ -46,7 +46,7 @@ public final class RuntimeDescriptor {
      * @throws IOException если параметр отсутствует или некорректен
      */
     public static String text(Map<String, Object> value, String key) throws IOException {
-        return dev.onionall.brawler.runtime.RuntimeDescriptor.text(value, key);
+        return dev.onionall.brawler.admission.runtime.RuntimeDescriptor.text(value, key);
     }
 
     /**
@@ -64,6 +64,6 @@ public final class RuntimeDescriptor {
      * @throws IOException если значение некорректно или вне диапазона
      */
     public static int number(Map<String, Object> value, String key, int fallback, int max) throws IOException {
-        return dev.onionall.brawler.runtime.RuntimeDescriptor.number(value, key, fallback, max);
+        return dev.onionall.brawler.admission.runtime.RuntimeDescriptor.number(value, key, fallback, max);
     }
 }

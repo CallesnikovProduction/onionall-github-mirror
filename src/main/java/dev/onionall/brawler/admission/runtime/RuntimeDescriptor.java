@@ -1,4 +1,4 @@
-package dev.onionall.brawler.runtime;
+package dev.onionall.brawler.admission.runtime;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;

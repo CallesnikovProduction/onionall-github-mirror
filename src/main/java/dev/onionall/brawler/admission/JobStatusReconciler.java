@@ -1,6 +1,6 @@
 package dev.onionall.brawler.admission;
 
-import dev.onionall.brawler.runtime.RuntimeDescriptor;
+import dev.onionall.brawler.admission.runtime.RuntimeDescriptor;
 import dev.onionall.brawler.archive.ArchiveStore;
 import java.io.IOException;
 import java.time.Instant;

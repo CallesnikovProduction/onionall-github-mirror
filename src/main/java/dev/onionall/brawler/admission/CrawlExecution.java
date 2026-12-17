@@ -12,7 +12,7 @@ import java.util.*;
 import static dev.onionall.brawler.admission.AdmissionClient.fromRuntimeWithCapabilityFile;
 import static dev.onionall.brawler.admission.FrontierCapability.token;
 import static dev.onionall.brawler.admission.CrawlRuntimePreparer.write;
-import static dev.onionall.brawler.runtime.RuntimeDescriptor.*;
+import static dev.onionall.brawler.admission.runtime.RuntimeDescriptor.*;
 
 /**
  * <b>Координатор локального запуска и наблюдения обхода.</b>
