@@ -1,0 +1,12 @@
+# In a disposable checkout already compiled by both POMs. Point COV at a fresh directory
+# containing only the two verified artifacts below. JAVA_HOME=JDK25,
+# URLFRONTIER_BASE_JAR=pinned service JAR; M2=prepared Maven cache.
+# JaCoCo 0.8.14 from Maven Central (SHA-256):
+# 3fb76eea65f81bd9415202bab34b6571728841dff1ab8e6bbe81adc2e299face  org.jacoco.agent-0.8.14-runtime.jar
+# 811c7f8c6b358c5d68a8973cfa867f6892be7a671b697a4b13c4b447e6daf75c  org.jacoco.cli-0.8.14-nodeps.jar
+test ! -e "$COV/base.exec" || exit 2
+status=0
+JAVA_TOOL_OPTIONS="-javaagent:$COV/org.jacoco.agent-0.8.14-runtime.jar=destfile=$COV/base.exec,includes=dev.onionall.*:org.apache.stormcrawler.urlfrontier.*:crawlercommons.urlfrontier.service.*" python3 -B scripts/runners/verify.py --offline --maven "$(command -v mvn)" --maven-repository "$M2" || status=$?
+echo "Actual verification exit code: $status"
+java -jar "$COV/org.jacoco.cli-0.8.14-nodeps.jar" report "$COV/base.exec" --classfiles target/classes --sourcefiles src/main/java --sourcefiles src/main/kotlin --classfiles frontier-server/target/classes --sourcefiles frontier-server/src/main/java --xml "$COV/base.xml" --csv "$COV/base.csv" || exit 1
+exit "$status"
