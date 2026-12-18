@@ -135,10 +135,11 @@ public final class GraphRepository {
      * <b>Читает bounded historical directed edges одного job.</b>
      *
      * <p>Сохраняет rejected/foreign targets; target_page разрешается внутри job.
+     * Признак {@code truncated} определяется одной дополнительной строкой.
      *
      * @param jobId UUID плана
      * @param limit максимум 1..100 связей
-     * @return {@code job_id}, {@code links} и {@code limit}
+     * @return {@code job_id}, {@code links}, {@code limit} и {@code truncated}
      * @throws IOException при invalid input или ошибке чтения
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
@@ -150,14 +151,16 @@ public final class GraphRepository {
         bound(limit);
         plans.plan(jobId);
         try {
-            return Map.of(
-                    "job_id", jobId, "links",
-                    readLinks(
-                            " WHERE p.job_id=? ORDER BY CAST(l.discovered_at AS TIMESTAMP(9) WITH TIME ZONE),l.snapshot_id,l.ordinal LIMIT ?",
-                            jobId,
-                            limit
-                    ),
-                    "limit", limit);
+            var result = readLinks(
+                    " WHERE p.job_id=? ORDER BY CAST(l.discovered_at AS TIMESTAMP(9) WITH TIME ZONE),l.snapshot_id,l.ordinal LIMIT ?",
+                    jobId,
+                    limit + 1
+            );
+            boolean truncated = result.size() > limit;
+            if (truncated) {
+                result.removeLast();
+            }
+            return Map.of("job_id", jobId, "links", result, "limit", limit, "truncated", truncated);
         } catch (SQLException e) {
             throw failure(e);
         }

@@ -236,7 +236,8 @@ public final class ArchiveQueryService {
      * не участвуют. SQL-фильтры применяются до LIMIT.
      *
      * <p>LIMIT ограничивает размер ответа, но не стоимость сканирования
-     * каталога. Метод не обращается к внешнему search provider.
+     * каталога. {@code truncated} означает наличие других совпадений в
+     * согласованной локальной выборке, а не полноту сайта.
      *
      * @param query непустая поисковая подстрока
      * @param jobId идентификатор задания либо null
@@ -283,17 +284,24 @@ public final class ArchiveQueryService {
                 throw new IOException("Require a valid onion host filter");
             }
         }
-        List<Map<String, Object>> result = new ArrayList<>(snapshots.search(query, jobId, host, limit));
-        result.addAll(documents.search(query, jobId, host, limit));
+        // Each source is ordered by the same keys as the merged catalog view.
+        // One lookahead per source proves truncation without counting the catalog.
+        int fetchLimit = limit + 1;
+        List<Map<String, Object>> result = new ArrayList<>(snapshots.search(query, jobId, host, fetchLimit));
+        result.addAll(documents.search(query, jobId, host, fetchLimit));
         result.sort(Comparator.<Map<String, Object>, java.time.Instant>comparing(
             row -> java.time.Instant.parse((String) row.get("recorded_at"))).reversed()
             .thenComparing(row -> (String) row.get("page_id")));
-        if (result.size() > limit) { result.subList(limit, result.size()).clear(); }
+        boolean truncated = result.size() > limit;
+        if (truncated) {
+            result.subList(limit, result.size()).clear();
+        }
         return Map.of(
                 "query", query,
                 "results", result,
                 "limit", limit,
-                "provider", "local-archive"
+                "provider", "local-archive",
+                "truncated", truncated
         );
     }
 
@@ -305,6 +313,8 @@ public final class ArchiveQueryService {
      * <p>Удерживает общий catalog_guard на протяжении всех component reads.
      * Сотрудничающие Archive writers не могут изменить rows между job/pages/links;
      * прямые SQL writers, обходящие guard, не входят в поддерживаемую модель.
+     * В {@code truncated} и признаках отдельных разделов отражается только
+     * усечение читаемых метаданных; полнота сайта не определяется.
      *
      * @param jobId идентификатор задания
      * @param limit максимальный размер результата
@@ -317,13 +327,25 @@ public final class ArchiveQueryService {
             String jobId,
             int limit
     ) throws IOException {
-        return context.consistentRead(() -> Map.of(
-                "job", jobInternal(jobId),
-                "pages", snapshots.pages(jobId, limit).get("pages"),
-                "links", graph.links(jobId, limit).get("links"),
-                "documents", documents.list(jobId, limit),
-                "limit", limit
-        ));
+        return context.consistentRead(() -> {
+            var job = jobInternal(jobId);
+            var pages = snapshots.pages(jobId, limit);
+            var links = graph.links(jobId, limit);
+            var documentWindow = documents.listWindow(jobId, limit);
+            boolean pagesTruncated = Boolean.TRUE.equals(pages.get("truncated"));
+            boolean linksTruncated = Boolean.TRUE.equals(links.get("truncated"));
+            return Map.of(
+                    "job", job,
+                    "pages", pages.get("pages"),
+                    "links", links.get("links"),
+                    "documents", documentWindow.rows(),
+                    "limit", limit,
+                    "pages_truncated", pagesTruncated,
+                    "links_truncated", linksTruncated,
+                    "documents_truncated", documentWindow.truncated(),
+                    "truncated", pagesTruncated || linksTruncated || documentWindow.truncated()
+            );
+        });
     }
 
 }

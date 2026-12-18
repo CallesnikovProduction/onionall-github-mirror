@@ -444,13 +444,13 @@ public final class SnapshotRepository {
      * @param query проверенная literal substring
      * @param jobId проверенный job filter либо null
      * @param host проверенный lowercase onion hostname либо null
-     * @param limit проверенный максимум 1..100
+     * @param fetchLimit число читаемых совпадений, включая запасную строку (до 101)
      * @return detached metadata без JDBC-ресурсов
      * @throws IOException при JDBC failure
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    List<Map<String, Object>> search(String query, String jobId, String host, int limit) throws IOException {
+    List<Map<String, Object>> search(String query, String jobId, String host, int fetchLimit) throws IOException {
         List<Map<String, Object>> result = new ArrayList<>();
         // Cast legacy variable-precision Instant strings at read time; no data migration.
         try (PreparedStatement statement = context.connection().prepareStatement(
@@ -472,7 +472,7 @@ public final class SnapshotRepository {
                 statement.setString(index++, "http://" + host + "/");
                 statement.setString(index++, "https://" + host + "/");
             }
-            statement.setInt(index, limit);
+            statement.setInt(index, fetchLimit);
             try (ResultSet rs = statement.executeQuery()) {
                 while (rs.next()) {
                     result.add(snapshotRow(rs));
@@ -487,11 +487,12 @@ public final class SnapshotRepository {
     /**
      * <b>Читает bounded список последних snapshots.</b>
      *
-     * <p>Не открывает HTML и не запрашивает Frontier.
+     * <p>Не открывает HTML и не запрашивает Frontier. Запасная строка
+     * отличает ровно заполненный список от усечённого.
      *
      * @param jobId идентификатор задания
      * @param limit максимальный размер результата
-     * @return карта списка страниц
+     * @return список страниц и признак {@code truncated} для этого чтения
      * @throws IOException при ошибке операции или нарушении контракта
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
@@ -511,13 +512,15 @@ public final class SnapshotRepository {
             if (jobId != null) {
                 query.setString(index++, jobId);
             }
-            query.setInt(index, limit);
+            query.setInt(index, limit + 1);
+            boolean truncated;
             try (ResultSet rows = query.executeQuery()) {
-                while (rows.next()) {
+                while (result.size() < limit && rows.next()) {
                     result.add(snapshotRow(rows));
                 }
+                truncated = result.size() == limit && rows.next();
             }
-            return Map.of("pages", result, "limit", limit);
+            return Map.of("pages", result, "limit", limit, "truncated", truncated);
         } catch (SQLException e) {
             throw failure(e);
         }

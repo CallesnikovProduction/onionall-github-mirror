@@ -129,6 +129,9 @@ internal object LocalResearchSearch {
     /**
      * **Поиск соответствий заданным условиям.**
      *
+     * Сохраняет неопределённость, если ограничение каталога может скрыть
+     * подходящие записи. Достижение размера страницы само по себе не есть усечение.
+     *
      * @param query поисковый запрос
      * @param limit предельное количество элементов
      * @param retrieve функция чтения
@@ -144,7 +147,8 @@ internal object LocalResearchSearch {
         val request = releaseQuery(query)
         if (request == null) {
             val result = retrieve(query, limit)
-            return result + metadata(rows(result).size == limit)
+            val mayBeTruncated = result["truncated"] as? Boolean ?: (rows(result).size == limit)
+            return result + metadata(mayBeTruncated)
         }
 
         require(limit in 1..MAX_CANDIDATES) { "Search limit must be between 1 and 100" }
@@ -160,13 +164,22 @@ internal object LocalResearchSearch {
                 "topic_evidence" to "title"
             ))
         }
-        return result + metadata(candidates.size == MAX_CANDIDATES || matches.size > limit) + mapOf(
+        val candidateMayBeTruncated = result["truncated"] as? Boolean ?: (candidates.size == MAX_CANDIDATES)
+        val knownOmissions = matches.size > limit
+        return result + metadata(candidateMayBeTruncated || knownOmissions) + mapOf(
             "query" to query,
             "limit" to limit,
             "results" to ranked,
             "search_mode" to "jvm-release",
             "candidate_limit" to MAX_CANDIDATES,
-            "examined_candidates" to candidates.size
+            "examined_candidates" to candidates.size,
+            "candidate_may_be_truncated" to candidateMayBeTruncated,
+            // A missing part of the input may or may not contain qualified rows.
+            "truncated" to when {
+                knownOmissions -> true
+                candidateMayBeTruncated -> null
+                else -> false
+            }
         )
     }
 

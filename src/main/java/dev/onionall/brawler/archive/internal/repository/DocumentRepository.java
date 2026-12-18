@@ -243,16 +243,47 @@ public final class DocumentRepository {
      * @author GPT-6.3 Astra
      */
     public List<Map<String, Object>> list(String jobId, int limit) throws IOException {
+        return listWindow(jobId, limit).rows();
+    }
+
+    /**
+     * <b>Читает ограниченную выборку документов с признаком усечения.</b>
+     *
+     * <p>Проверяет только одну дополнительную строку без загрузки её метаданных
+     * или исходных байтов. Не определяет полноту сайта либо будущего чтения.
+     *
+     * @param jobId UUID плана
+     * @param limit максимальное число возвращаемых документов, от 1 до 100
+     * @return строки в порядке каталога и признак наличия оставшихся записей
+     * @throws IOException при неверных параметрах или ошибке чтения каталога
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    DocumentWindow listWindow(String jobId, int limit) throws IOException {
         bound(limit);
         plans.plan(jobId);
         var result = new ArrayList<Map<String, Object>>();
         try (var query = context.connection().prepareStatement(LATEST + " WHERE p.job_id=? ORDER BY CAST(s.recorded_at AS TIMESTAMP(9) WITH TIME ZONE),p.id LIMIT ?")) {
             query.setString(1, jobId);
-            query.setInt(2, limit);
-            try (var rows = query.executeQuery()) { while (rows.next()) { result.add(documentRow(rows, false)); } }
-            return result;
+            query.setInt(2, limit + 1);
+            try (var rows = query.executeQuery()) {
+                while (result.size() < limit && rows.next()) {
+                    result.add(documentRow(rows, false));
+                }
+                return new DocumentWindow(result, result.size() == limit && rows.next());
+            }
         } catch (SQLException error) { throw failure(error); }
     }
+
+    /**
+     * <b>Метаданные и полнота ограниченного чтения каталога.</b>
+     *
+     * @param rows возвращаемая часть отсортированной выборки
+     * @param truncated остались ли строки за пределами результата
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    record DocumentWindow(List<Map<String, Object>> rows, boolean truncated) {}
 
     /**
      * <b>Проекция text evidence с проверенным source только при explicit read.</b>
@@ -301,13 +332,13 @@ public final class DocumentRepository {
      * @param query literal substring
      * @param jobId optional job filter
      * @param host optional normalized onion hostname
-     * @param limit bound 1..100, проверенный query service
+     * @param fetchLimit число читаемых совпадений, включая запасную строку (до 101)
      * @return metadata; source bytes здесь не открываются
      * @throws IOException при JDBC/integrity metadata failure
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    List<Map<String, Object>> search(String query, String jobId, String host, int limit) throws IOException {
+    List<Map<String, Object>> search(String query, String jobId, String host, int fetchLimit) throws IOException {
         var result = new ArrayList<Map<String, Object>>();
         try (var statement = context.connection().prepareStatement(LATEST +
                 " WHERE (LOCATE(LOWER(?),LOWER(s.title))>0 OR LOCATE(LOWER(?),LOWER(s.extracted_text))>0 OR LOCATE(LOWER(?),LOWER(p.canonical_url))>0)" +
@@ -321,7 +352,7 @@ public final class DocumentRepository {
             if (jobId != null) { statement.setString(index++, jobId); }
             if (host != null) { statement.setString(index++, "http://" + host + "/");
             statement.setString(index++, "https://" + host + "/"); }
-            statement.setInt(index, limit);
+            statement.setInt(index, fetchLimit);
             try (var rows = statement.executeQuery()) { while (rows.next()) { result.add(documentRow(rows, false)); } }
             return result;
         } catch (SQLException error) { throw failure(error); }
