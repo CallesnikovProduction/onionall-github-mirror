@@ -607,8 +607,10 @@ class ResearchCommands @JvmOverloads constructor(
             }
             val b = parent.backend
             val status = b.status(id, runtime, token)
-            val pages = rows(b.pages(id), "pages")
-            val links = rows(b.links(id), "links")
+            val pageWindow = b.pages(id)
+            val linkWindow = b.links(id)
+            val pages = rows(pageWindow, "pages")
+            val links = rows(linkWindow, "links")
             val files = links.filter { it["disposition"] == "METADATA_ONLY" }
             val counts = status["counts"] as? Map<*, *>
             b.print(
@@ -631,8 +633,8 @@ class ResearchCommands @JvmOverloads constructor(
                             "retry_attempts" to null,
                             "fetch_duration_ms" to null),
                     "read_limit" to 100,
-                    "pages_may_be_truncated" to (pages.size == 100),
-                    "links_may_be_truncated" to (links.size == 100),
+                    "pages_may_be_truncated" to mayBeTruncated(pageWindow, pages.size),
+                    "links_may_be_truncated" to mayBeTruncated(linkWindow, links.size),
                     "binary_downloads" to 0))
             return if (runtime != null && status["authoritative_readback_current"] != true) 6 else 0
         }
@@ -692,9 +694,11 @@ class ResearchCommands @JvmOverloads constructor(
                         "may_be_truncated" to result["links_may_be_truncated"]))
                 return 0
             }
-            val links = rows(parent.backend.links(id), "links")
+            val linkWindow = parent.backend.links(id)
+            val links = rows(linkWindow, "links")
             parent.backend.print(
-                mapOf("research_id" to id, "links" to links, "limit" to 100, "may_be_truncated" to (links.size == 100)))
+                mapOf("research_id" to id, "links" to links, "limit" to 100,
+                    "may_be_truncated" to mayBeTruncated(linkWindow, links.size)))
             return 0
         }
     }
@@ -754,13 +758,14 @@ class ResearchCommands @JvmOverloads constructor(
                         "downloads_implemented" to false))
                 return 0
             }
-            val links = rows(parent.backend.links(id), "links")
+            val linkWindow = parent.backend.links(id)
+            val links = rows(linkWindow, "links")
             parent.backend.print(
                 mapOf(
                     "research_id" to id,
                     "file_candidates" to links.filter { it["disposition"] == "METADATA_ONLY" },
                     "source_link_limit" to 100,
-                    "may_be_truncated" to (links.size == 100),
+                    "may_be_truncated" to mayBeTruncated(linkWindow, links.size),
                     "binary_downloads" to 0))
             return 0
         }
@@ -1119,6 +1124,21 @@ class ResearchCommands @JvmOverloads constructor(
      * @author GPT-6.3 Astra
      */
     companion object {
+
+        /**
+         * **Сохраняет признак усечения от архива вместо проверки размера массива.**
+         *
+         * Без метаданных старого адаптера сохраняет консервативную оценку.
+         * Не заявляет полноту сайта или отдельной выборки по отфильтрованным ссылкам.
+         *
+         * @param window исходный ответ локального архива
+         * @param rowCount число строк до фильтрации
+         * @return могут ли отсутствовать строки исходной выборки
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private fun mayBeTruncated(window: Map<String, Any?>, rowCount: Int): Boolean =
+            window["truncated"] as? Boolean ?: (rowCount == 100)
 
         /**
          * **Прочитать список строк из поля документа с ожидаемой структурой.**
