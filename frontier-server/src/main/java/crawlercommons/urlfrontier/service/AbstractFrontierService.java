@@ -1145,9 +1145,13 @@ public abstract class AbstractFrontierService
     protected abstract AckMessage.Status putURLItem(URLItem value);
 
     /**
-     * <b>Освобождение принадлежащих экземпляру ресурсов.</b>
+     * <b>Прекращает приём и подтверждает остановку обоих executor.</b>
      *
-     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * <p>Graceful и принудительная фазы имеют по одному общему бюджету
+     * ожидания для двух пулов. Владельцы хранилища продолжают закрытие
+     * только после успешного возврата из этого метода.</p>
+     *
+     * @throws IOException если executor не завершился или ожидание прервано
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
@@ -1157,16 +1161,47 @@ public abstract class AbstractFrontierService
         writeExecutorService.shutdown();
         readExecutorService.shutdown();
         try {
-            if (!writeExecutorService.awaitTermination(500, TimeUnit.MILLISECONDS)) {
-                writeExecutorService.shutdownNow();
+            if (awaitExecutors()) return;
+            interruptExecutors();
+            if (!awaitExecutors()) {
+                throw new IOException("Frontier executor still active; owned resources left open");
             }
-            if (!readExecutorService.awaitTermination(500, TimeUnit.MILLISECONDS)) {
-                readExecutorService.shutdownNow();
+        } catch (InterruptedException interrupted) {
+            try {
+                interruptExecutors();
+            } finally {
+                Thread.currentThread().interrupt();
             }
-        } catch (InterruptedException e) {
-            writeExecutorService.shutdownNow();
-            readExecutorService.shutdownNow();
+            throw new IOException("Interrupted while waiting for Frontier executors", interrupted);
         }
+    }
+
+    /**
+     * <b>Ожидает остановки пулов в рамках одной ограниченной фазы.</b>
+     *
+     * @return true, только если оба пула остановились
+     * @throws InterruptedException при прерывании ожидающего потока
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private boolean awaitExecutors() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(500);
+        boolean writesStopped = writeExecutorService.isTerminated()
+                || writeExecutorService.awaitTermination(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+        boolean readsStopped = readExecutorService.isTerminated()
+                || readExecutorService.awaitTermination(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+        return writesStopped && readsStopped;
+    }
+
+    /**
+     * <b>Запрашивает прерывание оставшихся задач, не считая это их завершением.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private void interruptExecutors() {
+        if (!writeExecutorService.isTerminated()) writeExecutorService.shutdownNow();
+        if (!readExecutorService.isTerminated()) readExecutorService.shutdownNow();
     }
 
     /**

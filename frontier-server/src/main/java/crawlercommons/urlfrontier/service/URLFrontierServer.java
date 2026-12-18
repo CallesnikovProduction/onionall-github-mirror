@@ -8,7 +8,6 @@ import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import io.prometheus.client.exporter.HTTPServer;
 import io.prometheus.client.hotspot.DefaultExports;
-import java.io.Closeable;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.nio.file.Files;
@@ -149,7 +148,7 @@ public class URLFrontierServer implements Callable<Integer> {
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    private Server server;
+    private volatile Server server;
 
     /**
      * <b>Созданная реализация службы Frontier.</b>
@@ -358,7 +357,7 @@ public class URLFrontierServer implements Callable<Integer> {
      * <p>Сначала запрещает gRPC-вызовы. Если транспорт не подтвердил остановку,
      * не закрывает хранилище под возможным выполняющимся вызовом. Метрики
      * закрываются независимо. Ошибки освобождения дополняют исходную причину,
-     * а не заменяют её. Штатный путь через {@link #stop()} не меняется.</p>
+     * а не заменяют её. Штатное завершение выполняется отдельно через {@link #stop()}.</p>
      *
      * @param startupFailure исходный сбой запуска
      * @param listenerStarted подтверждение, что запуск gRPC уже завершился успешно
@@ -433,42 +432,64 @@ public class URLFrontierServer implements Callable<Integer> {
     /**
      * <b>Останавливает серверные компоненты URLFrontier.</b>
      *
-     * <p>Инициирует завершение gRPC-сервера,
-     * закрывает службу Frontier при поддержке Closeable
-     * и останавливает сервер метрик Prometheus.</p>
-     *
-     * <p>Текущая реализация не ожидает явно завершения
-     * всех активных RPC-вызовов перед закрытием службы.
-     * Этот аспект требует отдельной проверки.</p>
+     * <p>Останавливает транспорт раньше backend. Если транспорт не подтвердил
+     * остановку либо backend не подтвердил завершение задач, сохраняет ссылку
+     * для повторного stop и сообщает об ошибке. Метрики закрываются независимо.</p>
      *
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    public void stop() {
-        if (server != null) {
-            // TODO(lifecycle): После запрета новых RPC-вызовов
-            //  дождаться завершения активных запросов до закрытия
-            //  службы и RocksDB. Предусмотреть ограниченное время
-            //  ожидания, принудительную остановку и корректную
-            //  обработку прерывания потока.
-            //  Проверить отдельным тестом завершение сервера
-            //  при незавершённой операции Admission.
-            LOG.info("Shutting down URLFrontierServer on port {}", server.getPort());
-            server.shutdown();
-        }
-        // terminate the service if possible
-        if (service != null && Closeable.class.isAssignableFrom(service.getClass())) {
-            LOG.info("Shutting down service {}", service.getClass().getSimpleName());
-            try {
+    public synchronized void stop() {
+        try {
+            if (!terminateTransport(server)) {
+                LOG.error("Frontier listener shutdown unconfirmed; backend left open");
+                return;
+            }
+            server = null;
+            if (service != null) {
+                LOG.info("Shutting down service {}", service.getClass().getSimpleName());
                 service.close();
-            } catch (IOException e) {
-                LOG.error("Error when closing service: ", e);
+                service = null;
+            }
+        } catch (IOException | RuntimeException failure) {
+            LOG.error("Frontier shutdown incomplete", failure);
+        } finally {
+            if (prometheus != null) {
+                try {
+                    prometheus.close();
+                    prometheus = null;
+                } catch (RuntimeException failure) {
+                    LOG.error("Frontier metrics shutdown incomplete", failure);
+                }
             }
         }
+    }
 
-        if (prometheus != null) {
-            LOG.info("Shutting down Prometheus server on port {}", prometheus.getPort());
-            prometheus.close();
+    /**
+     * <b>Подтверждает прекращение работы gRPC до закрытия хранилища.</b>
+     *
+     * <p>Даёт до пяти секунд на штатное и до пяти на принудительное завершение.
+     * Запрос прерывания не подтверждает прекращение работы обработчика.</p>
+     *
+     * @param transport принадлежащий серверу listener либо null
+     * @return true, если транспорт отсутствует или остановился
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private boolean terminateTransport(Server transport) {
+        if (transport == null || transport.isTerminated()) return true;
+        try {
+            if (!transport.isShutdown()) transport.shutdown();
+            if (transport.awaitTermination(5, TimeUnit.SECONDS)) return true;
+            transport.shutdownNow();
+            return transport.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            try {
+                transport.shutdownNow();
+            } finally {
+                Thread.currentThread().interrupt();
+            }
+            return false;
         }
     }
 
@@ -483,8 +504,9 @@ public class URLFrontierServer implements Callable<Integer> {
      * @author GPT-6.3 Astra
      */
     private void blockUntilShutdown() throws InterruptedException {
-        if (server != null) {
-            server.awaitTermination();
+        Server active = server;
+        if (active != null) {
+            active.awaitTermination();
         }
     }
 
