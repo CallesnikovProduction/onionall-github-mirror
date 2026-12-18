@@ -542,6 +542,23 @@ public final class SnapshotRepository {
     }
 
     /**
+     * <b>Проверяет запрошенный HTML-снимок именно этой страницы.</b>
+     *
+     * <p>Не подменяет версию текущей и не обновляет указатель latest.
+     *
+     * @param pageId UUID страницы
+     * @param snapshotId UUID сохранённой версии
+     * @return проекция выбранной версии с проверенной целостностью blob
+     * @throws IOException если снимок не принадлежит странице или не верифицируется
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    public Map<String, Object> page(String pageId, String snapshotId) throws IOException {
+        identifier(snapshotId);
+        return verifiedPage(pageId, snapshotId);
+    }
+
+    /**
      * <b>Страница с проверенными байтами архивной версии.</b>
      *
      * @param pageId идентификатор страницы или документа
@@ -581,24 +598,7 @@ public final class SnapshotRepository {
                 }
                 Map<String, Object> result = snapshotRow(rs);
                 result.put("text", rs.getString("extracted_text"));
-                List<Map<String, Object>> history = new ArrayList<>();
-                try (PreparedStatement versions = context.connection().prepareStatement(
-                        "SELECT id,content_hash,recorded_at FROM snapshots WHERE page_id=? ORDER BY CAST(recorded_at AS TIMESTAMP(9) WITH TIME ZONE),id"
-                )) {
-                    versions.setString(1, pageId);
-                    try (ResultSet rows = versions.executeQuery()) {
-                        while (rows.next()) {
-                            history.add(
-                                    Map.of(
-                                            "snapshot_id", rows.getString(1),
-                                            "content_hash", rows.getString(2),
-                                            "recorded_at", rows.getString(3)
-                                    )
-                            );
-                        }
-                    }
-                }
-                result.put("history", history);
+                RevisionHistory.appendPreview(context.connection(), RevisionHistory.Source.HTML, pageId, result);
                 result.put("links", graph.readLinks(" WHERE l.snapshot_id=? ORDER BY l.ordinal LIMIT 100",
                     (String) result.get("snapshot_id"), 100));
                 return result;

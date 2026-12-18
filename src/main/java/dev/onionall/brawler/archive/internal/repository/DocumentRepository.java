@@ -206,9 +206,31 @@ public final class DocumentRepository {
      * @author GPT-6.3 Astra
      */
     public Map<String, Object> find(String id) throws IOException {
+        return find(id, null);
+    }
+
+    /**
+     * <b>Читает указанную сохранённую text version с проверкой байтов.</b>
+     *
+     * <p>Выбор UUID версии требует совпадения владельца. Отсутствующий снимок
+     * не заменяется latest; запрос без UUID версии использует прежний указатель.
+     *
+     * @param id UUID документа
+     * @param snapshotId UUID запрошенной версии либо null для текущей
+     * @return проверенная проекция либо null для отсутствующей записи
+     * @throws IOException при неверном UUID, ошибке чтения или повреждении
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    public Map<String, Object> find(String id, String snapshotId) throws IOException {
         identifier(id);
-        try (var query = context.connection().prepareStatement(LATEST + " WHERE p.id=?")) {
+        if (snapshotId != null) identifier(snapshotId);
+        String select = snapshotId == null ? LATEST
+            : LATEST.replace("s.id=p.latest_version AND s.page_id=p.id", "s.page_id=p.id");
+        try (var query = context.connection().prepareStatement(
+                select + " WHERE p.id=?" + (snapshotId == null ? "" : " AND s.id=?"))) {
             query.setString(1, id);
+            if (snapshotId != null) query.setString(2, snapshotId);
             try (var rows = query.executeQuery()) { return rows.next() ? documentRow(rows, true) : null; }
         } catch (SQLException error) { throw failure(error); }
     }
@@ -314,14 +336,8 @@ public final class DocumentRepository {
                 blobs.read(rows.getString("content_hash"), rows.getInt("content_size")));
             value.putAll(decoded);
             value.put("links", ARCHIVE_STORE_JSON_SERIALIZER.readValue(rows.getString("links_json"), new TypeReference<List<Map<String, Object>>>() {}));
-            var history = new ArrayList<Map<String, Object>>();
-            try (var query = context.connection().prepareStatement("SELECT id,content_hash,document_format,recorded_at FROM archive_document_versions_v1 WHERE page_id=? ORDER BY CAST(recorded_at AS TIMESTAMP(9) WITH TIME ZONE),id")) {
-                query.setString(1, rows.getString("page_id"));
-                try (var versions = query.executeQuery()) {
-                    while (versions.next()) { history.add(Map.of("snapshot_id", versions.getString(1), "content_hash", versions.getString(2), "document_format", versions.getString(3), "recorded_at", versions.getString(4))); }
-                }
-            }
-            value.put("history", history);
+            RevisionHistory.appendPreview(context.connection(), RevisionHistory.Source.TEXT,
+                rows.getString("page_id"), value);
         }
         return value;
     }

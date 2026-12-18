@@ -954,8 +954,8 @@ public final class ArchiveCommands {
      * @author GPT-6.3 Astra
      */
     @Command(name = "page", mixinStandardHelpOptions = true, description = "Inspect archived page metadata.",
-        subcommands = { ShowPage.class })
-    public static final class Page implements Callable<Integer> {
+        subcommands = { ShowPage.class, ArchiveHistoryCommand.class })
+    public static final class Page implements Callable<Integer>, ArchiveHistoryCommand.Backend {
 
         /**
          * <b>Родительская команда.</b>
@@ -977,8 +977,27 @@ public final class ArchiveCommands {
          * @author GPT-6.3 Astra
          */
         public Integer call() throws IOException {
-            root.print(Map.of("commands", List.of("show")));
+            root.print(Map.of("commands", List.of("show", "history")));
             return 0;
+        }
+
+        /**
+         * <b>Передаёт чтение истории локальному архиву и печатает ответ.</b>
+         *
+         * <p>Не выбирает снимок, не исполняет архивное содержимое и не делает сетевых запросов.
+         *
+         * @param pageId идентификатор страницы или текстового документа
+         * @param after идентификатор предыдущей строки истории либо null
+         * @param limit размер порции либо null для архивного значения по умолчанию
+         * @throws IOException при неверных аргументах или отказе локального архива
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        @Override
+        public void printHistory(String pageId, String after, Integer limit) throws IOException {
+            try (var archive = store(root)) {
+                root.print(archive.pageHistory(pageId, after, limit));
+            }
         }
     }
 
@@ -1004,13 +1023,22 @@ public final class ArchiveCommands {
         Page parent;
 
         /**
-         * <b>Идентификатор задания.</b>
+         * <b>Идентификатор архивной страницы.</b>
          *
          * @author Stephan Kolesnikov
          * @author GPT-6.3 Astra
          */
         @Parameters(index = "0")
         String id;
+
+        /**
+         * <b>Точная версия, если не нужна текущая latest.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        @Option(names = "--snapshot", description = "Verified snapshot ID belonging to this page.")
+        String snapshotId;
 
         /**
          * <b>Читает метаданные страницы, provenance и историю snapshots.</b>
@@ -1024,7 +1052,7 @@ public final class ArchiveCommands {
          */
         public Integer call() throws Exception {
             try (var archive = store(parent.root)) {
-                parent.root.print(archive.page(id));
+                parent.root.print(archive.page(id, snapshotId));
             }
             return 0;
         }
