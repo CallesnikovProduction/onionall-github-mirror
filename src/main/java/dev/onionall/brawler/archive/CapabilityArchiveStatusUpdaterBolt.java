@@ -91,7 +91,10 @@ public final class CapabilityArchiveStatusUpdaterBolt extends CapabilityStatusUp
         } else {
             try {
                 Metadata observation = observationMetadata(status, metadata, tuple);
-                ArchiveStatusUpdaterBolt.recordOutcome(root, job, url, status, observation, nextFetch);
+                boolean cancelled = observation != metadata && "status".equals(tuple.getSourceStreamId())
+                    && tuple.getValueByField("metadata") instanceof Metadata original
+                    && ArchiveReceipt.isCancellation(original);
+                ArchiveStatusUpdaterBolt.recordOutcome(root, job, url, status, observation, nextFetch, cancelled);
             } catch (IOException e) {
                 throw new UncheckedIOException("Archive outcome commit failed", e);
             }

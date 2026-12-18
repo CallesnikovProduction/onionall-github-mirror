@@ -118,6 +118,8 @@ internal class ArchiveReceipt private constructor(
          * @author GPT-6.3 Astra
          */
         private const val FAILED = "archive.write.failed"
+        /** **Локальная метка явно обнаруженной отмены до записи.** */
+        private const val CANCELLED = "archive.write.cancelled"
         /**
          * **Шаблон идентификатора версии.**
          *
@@ -138,7 +140,7 @@ internal class ArchiveReceipt private constructor(
          * @author Stephan Kolesnikov
          * @author GPT-6.3 Astra
          */
-        private val keys = listOf(PAGE, DOCUMENT, FORMAT, SNAPSHOT, HASH, VERSION, COMMITTED, FAILED)
+        private val keys = listOf(PAGE, DOCUMENT, FORMAT, SNAPSHOT, HASH, VERSION, COMMITTED, FAILED, CANCELLED)
 
         /**
          * **Сбрасывает служебные поля до первой проверки нового ответа, в том числе при replay.**
@@ -164,6 +166,25 @@ internal class ArchiveReceipt private constructor(
             clear(metadata)
             metadata.setValue(FAILED, "true")
         }
+
+        /**
+         * **Фиксирует подтверждённую отмену до записи.**
+         * @param metadata локальные метаданные parser callback
+         */
+        @JvmStatic
+        fun cancelled(metadata: Metadata) {
+            failed(metadata)
+            metadata.setValue(CANCELLED, "true")
+        }
+
+        /**
+         * **Распознаёт однозначную отмену без подтверждения записи.**
+         * @param metadata исходные метаданные parser callback
+         * @return true при наличии явной метки отмены и отказа
+         */
+        @JvmStatic
+        fun isCancellation(metadata: Metadata): Boolean =
+            isFailure(metadata) && metadata.getValues(CANCELLED)?.singleOrNull() == "true"
 
         /**
          * **Проверка однозначной метки отказа записи.**
@@ -230,7 +251,7 @@ internal class ArchiveReceipt private constructor(
              * @author GPT-6.3 Astra
              */
             fun field(key: String) = requireNotNull(metadata.getValues(key)?.singleOrNull())
-            require(field(VERSION) == "1" && field(COMMITTED) == "true" && !metadata.containsKey(FAILED))
+            require(field(VERSION) == "1" && field(COMMITTED) == "true" && !metadata.containsKey(FAILED) && !metadata.containsKey(CANCELLED))
             val text = metadata.containsKey(DOCUMENT)
             require(text != metadata.containsKey(PAGE) && text == metadata.containsKey(FORMAT))
             return ArchiveReceipt(

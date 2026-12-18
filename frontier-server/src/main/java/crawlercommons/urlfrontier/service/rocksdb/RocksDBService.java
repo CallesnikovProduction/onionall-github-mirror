@@ -115,6 +115,8 @@ public class RocksDBService extends AbstractFrontierService {
      * @author GPT-6.3 Astra
      */
     private volatile boolean admissionStopping;
+    /** Не сохранять недостоверные счётчики; доступ под admissionLock. */
+    private boolean admissionProjectionRecoveryRequired;
     /**
      * <b>Флаг завершённого освобождения ресурсов; доступ только под admissionLock.</b>
      *
@@ -587,6 +589,18 @@ public class RocksDBService extends AbstractFrontierService {
         ((QueueMetadata)getQueues().computeIfAbsent(q,k->new QueueMetadata())).incrementActive();
     }
     /**
+     * <b>Останавливает допуск и выдачу до повторного открытия базы.</b>
+     *
+     * <p>Вызывается под admissionLock после подтверждённой записи без публикации
+     * проекции. Не отменяет запись и не очищает выданные удержания.</p>
+     */
+    void blockStaleAdmissionProjection() {
+        admissionProjectionRecoveryRequired = true;
+        admissionStopping = true;
+        LOG.error("Admission commit persisted without queue projection; issuance disabled until reopen");
+    }
+
+    /**
      * <b>Проверка существования задания.</b>
      *
      * @param id идентификатор
@@ -770,7 +784,7 @@ public class RocksDBService extends AbstractFrontierService {
 
             // Сохраняем вспомогательные счётчики перед освобождением дескрипторов.
             try {
-                queueRecovery.writeQueueInfos();
+                if (!admissionProjectionRecoveryRequired) queueRecovery.writeQueueInfos();
             } catch (Exception e) {
                 LOG.error("writeQueueInfos ", e);
                 rocksDB.destroyColumnFamilyHandle(columnFamilyHandleList.get(2));

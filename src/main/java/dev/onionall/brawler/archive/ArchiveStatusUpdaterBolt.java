@@ -86,12 +86,30 @@ public final class ArchiveStatusUpdaterBolt extends StatusUpdaterBolt {
         Metadata metadata,
         Optional<Date> nextFetch
     ) throws IOException {
+        recordOutcome(root, job, url, status, metadata, nextFetch, false);
+    }
+
+    /**
+     * <b>Сохраняет наблюдение, не подменяя статус scheduler.</b>
+     * @param root корень архива
+     * @param job идентификатор задания
+     * @param url адрес документа
+     * @param status статус scheduler
+     * @param metadata локальная проекция события
+     * @param nextFetch известная дата следующей попытки
+     * @param archiveCancelled подтверждённая отмена в parser callback
+     * @throws IOException при отказе каталога
+     */
+    static void recordOutcome(Path root, String job, String url, Status status, Metadata metadata,
+                              Optional<Date> nextFetch, boolean archiveCancelled) throws IOException {
         if (status != Status.FETCH_ERROR && status != Status.ERROR && status != Status.REDIRECTION) {
             return;
         }
         String cause = metadata.getFirstValue("error.cause");
         String category =
-                status == Status.REDIRECTION
+                status == Status.ERROR && archiveCancelled
+                    ? "ARCHIVE_CANCELLED"
+                    : status == Status.REDIRECTION
                         ? "REDIRECTION"
                         : "robots.txt".equals(cause)
                             ? "ROBOTS_DENIED"

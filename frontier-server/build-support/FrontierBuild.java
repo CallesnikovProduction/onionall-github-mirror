@@ -132,7 +132,7 @@ public class FrontierBuild {
         for (String name : List.of("AdmissionConformance", "AdmissionMigrationConformance",
                 "AdmissionShutdownConformance", "AdmissionRpcConformance",
                 "RecoveryCountersConformance", "AdmissionStateConformance",
-                "AdmissionAmbiguousRpcConformance")) {
+                "AdmissionAmbiguousRpcConformance", "AdmissionProjectionRegression")) {
             List<String> command = new ArrayList<>(List.of(jdk("java"), "--enable-native-access=ALL-UNNAMED", "-cp", cp,
                     "crawlercommons.urlfrontier.service.rocksdb." + name, evidence.resolve(name).toString()));
             if (name.equals("AdmissionMigrationConformance")) command.add(baseline(module).toString());

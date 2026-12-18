@@ -163,6 +163,10 @@ public final class ArchiveParseFilter extends ParseFilter {
         }
         Metadata md = Objects.requireNonNull(parse.get(url), "Missing parent").getMetadata();
         ArchiveReceipt.clear(md);
+        if (Thread.currentThread().isInterrupted()) {
+            ArchiveReceipt.cancelled(md);
+            throw new IllegalStateException("Archive callback cancelled before write");
+        }
         try {
             String canonical = policy.normalize(url);
             int status = Integer.parseInt(Objects.requireNonNull(md.getFirstValue("fetch.statusCode"),

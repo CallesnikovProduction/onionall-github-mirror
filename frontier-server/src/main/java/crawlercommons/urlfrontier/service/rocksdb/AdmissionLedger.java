@@ -289,14 +289,28 @@ final class AdmissionLedger {
             .putMetadata("discovery.depth",StringList.newBuilder().addValues(Integer.toString(depth)).build())
             .putMetadata("discovery.source",StringList.newBuilder().addValues(source.isEmpty()?url:source).build())
             .putMetadata("discovery.at",StringList.newBuilder().addValues(r.get("discovered_at").getAsString()).build()).build();
-        try(WriteBatch b=new WriteBatch();WriteOptions w=new WriteOptions().setSync(true)){
-            owner.stageAdmission(info,b);put(b,r,"reservation",id,url);put(b,next,"session",id);
-            if(failBeforeCommit){failBeforeCommit=false;throw new RocksDBException("Injected precommit failure");}
-            if(beforeCommit!=null)beforeCommit.run();
-            db.write(w,b);
-            if(afterCommit!=null)afterCommit.run();
+        boolean committed = false;
+        boolean published = false;
+        try {
+            try (WriteBatch batch = new WriteBatch(); WriteOptions options = new WriteOptions().setSync(true)) {
+                owner.stageAdmission(info, batch);
+                put(batch, r, "reservation", id, url);
+                put(batch, next, "session", id);
+                if (failBeforeCommit) {
+                    failBeforeCommit = false;
+                    throw new RocksDBException("Injected precommit failure");
+                }
+                if (beforeCommit != null) beforeCommit.run();
+                db.write(options, batch);
+                committed = true;
+                if (afterCommit != null) afterCommit.run();
+            }
+            owner.publishAdmission(info);
+            published = true;
+            return r;
+        } finally {
+            if (committed && !published) owner.blockStaleAdmissionProjection();
         }
-        owner.publishAdmission(info);return r;
     }
     /**
      * <b>Проверка допустимости операции старого протокола.</b>

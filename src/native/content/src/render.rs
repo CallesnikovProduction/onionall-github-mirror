@@ -323,7 +323,7 @@ fn plain_fallback(nodes: &[Node<'_>], limit: usize) -> String {
     let mut out = Buffer::new(limit);
     for node in nodes {
         let value = match node.kind {
-            b't' | b'c' | b'p' => node.value,
+            b't' | b'j' | b'c' | b'p' => node.value,
             b'n' => "\n",
             _ => continue,
         };
@@ -629,6 +629,23 @@ mod tests {
         frame.extend_from_slice(&limit.to_le_bytes());
         frame.extend_from_slice(tokens);
         frame
+    }
+
+    #[test]
+    fn plain_fallback_keeps_escaped_image_alternatives_within_budget() {
+        let alt = "<🧅";
+        let mut tokens = vec![b'B', b'j'];
+        tokens.extend_from_slice(&(alt.len() as u32).to_le_bytes());
+        tokens.extend_from_slice(alt.as_bytes());
+        tokens.extend_from_slice(b"t\x01\0\0\0x\0");
+        let bounded = document(&markdown(6, &tokens)).unwrap();
+        assert_eq!(bounded[5], 1);
+        assert_eq!(std::str::from_utf8(&bounded[10..]).unwrap(), "&lt;🧅");
+
+        tokens.insert(1, b'f');
+        let forced = document(&markdown(64, &tokens)).unwrap();
+        assert_eq!(forced[5], 1);
+        assert_eq!(std::str::from_utf8(&forced[10..]).unwrap(), "&lt;🧅x");
     }
 
     #[test]
