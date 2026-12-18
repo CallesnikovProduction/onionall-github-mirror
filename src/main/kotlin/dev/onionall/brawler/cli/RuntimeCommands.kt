@@ -1,12 +1,11 @@
 package dev.onionall.brawler.cli
 
-import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
+import dev.onionall.brawler.admission.runtime.RuntimeDescriptorInput
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
@@ -435,17 +434,7 @@ class RuntimeCommands(
          * @author Stephan Kolesnikov
          * @author GPT-6.3 Astra
          */
-        private fun read(file: Path): MutableMap<String, Any?> {
-            if (!Files.isRegularFile(file, NOFOLLOW_LINKS))
-                throw IOException("Require regular runtime descriptor; start runtime first")
-            val bytes = Files.newInputStream(file, NOFOLLOW_LINKS).use { it.readNBytes(32769) }
-            if (bytes.size > 32768) throw IOException("Runtime descriptor exceeds 32 KiB")
-            return try {
-                json.readValue(bytes, object : TypeReference<MutableMap<String, Any?>>() {})
-            } catch (error: IOException) {
-                throw IOException("Invalid runtime descriptor JSON")
-            }
-        }
+        private fun read(file: Path): MutableMap<String, Any?> = RuntimeDescriptorInput.read(file)
 
         /**
          * **Проверить host и port SOCKS endpoint и сформировать его диагностическое представление.**

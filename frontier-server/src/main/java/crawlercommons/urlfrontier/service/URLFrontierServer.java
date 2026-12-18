@@ -8,8 +8,6 @@ import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import io.prometheus.client.exporter.HTTPServer;
 import io.prometheus.client.hotspot.DefaultExports;
-import java.io.Closeable;
-import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.nio.file.Files;
@@ -18,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -149,7 +148,7 @@ public class URLFrontierServer implements Callable<Integer> {
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    private Server server;
+    private volatile Server server;
 
     /**
      * <b>Созданная реализация службы Frontier.</b>
@@ -219,7 +218,8 @@ public class URLFrontierServer implements Callable<Integer> {
      *
      * <p>При необходимости запускает сервер метрик,
      * регистрирует обработчик завершения процесса
-     * и ожидает остановки gRPC-сервера.</p>
+     * и ожидает остановки gRPC-сервера. При ошибке запуска освобождает
+     * уже полученные ресурсы и передаёт исходную причину вызывающему коду.</p>
      *
      * <p>Не выполняет обработку URL самостоятельно:
      * запросы передаются соответствующим службам.</p>
@@ -230,84 +230,114 @@ public class URLFrontierServer implements Callable<Integer> {
      * @author GPT-6.3 Astra
      */
     public void start() throws Exception {
-        // TODO(lifecycle): Обеспечить освобождение всех уже
-        //  созданных ресурсов при любой ошибке запуска.
-        //  Исключить прямое завершение JVM из этапов
-        //  инициализации; передавать ошибку вызывающему коду.
-        //  Проверить отказ запуска gRPC и ошибочную конфигурацию.
-
-        String implementationClassName = RocksDBService.class.getName();
-
-        Map<String, String> configuration = new HashMap<>();
-
-        // Do we want to expose Metrics via a Prometheus server?
-        if (prometheus_server > 0) {
-            /**
-             * Register Prometheus collectors for garbage collection, memory pools, classloading,
-             * and thread counts.
-             */
-            DefaultExports.initialize();
-
-            LOG.info("Starting Prometheus server on port {}", prometheus_server);
-            prometheus = new HTTPServer
-                    .Builder()
-                    .withPort(prometheus_server)
-                    .build();
+        Map<String, String> configuration = readConfiguration();
+        String implementationName = configuration.getOrDefault(
+                "implementation", RocksDBService.class.getName());
+        Class<?> implementation = Class.forName(implementationName);
+        if (!AbstractFrontierService.class.isAssignableFrom(implementation)) {
+            throw new IllegalArgumentException(
+                    "Implementation class " + implementationName
+                            + " does not extend AbstractFrontierService");
         }
 
+        boolean listenerStarted = false;
+        try {
+            if (prometheus_server > 0) {
+                DefaultExports.initialize();
+                LOG.info("Starting Prometheus server on port {}", prometheus_server);
+                prometheus = new HTTPServer.Builder().withPort(prometheus_server).build();
+            }
+
+            service = openService(implementation.asSubclass(AbstractFrontierService.class), configuration);
+            if (!(service instanceof RocksDBService)) {
+                throw new IllegalArgumentException("Admission candidate requires RocksDBService");
+            }
+
+            io.grpc.ServerInterceptor guard =
+                    crawlercommons.urlfrontier.service.rocksdb.AdmissionRpc.guard(
+                            System.getenv("ONIONALL_ADMISSION_TOKEN"));
+            // TODO(security): Явно определить интерфейс прослушивания
+            //  gRPC-сервера и требования к сетевой изоляции.
+            //  Не считать параметр host ограничением доступа.
+            //  Проверить отсутствие внешней доступности RPC
+            //  при локальном развёртывании.
+            server = ServerBuilder.forPort(port)
+                    .addService(io.grpc.ServerInterceptors.intercept(service, guard))
+                    .addService(io.grpc.ServerInterceptors.intercept(
+                            crawlercommons.urlfrontier.service.rocksdb.AdmissionRpc.bind(
+                                    (RocksDBService) service),
+                            guard))
+                    .maxInboundMessageSize(131072)
+                    .build();
+            server.start();
+            listenerStarted = true;
+            LOG.info(
+                    "Started URLFrontierServer [{}] on port {} as {}",
+                    service.getClass().getSimpleName(),
+                    server.getPort(),
+                    service.getAddress());
+            registerShutdownHook();
+        } catch (Exception | Error startupFailure) {
+            closeFailedStartup(startupFailure, listenerStarted);
+            throw startupFailure;
+        }
+
+        blockUntilShutdown();
+    }
+
+    /**
+     * <b>Загружает параметры запуска до открытия серверных ресурсов.</b>
+     *
+     * <p>Сохраняет приоритет позиционных параметров над файлом. Ошибка чтения
+     * передаётся вызывающему коду вместо завершения JVM из этого метода.</p>
+     *
+     * @return объединённые параметры запуска
+     * @throws IOException если файл конфигурации не удалось прочитать
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private Map<String, String> readConfiguration() throws IOException {
+        Map<String, String> configuration = new HashMap<>();
         if (config != null) {
-            try {
-                // check that the file exists
-                if (!new File(config).exists()) {
-                    LOG.error("Config file not found : {}", config);
-                    System.exit(-1);
-                }
-                // populate the config with the content of the file
-                for (String line : Files.readAllLines(Paths.get(config))) {
-                    line = line.trim();
-                    if (line.startsWith("#")) continue;
+            for (String line : Files.readAllLines(Paths.get(config))) {
+                line = line.trim();
+                if (!line.startsWith("#")) {
                     addToConfig(configuration, line);
                 }
-            } catch (Exception e) {
-                LOG.error("Exception caught when reading the configuration from {}", config, e);
-                System.exit(-1);
             }
         }
-
-        // override or add K/V with entries from args
         if (positional != null) {
-            for (String l : positional) {
-                addToConfig(configuration, l);
+            for (String line : positional) {
+                addToConfig(configuration, line);
             }
         }
+        return configuration;
+    }
 
-        // get the implementation class from the config if set
-        implementationClassName =
-                configuration.getOrDefault("implementation", implementationClassName);
-
-        Class<?> implementationClass = Class.forName(implementationClassName);
-
-        if (!AbstractFrontierService.class.isAssignableFrom(implementationClass)) {
-            LOG.error(
-                    "Implementation class {} does not extend AbstractFrontierService",
-                    implementationClassName);
-            System.exit(-1);
-        }
-
+    /**
+     * <b>Создаёт реализацию Frontier на штатном пути запуска.</b>
+     *
+     * <p>Если доступны параметры, сначала ищет публичный конструктор с Map.
+     * Сохраняет прежний переход к базовому конструктору только при отсутствии
+     * конструктора с Map. Сбой самого конструктора не приводит к повторной попытке.</p>
+     *
+     * @param implementation класс реализации Frontier
+     * @param configuration параметры запуска
+     * @return созданная служба, которой теперь владеет сервер
+     * @throws ReflectiveOperationException если создать службу не удалось
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private AbstractFrontierService openService(
+            Class<? extends AbstractFrontierService> implementation,
+            Map<String, String> configuration) throws ReflectiveOperationException {
         if (!configuration.isEmpty()) {
             try {
-                // Реализация выбирается по имени класса из конфигурации.
-                // Сначала предпочтителен конструктор с Map, позволяющий
-                // передать настройки хранилища и планировщика.
-                // При его отсутствии используется базовый конструктор.
-
-                Constructor<?> c =
-                        implementationClass.getConstructor(
-                                Map.class, String.class, int.class
-                        );
-                c.setAccessible(true);
-                service = (AbstractFrontierService) c.newInstance(configuration, host, port);
-            } catch (NoSuchMethodException e) {
+                Constructor<? extends AbstractFrontierService> constructor =
+                        implementation.getConstructor(Map.class, String.class, int.class);
+                constructor.setAccessible(true);
+                return constructor.newInstance(configuration, host, port);
+            } catch (NoSuchMethodException missingConstructor) {
                 // TODO(config): Проверить допустимость перехода
                 //  к конструктору без Map при наличии настроек.
                 //  Исключить молчаливую потерю параметров, влияющих
@@ -315,60 +345,64 @@ public class URLFrontierServer implements Callable<Integer> {
                 //  Добавить проверку конфигурации при запуске.
                 LOG.info(
                         "Implementation {} does not have a constructor taking a Map as argument",
-                        implementationClassName);
-            } catch (Exception e) {
-                LOG.error("Exception caught when initialising the service", e);
-                System.exit(-1);
+                        implementation.getName());
             }
         }
+        return implementation.getDeclaredConstructor(String.class, int.class).newInstance(host, port);
+    }
 
-        if (service == null) {
+    /**
+     * <b>Освобождает ресурсы, полученные до сбоя запуска.</b>
+     *
+     * <p>Сначала запрещает gRPC-вызовы. Если транспорт не подтвердил остановку,
+     * не закрывает хранилище под возможным выполняющимся вызовом. Метрики
+     * закрываются независимо. Ошибки освобождения дополняют исходную причину,
+     * а не заменяют её. Штатное завершение выполняется отдельно через {@link #stop()}.</p>
+     *
+     * @param startupFailure исходный сбой запуска
+     * @param listenerStarted подтверждение, что запуск gRPC уже завершился успешно
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private void closeFailedStartup(Throwable startupFailure, boolean listenerStarted) {
+        boolean listenerStopped = server == null;
+        if (server != null) {
             try {
-                service = (AbstractFrontierService) implementationClass
-                        .getDeclaredConstructor(String.class, int.class)
-                        .newInstance(host, port);
-            } catch (Exception e) {
-                LOG.error("Exception caught when initialising the service", e);
-                System.exit(-1);
+                // Also dispose of a built transport whose attempted bind failed.
+                server.shutdownNow();
+                listenerStopped = server.awaitTermination(5, TimeUnit.SECONDS);
+                if (listenerStopped) {
+                    server = null;
+                } else {
+                    startupFailure.addSuppressed(new IOException(
+                            (listenerStarted ? "Started" : "Partially initialized")
+                                    + " gRPC listener did not terminate; Frontier service left open"));
+                }
+            } catch (InterruptedException cleanupFailure) {
+                Thread.currentThread().interrupt();
+                startupFailure.addSuppressed(cleanupFailure);
+            } catch (RuntimeException | Error cleanupFailure) {
+                startupFailure.addSuppressed(cleanupFailure);
             }
         }
 
-        // Onionall использует постоянное состояние RocksDB
-        // для защищённого допуска и резервирования URL.
-        // Альтернативные реализации URLFrontier здесь не допускаются.
-        if (!(service instanceof crawlercommons.urlfrontier.service.rocksdb.RocksDBService)) {
-            throw new IllegalArgumentException("Admission candidate requires RocksDBService");
+        if (listenerStopped && service != null) {
+            try {
+                service.close();
+                service = null;
+            } catch (IOException | RuntimeException | Error cleanupFailure) {
+                startupFailure.addSuppressed(cleanupFailure);
+            }
         }
 
-        // Единый перехватчик проверяет полномочия до передачи
-        // вызовов основной службе Frontier и службе Admission.
-        // Правила разрешённых методов определяются AdmissionRpc.
-
-        io.grpc.ServerInterceptor guard = crawlercommons.urlfrontier.service.rocksdb.AdmissionRpc.guard(System.getenv("ONIONALL_ADMISSION_TOKEN"));
-        // TODO(security): Явно определить интерфейс прослушивания
-        //  gRPC-сервера и требования к сетевой изоляции.
-        //  Не считать параметр host ограничением доступа.
-        //  Проверить отсутствие внешней доступности RPC
-        //  при локальном развёртывании.
-        this.server = ServerBuilder.forPort(port)
-            .addService(io.grpc.ServerInterceptors.intercept(service, guard))
-            .addService(io.grpc.ServerInterceptors.intercept(
-                    crawlercommons.urlfrontier.service.rocksdb.AdmissionRpc.bind(
-                        (crawlercommons.urlfrontier.service.rocksdb.RocksDBService) service
-                    ),
-                    guard
-            ))
-            .maxInboundMessageSize(131072).build();
-        server.start();
-        LOG.info(
-                "Started URLFrontierServer [{}] on port {} as {}",
-                service.getClass().getSimpleName(),
-                server.getPort(),
-                service.getAddress());
-
-        registerShutdownHook();
-
-        blockUntilShutdown();
+        if (prometheus != null) {
+            try {
+                prometheus.close();
+                prometheus = null;
+            } catch (RuntimeException | Error cleanupFailure) {
+                startupFailure.addSuppressed(cleanupFailure);
+            }
+        }
     }
 
     /**
@@ -398,42 +432,64 @@ public class URLFrontierServer implements Callable<Integer> {
     /**
      * <b>Останавливает серверные компоненты URLFrontier.</b>
      *
-     * <p>Инициирует завершение gRPC-сервера,
-     * закрывает службу Frontier при поддержке Closeable
-     * и останавливает сервер метрик Prometheus.</p>
-     *
-     * <p>Текущая реализация не ожидает явно завершения
-     * всех активных RPC-вызовов перед закрытием службы.
-     * Этот аспект требует отдельной проверки.</p>
+     * <p>Останавливает транспорт раньше backend. Если транспорт не подтвердил
+     * остановку либо backend не подтвердил завершение задач, сохраняет ссылку
+     * для повторного stop и сообщает об ошибке. Метрики закрываются независимо.</p>
      *
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    public void stop() {
-        if (server != null) {
-            // TODO(lifecycle): После запрета новых RPC-вызовов
-            //  дождаться завершения активных запросов до закрытия
-            //  службы и RocksDB. Предусмотреть ограниченное время
-            //  ожидания, принудительную остановку и корректную
-            //  обработку прерывания потока.
-            //  Проверить отдельным тестом завершение сервера
-            //  при незавершённой операции Admission.
-            LOG.info("Shutting down URLFrontierServer on port {}", server.getPort());
-            server.shutdown();
-        }
-        // terminate the service if possible
-        if (service != null && Closeable.class.isAssignableFrom(service.getClass())) {
-            LOG.info("Shutting down service {}", service.getClass().getSimpleName());
-            try {
+    public synchronized void stop() {
+        try {
+            if (!terminateTransport(server)) {
+                LOG.error("Frontier listener shutdown unconfirmed; backend left open");
+                return;
+            }
+            server = null;
+            if (service != null) {
+                LOG.info("Shutting down service {}", service.getClass().getSimpleName());
                 service.close();
-            } catch (IOException e) {
-                LOG.error("Error when closing service: ", e);
+                service = null;
+            }
+        } catch (IOException | RuntimeException failure) {
+            LOG.error("Frontier shutdown incomplete", failure);
+        } finally {
+            if (prometheus != null) {
+                try {
+                    prometheus.close();
+                    prometheus = null;
+                } catch (RuntimeException failure) {
+                    LOG.error("Frontier metrics shutdown incomplete", failure);
+                }
             }
         }
+    }
 
-        if (prometheus != null) {
-            LOG.info("Shutting down Prometheus server on port {}", prometheus.getPort());
-            prometheus.close();
+    /**
+     * <b>Подтверждает прекращение работы gRPC до закрытия хранилища.</b>
+     *
+     * <p>Даёт до пяти секунд на штатное и до пяти на принудительное завершение.
+     * Запрос прерывания не подтверждает прекращение работы обработчика.</p>
+     *
+     * @param transport принадлежащий серверу listener либо null
+     * @return true, если транспорт отсутствует или остановился
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private boolean terminateTransport(Server transport) {
+        if (transport == null || transport.isTerminated()) return true;
+        try {
+            if (!transport.isShutdown()) transport.shutdown();
+            if (transport.awaitTermination(5, TimeUnit.SECONDS)) return true;
+            transport.shutdownNow();
+            return transport.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            try {
+                transport.shutdownNow();
+            } finally {
+                Thread.currentThread().interrupt();
+            }
+            return false;
         }
     }
 
@@ -448,8 +504,9 @@ public class URLFrontierServer implements Callable<Integer> {
      * @author GPT-6.3 Astra
      */
     private void blockUntilShutdown() throws InterruptedException {
-        if (server != null) {
-            server.awaitTermination();
+        Server active = server;
+        if (active != null) {
+            active.awaitTermination();
         }
     }
 

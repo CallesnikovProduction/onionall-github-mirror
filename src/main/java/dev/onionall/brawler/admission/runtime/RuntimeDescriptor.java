@@ -1,10 +1,6 @@
 package dev.onionall.brawler.admission.runtime;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Map;
 
@@ -32,20 +28,10 @@ public final class RuntimeDescriptor {
     }
 
     /**
-     * <b>Настройки JSON описания среды.</b>
-     *
-     * @author Stephan Kolesnikov
-     * @author GPT-6.3 Astra
-     */
-    private static final ObjectMapper DESCRIPTOR_JSON_MAPPER = new ObjectMapper();
-
-    /**
      * <b>Загрузка конфигурации среды выполнения из JSON-файла.</b>
      *
-     * <p>Проверяет, что указанный путь ведёт к обычному файлу
-     * размером не более 32 КиБ, без перехода по символическим ссылкам
-     * при проверке. Затем считывает JSON и десериализует его
-     * в карту параметров {@code Map<String, Object>}.
+     * <p>Использует тот же ограниченный парсер, что и команды настройки.
+     * Не выбирает значения при повторяющихся ключах и не открывает транспорт.
      *
      * @param file путь к JSON-файлу конфигурации
      * @return карта параметров среды выполнения
@@ -55,12 +41,7 @@ public final class RuntimeDescriptor {
      * @author GPT-6.3 Astra
      */
     public static Map<String, Object> descriptor(Path file) throws IOException {
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 32768) {
-            throw new IOException("Require regular runtime JSON descriptor <= 32KiB");
-        }
-        // Первичная проверка NOFOLLOW_LINKS не распространяется на readAllBytes.
-        return DESCRIPTOR_JSON_MAPPER.readValue(Files.readAllBytes(file), new TypeReference<>() {
-        });
+        return RuntimeDescriptorInput.read(file);
     }
 
     /**

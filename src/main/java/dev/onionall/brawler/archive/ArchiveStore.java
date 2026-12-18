@@ -455,7 +455,7 @@ public final class ArchiveStore implements AutoCloseable {
     }
 
     /**
-     * <b>Читает страницу, provenance и историю snapshots.</b>
+     * <b>Читает текущую версию и ограниченный обзор истории.</b>
      *
      * <p>Проверяет идентификатор и сохранённую страницу; HTML не исполняется.
      *
@@ -466,9 +466,51 @@ public final class ArchiveStore implements AutoCloseable {
      * @author GPT-6.3 Astra
      */
     public Map<String, Object> page(String pageId) throws IOException {
-        return this.archiveNode.context.serializableRead(() ->
-                this.archiveNode.snapshots.page(pageId)
-        );
+        return page(pageId, null);
+    }
+
+    /**
+     * <b>Читает выбранную сохранённую версию HTML, Markdown или plain text.</b>
+     *
+     * <p>Проверяет целостность байтов. Не перемещает latest и не подменяет
+     * отсутствующую версию текущей.
+     *
+     * @param pageId идентификатор архивной страницы или текстового документа
+     * @param snapshotId идентификатор версии, либо null для текущей
+     * @return метаданные конкретной версии с ограниченной историей
+     * @throws IOException при неизвестной версии или ошибке проверки данных
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    public Map<String, Object> page(String pageId, String snapshotId) throws IOException {
+        return archiveNode.context.consistentRead(() -> {
+            var document = documents.find(pageId, snapshotId);
+            if (document != null) {
+                return document;
+            }
+            return snapshotId == null
+                ? archiveNode.snapshots.page(pageId)
+                : archiveNode.snapshots.page(pageId, snapshotId);
+        });
+    }
+
+    /**
+     * <b>Читает порцию метаданных версий в порядке времени записи и идентификатора.</b>
+     *
+     * <p>Не загружает тела и не фиксирует каталог между запросами.
+     *
+     * @param pageId идентификатор архивной страницы или текстового документа
+     * @param after идентификатор последней прочитанной версии либо null для начала
+     * @param limit максимальное число строк (1..100), либо null для 100
+     * @return строки истории, признак усечения и курсор продолжения
+     * @throws IOException при неверном курсоре, лимите или ошибке каталога
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    public Map<String, Object> pageHistory(String pageId, String after, Integer limit)
+            throws IOException {
+        return RevisionHistory.list(archiveNode.context, pageId, after,
+            limit == null ? RevisionHistory.DEFAULT_LIMIT : limit);
     }
 
     /**

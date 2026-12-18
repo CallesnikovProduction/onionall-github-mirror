@@ -43,8 +43,8 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.commons.io.FileUtils;
 import org.slf4j.LoggerFactory;
 
@@ -950,112 +950,185 @@ public abstract class AbstractFrontierService
      * @author GPT-6.3 Astra
      */
     @Override
-    public StreamObserver<URLItem> putURLs(
-            StreamObserver<crawlercommons.urlfrontier.Urlfrontier.AckMessage> responseObserver) {
-
+    public StreamObserver<URLItem> putURLs(StreamObserver<AckMessage> responseObserver) {
         putURLs_calls.inc();
+        return new PutStream(responseObserver);
+    }
 
-        StreamObserver<crawlercommons.urlfrontier.Urlfrontier.AckMessage> sso =
-                SynchronizedStreamObserver.wrapping(responseObserver, -1);
+    /**
+     * <b>Управляет завершением одного потока записи URL.</b>
+     *
+     * <p>Отделяет конец входящих сообщений от конца уже принятых задач.
+     * Монитор принадлежит одному RPC-потоку и сериализует его уведомления,
+     * но не охватывает запись в хранилище. Ошибка доставки не откатывает запись.</p>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private final class PutStream implements StreamObserver<URLItem> {
+        /** Получатель ответов только этого потока. */
+        private final StreamObserver<AckMessage> reply;
+        /** Число принятых задач, ещё не закончивших локальную обработку. */
+        private int pending;
+        /** Входящая сторона больше не посылает элементы. */
+        private boolean inputCompleted;
+        /** Исходящая сторона отправила терминал либо транспорт уже остановился. */
+        private boolean terminal;
 
-        return new StreamObserver<URLItem>() {
+        /**
+         * <b>Создаёт независимое состояние для одного потока.</b>
+         *
+         * @param reply получатель ответов
+         */
+        private PutStream(StreamObserver<AckMessage> reply) {
+            this.reply = reply;
+        }
 
-            /**
-             * <b>Неподтверждённые элементы.</b>
-             *
-             * @author Stephan Kolesnikov
-             * @author GPT-6.3 Astra
-             */
-            final AtomicInteger unacked = new AtomicInteger();
+        /**
+         * <b>Передаёт одну запись прежнему исполнителю записи.</b>
+         *
+         * @param value входная запись
+         */
+        @Override
+        public void onNext(URLItem value) {
+            if (!accept()) return;
 
-            /**
-             * <b>Обработка очередного элемента потока.</b>
-             *
-             * <p>Передаёт элемент по текущему потоку; не подменяет терминальный сигнал.
-             *
-             * @param value передаваемое значение
-             * @author Stephan Kolesnikov
-             * @author GPT-6.3 Astra
-             */
-            @Override
-            public void onNext(URLItem value) {
-                String url;
-                if (value.hasDiscovered()) {
-                    url = value.getDiscovered().getInfo().getUrl();
-                } else {
-                    url = value.getKnown().getInfo().getUrl();
-                }
-
-                final Builder ack = AckMessage.newBuilder();
-                if (value.getID() == null || value.getID().isEmpty()) {
-                    ack.setID(url);
-                } else {
-                    ack.setID(value.getID());
-                }
-
-                // do not add new stuff if we are in the process of closing
-                if (isClosing()) {
-                    sso.onNext(ack.setStatus(Status.FAIL).build());
-                    return;
-                }
-
-                unacked.incrementAndGet();
-
-                writeExecutorService.execute(
-                        () -> {
-                            final Status status = putURLItem(value);
-                            LOG.debug("putURL -> {} got status {}", url, status);
-                            final AckMessage ackedMessage = ack.setStatus(status).build();
-                            sso.onNext(ackedMessage);
-                            unacked.decrementAndGet();
-                        });
+            String url = value.hasDiscovered()
+                    ? value.getDiscovered().getInfo().getUrl()
+                    : value.getKnown().getInfo().getUrl();
+            String id = value.getID();
+            Builder ack = AckMessage.newBuilder().setID(id == null || id.isEmpty() ? url : id);
+            if (isClosing()) {
+                acknowledge(ack.setStatus(Status.FAIL).build());
+                return;
             }
 
-            /**
-             * <b>Обработка аварийного завершения потока.</b>
-             *
-             * <p>Сообщает об отказе текущего потока; не означает успешного подтверждения.
-             *
-             * @param t причина завершения потока
-             * @author Stephan Kolesnikov
-             * @author GPT-6.3 Astra
-             */
-            @Override
-            public void onError(Throwable t) {
-                if (t instanceof StatusRuntimeException) {
-                    // ignore messages about the client having cancelled
-                    if (((StatusRuntimeException) t)
-                            .getStatus()
-                            .getCode()
+            try {
+                writeExecutorService.execute(() -> write(value, url, ack));
+            } catch (RejectedExecutionException rejected) {
+                failed(io.grpc.Status.UNAVAILABLE.withDescription("Frontier write executor unavailable"),
+                        rejected);
+            }
+        }
+
+        /**
+         * <b>Учитывает работу только пока поток принимает элементы.</b>
+         *
+         * @return true, если элемент принят
+         */
+        private synchronized boolean accept() {
+            if (inputCompleted || terminal) return false;
+            pending++;
+            return true;
+        }
+
+        /**
+         * <b>Записывает элемент до попытки отправить подтверждение.</b>
+         *
+         * @param value входная запись
+         * @param url адрес для диагностического сообщения
+         * @param ack подготовленный идентификатор подтверждения
+         */
+        private void write(URLItem value, String url, Builder ack) {
+            AckMessage result;
+            try {
+                Status status = putURLItem(value);
+                LOG.debug("putURL -> {} got status {}", url, status);
+                result = ack.setStatus(status).build();
+            } catch (RuntimeException | Error failure) {
+                failed(io.grpc.Status.INTERNAL.withDescription("Frontier URL write failed"), failure);
+                if (failure instanceof Error) throw (Error) failure;
+                return;
+            }
+            acknowledge(result);
+        }
+
+        /**
+         * <b>Подтверждает результат и снимает принятую работу даже при сбое получателя.</b>
+         *
+         * @param ack результат операции в существующем формате
+         */
+        private synchronized void acknowledge(AckMessage ack) {
+            try {
+                if (!terminal) reply.onNext(ack);
+            } catch (RuntimeException | Error failure) {
+                terminateWithError(
+                        io.grpc.Status.INTERNAL.withDescription("Frontier could not deliver URL acknowledgement"),
+                        failure);
+                if (failure instanceof Error) throw (Error) failure;
+            } finally {
+                pending--;
+            }
+            completeIfDrained();
+        }
+
+        /**
+         * <b>Завершает неудавшуюся работу без ложного подтверждения записи.</b>
+         *
+         * @param status терминальный статус транспортного потока
+         * @param cause локальная причина сбоя
+         */
+        private synchronized void failed(io.grpc.Status status, Throwable cause) {
+            pending--;
+            terminateWithError(status, cause);
+        }
+
+        /**
+         * <b>Фиксирует ошибку потока до вызова стороннего получателя.</b>
+         *
+         * <p>Вызывается под монитором потока. Ошибка доставки терминала не
+         * приводит к новому терминальному вызову.</p>
+         *
+         * @param status терминальный статус
+         * @param cause локальная причина сбоя
+         */
+        private void terminateWithError(io.grpc.Status status, Throwable cause) {
+            if (terminal) return;
+            terminal = true;
+            try {
+                reply.onError(status.withCause(cause).asRuntimeException());
+            } catch (RuntimeException deliveryFailure) {
+                LOG.debug("PutURLs terminal error could not be delivered", deliveryFailure);
+            }
+        }
+
+        /**
+         * <b>Отмечает отказ входящего транспорта без повторного терминала.</b>
+         *
+         * @param cause причина отмены или отказа
+         */
+        @Override
+        public synchronized void onError(Throwable cause) {
+            if (terminal) return;
+            terminal = true;
+            if (!(cause instanceof StatusRuntimeException)
+                    || !((StatusRuntimeException) cause).getStatus().getCode()
                             .equals(io.grpc.Status.Code.CANCELLED)) {
-                        return;
-                    }
-                }
-                LOG.error("Error reported {}", t.getMessage());
+                LOG.error("Error reported {}", cause.getMessage());
             }
+        }
 
-            /**
-             * <b>Обработка штатного завершения потока.</b>
-             *
-             * <p>Отмечает конец потока; не является подтверждением отдельной транзакции.
-             *
-             * @author Stephan Kolesnikov
-             * @author GPT-6.3 Astra
-             */
-            @Override
-            public void onCompleted() {
-                // will this ever get called if the client is constantly streaming?
-                // check that all the work for this stream has ended
-                while (unacked.get() != 0) {
-                    try {
-                        Thread.sleep(10);
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                    }
-                }
-                sso.onCompleted();
+        /** <b>Закрывает вход без блокировки вызывающего потока.</b> */
+        @Override
+        public synchronized void onCompleted() {
+            inputCompleted = true;
+            completeIfDrained();
+        }
+
+        /**
+         * <b>Завершает исходящую сторону ровно один раз после последней работы.</b>
+         *
+         * <p>Вызывается под монитором потока.</p>
+         */
+        private void completeIfDrained() {
+            if (terminal || !inputCompleted || pending != 0) return;
+            terminal = true;
+            try {
+                reply.onCompleted();
+            } catch (RuntimeException deliveryFailure) {
+                LOG.debug("PutURLs terminal completion could not be delivered", deliveryFailure);
             }
-        };
+        }
     }
 
     /**
@@ -1072,9 +1145,13 @@ public abstract class AbstractFrontierService
     protected abstract AckMessage.Status putURLItem(URLItem value);
 
     /**
-     * <b>Освобождение принадлежащих экземпляру ресурсов.</b>
+     * <b>Прекращает приём и подтверждает остановку обоих executor.</b>
      *
-     * @throws IOException при ошибке ввода-вывода или проверки данных
+     * <p>Graceful и принудительная фазы имеют по одному общему бюджету
+     * ожидания для двух пулов. Владельцы хранилища продолжают закрытие
+     * только после успешного возврата из этого метода.</p>
+     *
+     * @throws IOException если executor не завершился или ожидание прервано
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
@@ -1084,16 +1161,47 @@ public abstract class AbstractFrontierService
         writeExecutorService.shutdown();
         readExecutorService.shutdown();
         try {
-            if (!writeExecutorService.awaitTermination(500, TimeUnit.MILLISECONDS)) {
-                writeExecutorService.shutdownNow();
+            if (awaitExecutors()) return;
+            interruptExecutors();
+            if (!awaitExecutors()) {
+                throw new IOException("Frontier executor still active; owned resources left open");
             }
-            if (!readExecutorService.awaitTermination(500, TimeUnit.MILLISECONDS)) {
-                readExecutorService.shutdownNow();
+        } catch (InterruptedException interrupted) {
+            try {
+                interruptExecutors();
+            } finally {
+                Thread.currentThread().interrupt();
             }
-        } catch (InterruptedException e) {
-            writeExecutorService.shutdownNow();
-            readExecutorService.shutdownNow();
+            throw new IOException("Interrupted while waiting for Frontier executors", interrupted);
         }
+    }
+
+    /**
+     * <b>Ожидает остановки пулов в рамках одной ограниченной фазы.</b>
+     *
+     * @return true, только если оба пула остановились
+     * @throws InterruptedException при прерывании ожидающего потока
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private boolean awaitExecutors() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(500);
+        boolean writesStopped = writeExecutorService.isTerminated()
+                || writeExecutorService.awaitTermination(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+        boolean readsStopped = readExecutorService.isTerminated()
+                || readExecutorService.awaitTermination(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+        return writesStopped && readsStopped;
+    }
+
+    /**
+     * <b>Запрашивает прерывание оставшихся задач, не считая это их завершением.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private void interruptExecutors() {
+        if (!writeExecutorService.isTerminated()) writeExecutorService.shutdownNow();
+        if (!readExecutorService.isTerminated()) readExecutorService.shutdownNow();
     }
 
     /**
