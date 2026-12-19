@@ -39,6 +39,48 @@ public final class CrawlWorker {
      * @author GPT-6.3 Astra
      */
     public static void main(String[] args) throws Exception {
+        int exit = run(args, WorkerOwnership::publish);
+        if (exit != 0) {
+            System.exit(exit);
+        }
+    }
+
+    /**
+     * <b>Публикация наблюдения о запущенном дочернем процессе.</b>
+     *
+     * <p>Не создаёт процесс и не подтверждает его остановку.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    @FunctionalInterface
+    interface RunningPublication {
+        /**
+         * <b>Сохраняет наблюдение RUNNING для переданного владения.</b>
+         *
+         * @param lock блокировка владельца
+         * @param value записываемое наблюдение
+         * @throws IOException если наблюдение не удалось сохранить
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        void publish(Path lock, Map<String, Object> value) throws IOException;
+    }
+
+    /**
+     * <b>Исполняет вход wrapper без завершения вызывающей JVM.</b>
+     *
+     * <p>Фиксирует владение и возвращает exit code локального процесса.
+     * Восстановление существующих записей не выполняет.
+     *
+     * @param args аргументы wrapper
+     * @param runningPublication способ публикации RUNNING
+     * @return код завершения child или 124 по достижении deadline
+     * @throws Exception если запуск, наблюдение или cleanup не завершились
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    static int run(String[] args, RunningPublication runningPublication) throws Exception {
         if (args.length < 4) {
             throw new IllegalArgumentException("worker lock, readiness path, deadline and command required");
         }
@@ -66,45 +108,14 @@ public final class CrawlWorker {
                 System.getenv(WorkerOwnership.HANDOFF));
             ProcessBuilder launcher = new ProcessBuilder(Arrays.copyOfRange(args, 3, args.length)).inheritIO();
             launcher.environment().remove(WorkerOwnership.HANDOFF);
-            Process worker = launcher.start();
-            OwnedChild child = new OwnedChild(worker, lockPath, ownership);
-            Thread shutdown = new Thread(child::finish, "onionall-worker-stop");
-            Runtime.getRuntime().addShutdownHook(shutdown);
-            int exit;
-            try {
-                // Unique marker is published only after both OS lock and actual child exist.
-                Path partial = Files.createTempFile(ready.getParent(), ".ready-", ".tmp");
-                try {
-                    Map<String, Object> readiness = new LinkedHashMap<>();
-                    readiness.put("owner_pid", ProcessHandle.current().pid());
-                    readiness.put("worker_pid", worker.pid());
-                    readiness.put("worker_start_instant", ownership.get("child_start"));
-                    Files.write(partial, new ObjectMapper().writeValueAsBytes(readiness));
-                    Files.move(partial, ready, StandardCopyOption.ATOMIC_MOVE);
-                } finally {
-                    Files.deleteIfExists(partial);
-                }
+            try (OwnedChild child = new OwnedChild(lockPath, ownership)) {
+                Process worker = child.start(launcher, runningPublication, ready);
                 long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
                 while (worker.isAlive() && System.nanoTime() < until) {
                     child.observe();
                     worker.waitFor(25, TimeUnit.MILLISECONDS);
                 }
-                if (worker.isAlive()) {
-                    child.finish();
-                    exit = 124;
-                } else {
-                    exit = worker.exitValue();
-                }
-            } finally {
-                child.finish();
-                try {
-                    Runtime.getRuntime().removeShutdownHook(shutdown);
-                } catch (IllegalStateException shuttingDown) {
-                    /* hook owns cleanup */
-                }
-            }
-            if (exit != 0) {
-                System.exit(exit);
+                return worker.isAlive() ? 124 : worker.exitValue();
             }
         }
     }
@@ -129,7 +140,7 @@ public final class CrawlWorker {
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    private static final class OwnedChild {
+    private static final class OwnedChild implements AutoCloseable {
 
         /**
          * <b>Дочерний процесс.</b>
@@ -137,7 +148,23 @@ public final class CrawlWorker {
          * @author Stephan Kolesnikov
          * @author GPT-6.3 Astra
          */
-        private final Process process;
+        private Process process;
+
+        /**
+         * <b>Резервная остановка при штатном завершении JVM.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private final Thread shutdown = new Thread(this::finishOnShutdown, "onionall-worker-stop");
+
+        /**
+         * <b>Признак успешной регистрации shutdown hook.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private boolean shutdownRegistered;
 
         /**
          * <b>Блокировка владельца.</b>
@@ -177,31 +204,99 @@ public final class CrawlWorker {
          * @author Stephan Kolesnikov
          * @author GPT-6.3 Astra
          */
-        private boolean identities = true, finished;
+        private boolean identities, finished;
 
         /**
          * <b>Создание экземпляра OwnedChild.</b>
          *
-         * @param process дочерний процесс
          * @param lock блокировка владельца
-         * @param value передаваемое значение
-         * @throws IOException при ошибке ввода-вывода или проверки данных
+         * @param value исходное наблюдение ownership
          * @author Stephan Kolesnikov
          * @author GPT-6.3 Astra
          */
-        OwnedChild(Process process, Path lock, Map<String, Object> value) throws IOException {
-            this.process = process;
+        OwnedChild(Path lock, Map<String, Object> value) {
             this.lock = lock;
             this.value = value;
-            value.put("phase", "RUNNING");
+        }
+
+        /**
+         * <b>Создаёт child и затем публикует RUNNING.</b>
+         *
+         * <p>Регистрирует hook до создания процесса. Закрытие scope или hook не
+         * могут пройти между созданием процесса и сохранением его идентичности.
+         *
+         * @param launcher подготовленный локальный запуск
+         * @param runningPublication запись работающего процесса
+         * @param ready ожидаемый файл готовности
+         * @return непосредственно созданный дочерний процесс
+         * @throws IOException если запуск или публикация не удались
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        synchronized Process start(ProcessBuilder launcher, RunningPublication runningPublication, Path ready) throws IOException {
+            Runtime.getRuntime().addShutdownHook(shutdown);
+            shutdownRegistered = true;
+            process = launcher.start();
             value.put("child_created", true);
             value.put("child_pid", process.pid());
-            value.put("child_start", WorkerProcessIdentity.start(process.pid()));
-            if (value.get("child_start") == null) {
-                identities = false;
-            }
+            value.put("child_start", process.info().startInstant().map(Instant::toString).orElse(null));
+            identities = value.get("child_start") != null;
             observe();
-            WorkerOwnership.publish(lock, value);
+            value.put("phase", "RUNNING");
+            runningPublication.publish(lock, value);
+            // Unique marker is published only after both OS lock and actual child exist.
+            Path partial = Files.createTempFile(ready.getParent(), ".ready-", ".tmp");
+            try {
+                Map<String, Object> readiness = new LinkedHashMap<>();
+                readiness.put("owner_pid", ProcessHandle.current().pid());
+                readiness.put("worker_pid", process.pid());
+                readiness.put("worker_start_instant", value.get("child_start"));
+                Files.write(partial, new ObjectMapper().writeValueAsBytes(readiness));
+                Files.move(partial, ready, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(partial);
+            }
+            return process;
+        }
+
+        /**
+         * <b>Закрывает владение и удаляет зарегистрированный hook.</b>
+         *
+         * <p>Ошибка cleanup передаётся вызывающему scope как основная или
+         * suppressed ошибка; оставшееся непроверенным владение не снимается.
+         *
+         * @throws IOException если наблюдение cleanup не удалось сохранить
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        @Override public void close() throws IOException {
+            try {
+                finish();
+            } finally {
+                if (shutdownRegistered) {
+                    try {
+                        Runtime.getRuntime().removeShutdownHook(shutdown);
+                    } catch (IllegalStateException shuttingDown) {
+                        // The VM is already running hooks; finish() is serialized.
+                    }
+                }
+            }
+        }
+
+        /**
+         * <b>Выполняет тот же cleanup при остановке JVM.</b>
+         *
+         * <p>При ошибке не подменяет ownership подтверждением остановки.
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private void finishOnShutdown() {
+            try {
+                finish();
+            } catch (IOException | RuntimeException failure) {
+                System.err.println("Worker cleanup proof unavailable; restart remains BLOCKED");
+            }
         }
 
         /**
@@ -251,24 +346,27 @@ public final class CrawlWorker {
          * @author GPT-6.3 Astra
          */
         private void terminate(boolean force) {
-            descendants.forEach((pid, start) -> {
-                ProcessHandle.of(pid).ifPresent(p -> {
-                    // Check and act on the SAME Java handle, never look up a PID again after validation.
-                    if (p.info().startInstant().filter(start::equals).isPresent() && p.isAlive()) {
-                        if (force) {
-                            p.destroyForcibly();
-                        } else {
-                            p.destroy();
+            try {
+                descendants.forEach((pid, start) -> {
+                    ProcessHandle.of(pid).ifPresent(p -> {
+                        // Check and act on the SAME Java handle, never look up a PID again after validation.
+                        if (p.info().startInstant().filter(start::equals).isPresent() && p.isAlive()) {
+                            if (force) {
+                                p.destroyForcibly();
+                            } else {
+                                p.destroy();
+                            }
                         }
-                    }
+                    });
                 });
-            });
-            // Process is the object returned by our own ProcessBuilder, never a lookup from metadata.
-            if (process.isAlive()) {
-                if (force) {
-                    process.destroyForcibly();
-                } else {
-                    process.destroy();
+            } finally {
+                // Process is the object returned by our own ProcessBuilder, never a lookup from metadata.
+                if (process.isAlive()) {
+                    if (force) {
+                        process.destroyForcibly();
+                    } else {
+                        process.destroy();
+                    }
                 }
             }
         }
@@ -294,46 +392,52 @@ public final class CrawlWorker {
          *
          * <p>Операция синхронизирована и идемпотентна после публикации. При неопределённости сохраняет UNKNOWN; interrupt flag восстанавливается.
          *
+         * @throws IOException если финальное наблюдение не удалось сохранить
          * @author Stephan Kolesnikov
          * @author GPT-6.3 Astra
          */
-        synchronized void finish() {
-            if (finished) {
+        private synchronized void finish() throws IOException {
+            if (finished || process == null) {
                 return;
             }
-            observe();
-            terminate(false);
+            boolean interrupted = Thread.interrupted();
             boolean stopped = false;
             try {
-                if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                try {
+                    observe();
+                } finally {
+                    terminate(false);
+                }
+                try {
+                    process.waitFor(5, TimeUnit.SECONDS);
+                    terminate(true);
+                    process.waitFor(5, TimeUnit.SECONDS);
+                    long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                    while ((unverifiedProcessPresent() || descendants.entrySet().stream()
+                        .anyMatch(e -> alive(e.getKey(), e.getValue()))) && System.nanoTime() < until) {
+                        Thread.sleep(25);
+                    }
+                    stopped = identities && !unverifiedProcessPresent() && !process.isAlive() && descendants.entrySet()
+                        .stream().noneMatch(e -> alive(e.getKey(), e.getValue()));
+                } catch (InterruptedException e) {
+                    interrupted = true;
                     terminate(true);
                 }
-                terminate(true);
-                process.waitFor(5, TimeUnit.SECONDS);
-                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-                while ((unverifiedProcessPresent() || descendants.entrySet().stream()
-                    .anyMatch(e -> alive(e.getKey(), e.getValue()))) && System.nanoTime() < until) {
-                    Thread.sleep(25);
+                value.put("phase", stopped ? "STOPPED" : "UNKNOWN");
+                value.put("cleanup_confirmed", stopped);
+                value.put("identities_verified", identities);
+                value.put("observed_descendant_count", descendants.size());
+                value.put("unidentified_descendant_count", unidentified.size());
+                if (!process.isAlive()) {
+                    value.put("exit_code", process.exitValue());
                 }
-                stopped = identities && !unverifiedProcessPresent() && !process.isAlive() && descendants.entrySet()
-                    .stream().noneMatch(e -> alive(e.getKey(), e.getValue()));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            value.put("phase", stopped ? "STOPPED" : "UNKNOWN");
-            value.put("cleanup_confirmed", stopped);
-            value.put("identities_verified", identities);
-            value.put("observed_descendant_count", descendants.size());
-            value.put("unidentified_descendant_count", unidentified.size());
-            if (!process.isAlive()) {
-                value.put("exit_code", process.exitValue());
-            }
-            value.put("observed_at", Instant.now().toString());
-            try {
+                value.put("observed_at", Instant.now().toString());
                 WorkerOwnership.publish(lock, value);
                 finished = true;
-            } catch (IOException e) {
-                System.err.println("Worker cleanup proof unavailable; restart remains BLOCKED");
+            } finally {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
             }
         }
     }

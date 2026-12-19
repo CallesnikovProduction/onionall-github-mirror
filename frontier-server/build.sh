@@ -24,6 +24,8 @@ if [[ ${1:-} == --test ]]; then
     find src/test/java -name '*.java' -print | LC_ALL=C sort > "$stage/tests.txt"
     javac --release 11 -cp "$stage/classes:$baseline" -d "$stage/tests" @"$stage/tests.txt"
     classpath="$stage/classes:$stage/tests:$baseline"
+    java --enable-native-access=ALL-UNNAMED -cp "$classpath" crawlercommons.urlfrontier.service.rocksdb.FrontierConstructionRegression "$stage/construction-db" > "$stage/construction.log" 2>&1
+    java --enable-native-access=ALL-UNNAMED -cp "$classpath" crawlercommons.urlfrontier.service.rocksdb.ListUrlCursorRegression "$stage/list-cursor-db" > "$stage/list-cursor.log" 2>&1
     java --enable-native-access=ALL-UNNAMED -cp "$classpath" crawlercommons.urlfrontier.service.rocksdb.AdmissionProjectionRegression "$stage/projection-db" > "$stage/projection.log" 2>&1
     java --enable-native-access=ALL-UNNAMED -cp "$classpath" crawlercommons.urlfrontier.service.rocksdb.AdmissionConformance "$stage/conformance-db" > "$stage/conformance.log" 2>&1
     java --enable-native-access=ALL-UNNAMED -cp "$classpath" crawlercommons.urlfrontier.service.rocksdb.AdmissionMigrationConformance "$stage/migration" "$baseline" > "$stage/migration.log" 2>&1

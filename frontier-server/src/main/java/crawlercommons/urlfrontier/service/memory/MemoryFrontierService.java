@@ -289,7 +289,7 @@ public class MemoryFrontierService extends AbstractFrontierService {
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    public Iterator<URLItem> urlIterator(
+    public UrlCursor urlIterator(
             Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long maxURLs) {
         return new MemoryURLItemIterator(qentry, start, maxURLs);
     }
@@ -302,7 +302,7 @@ public class MemoryFrontierService extends AbstractFrontierService {
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    class MemoryURLItemIterator implements Iterator<URLItem> {
+    class MemoryURLItemIterator implements UrlCursor {
 
         /**
          * <b>Журнал компонента.</b>

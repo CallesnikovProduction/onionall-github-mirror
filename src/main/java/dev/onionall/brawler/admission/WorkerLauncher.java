@@ -79,70 +79,230 @@ final class WorkerLauncher {
             "dev.zookeeper.path=" + work.resolve("zookeeper"), jobJar.toString(), "org.apache.storm.flux.Flux",
             topology.toString(), "--local-ttl", Integer.toString(seconds)).directory(work.toFile())
             .redirectErrorStream(true).redirectOutput(log.toFile());
+        return launch(launcher, archive, id, work, runtimeWorkerLock, seconds, preparation, session, ready, log);
+    }
+
+    /**
+     * <b>Ведёт readiness, ожидание и cleanup фактически запущенного wrapper.</b>
+     *
+     * <p>Не повторяет admission и не подтверждает остановку по exit code самого wrapper.
+     *
+     * @param launcher подготовленный ProcessBuilder wrapper
+     * @param archive каталог архива
+     * @param id идентификатор задания
+     * @param work рабочий каталог
+     * @param runtimeWorkerLock путь локального ownership
+     * @param seconds ограничение времени обхода
+     * @param preparation владелец handoff
+     * @param session подтверждённая сессия Frontier
+     * @param ready ожидаемый файл готовности
+     * @param log путь вывода wrapper
+     * @return наблюдение завершившегося wrapper
+     * @throws IOException если запуск, readiness или ожидание не удалось
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    static Map<String, Object> launch(
+        ProcessBuilder launcher,
+        Path archive,
+        String id,
+        Path work,
+        Path runtimeWorkerLock,
+        int seconds,
+        WorkerOwnership.Preparation preparation,
+        Map<String, Object> session,
+        Path ready,
+        Path log
+    ) throws IOException {
         launcher.environment().put(WorkerOwnership.HANDOFF, preparation.handoff());
-        Process worker = launcher.start();
-        Instant workerIdentity = worker.info().startInstant().orElse(null);
-        Thread stopping = new Thread(() -> stop(worker, workerIdentity), "onionall-cli-worker-stop");
-        Runtime.getRuntime().addShutdownHook(stopping);
-        long readyDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        try {
-            while (!Files.exists(ready) && worker.isAlive() && System.nanoTime() < readyDeadline) {
-                Thread.sleep(25);
-            }
-        } catch (InterruptedException e) {
-            stop(worker, workerIdentity);
-            Thread.currentThread().interrupt();
-            throw new IOException("Worker startup interrupted", e);
-        }
-        if (!Files.exists(ready)) {
-            stop(worker, workerIdentity);
-            throw new IOException("Bounded worker could not acquire execution ownership; inspect " + log);
-        }
-        Map<String, Object> readiness = EXECUTION_JSON.readValue(Files.readAllBytes(ready),
-            new TypeReference<Map<String, Object>>() {
-        });
-        if (!(readiness.get("owner_pid") instanceof Number ownerPid) || ownerPid.longValue() != worker.pid()) {
-            stop(worker, workerIdentity);
-            throw new IOException("Worker ownership readback mismatch");
-        }
-        var result = new LinkedHashMap<String, Object>();
-        result.put("plan_id", id);
-        result.put("admission", "COMMITTED");
-        result.put("authoritative_admission", session);
-        result.put("worker_pid", readiness.get("worker_pid"));
-        result.put("worker_owner_pid", worker.pid());
-        result.put("worker_log", log.toString());
-        result.put("process_scope", WorkerProcessIdentity.scope());
-        result.put("worker_owner_start_instant", workerIdentity == null ? null : workerIdentity.toString());
-        result.put("worker_start_instant", readiness.get("worker_start_instant"));
-        result.put("started_at", Instant.now().toString());
-        result.put("state", "RUNNING");
-        // Do not reopen embedded H2 while the live worker can own a callback connection.
-        write(work.resolve("execution.json"), result);
-        try {
-            if (!worker.waitFor(seconds + 115L, TimeUnit.SECONDS)) {
-                stop(worker, workerIdentity);
-                result.put("state", "WORKER_TIMED_OUT");
-                result.put("passed", false);
-                write(work.resolve("execution.json"), result);
-                try (var store = new ArchiveStore(archive)) {
-                    store.recordAdmission(id, result);
+        try (OwnedWrapper owned = new OwnedWrapper()) {
+            Process worker = owned.start(launcher);
+            long readyDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            try {
+                while (!Files.exists(ready) && worker.isAlive() && System.nanoTime() < readyDeadline) {
+                    Thread.sleep(25);
                 }
-                throw new IOException("Worker exceeded bounded execution window; admitted work remains in Frontier");
+            } catch (InterruptedException e) {
+                throw owned.interrupted("Worker startup interrupted", e);
             }
-        } catch (InterruptedException e) {
-            stop(worker, workerIdentity);
-            Thread.currentThread().interrupt();
-            throw new IOException("Crawl execution interrupted; resume the same plan", e);
-        } finally {
-            Runtime.getRuntime().removeShutdownHook(stopping);
+            if (!Files.exists(ready)) {
+                throw new IOException("Bounded worker could not acquire execution ownership; inspect " + log);
+            }
+            Map<String, Object> readiness = EXECUTION_JSON.readValue(Files.readAllBytes(ready),
+                new TypeReference<Map<String, Object>>() {});
+            if (!(readiness.get("owner_pid") instanceof Number ownerPid) || ownerPid.longValue() != worker.pid()) {
+                throw new IOException("Worker ownership readback mismatch");
+            }
+            var result = new LinkedHashMap<String, Object>();
+            result.put("plan_id", id);
+            result.put("admission", "COMMITTED");
+            result.put("authoritative_admission", session);
+            result.put("worker_pid", readiness.get("worker_pid"));
+            result.put("worker_owner_pid", worker.pid());
+            result.put("worker_log", log.toString());
+            result.put("process_scope", WorkerProcessIdentity.scope());
+            result.put("worker_owner_start_instant", owned.identity == null ? null : owned.identity.toString());
+            result.put("worker_start_instant", readiness.get("worker_start_instant"));
+            result.put("started_at", Instant.now().toString());
+            result.put("state", "RUNNING");
+            // Do not reopen embedded H2 while the live worker can own a callback connection.
+            write(work.resolve("execution.json"), result);
+            try {
+                if (!worker.waitFor(seconds + 115L, TimeUnit.SECONDS)) {
+                    IOException timeout =
+                        new IOException("Worker exceeded bounded execution window; admitted work remains in Frontier");
+                    try {
+                        owned.stop();
+                        result.put("state", "WORKER_TIMED_OUT");
+                        result.put("passed", false);
+                        write(work.resolve("execution.json"), result);
+                        WorkerOwnership.requireAvailable(runtimeWorkerLock);
+                        try (var store = new ArchiveStore(archive)) {
+                            store.recordAdmission(id, result);
+                        }
+                    } catch (IOException | RuntimeException secondary) {
+                        timeout.addSuppressed(secondary);
+                    }
+                    throw timeout;
+                }
+            } catch (InterruptedException e) {
+                throw owned.interrupted("Crawl execution interrupted; resume the same plan", e);
+            }
+            result.put("worker_exit_code", worker.exitValue());
+            result.put("state", worker.exitValue() == 0 ? "WORKER_EXITED" : "WORKER_FAILED");
+            // Exit0 is not a crawl-completion assertion. Pending work/failures are read from owning systems.
+            result.put("passed", worker.exitValue() == 0);
+            result.put("crawl_completed_verified", false);
+            return result;
         }
-        result.put("worker_exit_code", worker.exitValue());
-        result.put("state", worker.exitValue() == 0 ? "WORKER_EXITED" : "WORKER_FAILED");
-        // Exit0 is not a crawl-completion assertion. Pending work/failures are read from owning systems.
-        result.put("passed", worker.exitValue() == 0);
-        result.put("crawl_completed_verified", false);
-        return result;
+    }
+
+    /**
+     * <b>Замыкает владение wrapper в пределах одного запуска.</b>
+     *
+     * <p>Хранит только Process из собственного ProcessBuilder. Hook и явное
+     * закрытие используют существующие проверки идентичности и не пишут ownership.
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private static final class OwnedWrapper implements AutoCloseable {
+        /**
+         * <b>Wrapper, непосредственно возвращённый ProcessBuilder.start.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private Process process;
+
+        /**
+         * <b>Сохранённое при запуске время рождения wrapper.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private Instant identity;
+
+        /**
+         * <b>Резервная остановка при штатном завершении JVM.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private final Thread shutdown = new Thread(this::stop, "onionall-cli-worker-stop");
+
+        /**
+         * <b>Признак успешной регистрации hook.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private boolean shutdownRegistered;
+
+        /**
+         * <b>Признак завершённой попытки остановки, не доказательство STOPPED.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        private boolean stopAttempted;
+
+        /**
+         * <b>Создаёт wrapper с уже установленным shutdown hook.</b>
+         *
+         * @param launcher подготовленный запуск
+         * @return только что созданный wrapper
+         * @throws IOException если запуск не удался
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        synchronized Process start(ProcessBuilder launcher) throws IOException {
+            Runtime.getRuntime().addShutdownHook(shutdown);
+            shutdownRegistered = true;
+            process = launcher.start();
+            identity = process.info().startInstant().orElse(null);
+            return process;
+        }
+
+        /**
+         * <b>Останавливает наблюдённый wrapper не более одного раза.</b>
+         *
+         * <p>Делегирует прежним identity guards; отсутствие доказательства
+         * STOPPED здесь не разрешает повторный запуск.
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        synchronized void stop() {
+            if (process != null && !stopAttempted) {
+                WorkerLauncher.stop(process, identity);
+                stopAttempted = true;
+            }
+        }
+
+        /**
+         * <b>Сохраняет ошибку отмены и исходный interrupt flag.</b>
+         *
+         * <p>Сначала пытается остановить wrapper, пока блокирующее ожидание
+         * не было автоматически прервано уже установленным флагом.
+         *
+         * @param message описание прерванного этапа
+         * @param cause исключение ожидания
+         * @return ошибка прерывания с исходной причиной
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        IOException interrupted(String message, InterruptedException cause) {
+            IOException failure = new IOException(message, cause);
+            try {
+                stop();
+            } catch (RuntimeException secondary) {
+                failure.addSuppressed(secondary);
+            } finally {
+                Thread.currentThread().interrupt();
+            }
+            return failure;
+        }
+
+        /**
+         * <b>Останавливает wrapper и освобождает регистрацию hook.</b>
+         *
+         * @author Stephan Kolesnikov
+         * @author GPT-6.3 Astra
+         */
+        @Override public void close() {
+            try {
+                stop();
+            } finally {
+                if (shutdownRegistered) {
+                    try {
+                        Runtime.getRuntime().removeShutdownHook(shutdown);
+                    } catch (IllegalStateException shuttingDown) {
+                        // The VM is already running hooks; stop() is serialized.
+                    }
+                }
+            }
+        }
     }
 
     /**

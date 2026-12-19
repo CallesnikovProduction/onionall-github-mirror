@@ -5,6 +5,7 @@ import dev.onionall.brawler.archive.ArchiveStore;
 import dev.onionall.brawler.archive.SearchProvider;
 import dev.onionall.brawler.crawl.CrawlService;
 import dev.onionall.brawler.tor.TorPolicy;
+import dev.onionall.brawler.tor.UriReferences;
 import dev.onionall.brawler.research.ResearchWorkflow;
 import java.net.URI;
 import java.io.*;
@@ -430,7 +431,7 @@ public final class ArchiveCommands {
                 if (raw.length() > 2048) {
                     throw new IllegalArgumentException("Link too long");
                 }
-                target = policy.normalize(URI.create(canonical).resolve(raw).toString());
+                target = policy.normalize(UriReferences.resolve(canonical, raw).toString());
                 disposition = "MANUAL_UNSCHEDULED";
             } catch (Exception ignored) {
                 /* A rejected link is never admitted. */

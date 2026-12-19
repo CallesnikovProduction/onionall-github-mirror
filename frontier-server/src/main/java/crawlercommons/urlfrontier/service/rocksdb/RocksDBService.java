@@ -24,7 +24,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -199,20 +198,18 @@ public class RocksDBService extends AbstractFrontierService {
 
         LOG.info("RocksDB data stored in {} ", path);
 
-        if (configuration.containsKey("rocksdb.purge")) {
-            throw new IllegalArgumentException("Purge is disabled on the durable admission candidate");
-        }
-
-        if (configuration.containsKey("rocksdb.stats")) {
-            statistics = new Statistics();
-            statistics.setStatsLevel(StatsLevel.ALL);
-        }
-
         boolean checkOnRecovery = configuration.containsKey("rocksdb.recovery.check");
-
         boolean bloomFilters = configuration.containsKey("rocksdb.bloom.filters");
 
         try (final ColumnFamilyOptions cfOpts = new ColumnFamilyOptions()) {
+            if (configuration.containsKey("rocksdb.purge")) {
+                throw new IllegalArgumentException("Purge is disabled on the durable admission candidate");
+            }
+
+            if (configuration.containsKey("rocksdb.stats")) {
+                statistics = new Statistics();
+                statistics.setStatsLevel(StatsLevel.ALL);
+            }
 
             String sMaxBytesForLevelBase = configuration.get("rocksdb.max_bytes_for_level_base");
             if (sMaxBytesForLevelBase != null) {
@@ -275,9 +272,6 @@ public class RocksDBService extends AbstractFrontierService {
 
             LOG.info("RocksDB loaded in {} msec", end - start);
 
-            // TODO(INIT-001): При исключении после RocksDB.open освободить уже открытые
-            // DB/CF/Statistics и унаследованные пулы; проверить частичную инициализацию
-            // на изолированной базе, не меняя текущий порядок штатного закрытия.
             urlIndex = new UrlIndex(rocksDB, columnFamilyHandleList.get(0), columnFamilyHandleList.get(1));
             queueRecovery = new QueueRecovery(rocksDB, columnFamilyHandleList.get(0),
                 columnFamilyHandleList.get(1), columnFamilyHandleList.get(2), getQueues());
@@ -296,6 +290,32 @@ public class RocksDBService extends AbstractFrontierService {
             long end2 = System.currentTimeMillis();
 
             LOG.info("{} queues discovered in {} msec", getQueues().size(), (end2 - end));
+        } catch (RuntimeException | Error failure) {
+            closeIncompleteStartup(failure);
+            throw failure;
+        }
+    }
+
+    /** <b>Освобождает уже полученные ресурсы, не сохраняя частичные счётчики.</b> */
+    private void closeIncompleteStartup(Throwable failure) {
+        suppressCleanup(failure, super::close);
+        for (ColumnFamilyHandle handle : columnFamilyHandleList) {
+            suppressCleanup(failure, handle);
+        }
+        if (rocksDB != null) {
+            suppressCleanup(failure, rocksDB::closeE);
+        }
+        if (statistics != null) {
+            suppressCleanup(failure, statistics);
+        }
+    }
+
+    /** <b>Сохраняет ошибку освобождения, не подменяя первоначальный отказ запуска.</b> */
+    private static void suppressCleanup(Throwable startup, AutoCloseable resource) {
+        try {
+            resource.close();
+        } catch (Exception | Error cleanup) {
+            if (cleanup != startup) startup.addSuppressed(cleanup);
         }
     }
 
@@ -1051,7 +1071,7 @@ public class RocksDBService extends AbstractFrontierService {
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    public Iterator<URLItem> urlIterator(
+    public UrlCursor urlIterator(
             Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long maxURLs) {
         return new RocksDBURLItemIterator(qentry, start, maxURLs);
     }
@@ -1060,12 +1080,12 @@ public class RocksDBService extends AbstractFrontierService {
      * <b>Последовательный просмотр URL одной очереди в существующем формате.</b>
      *
      * <p>Заимствует базу службы; позиционирование и порядок записей сохраняются.
-     * Публичный контракт Iterator не предоставляет операции закрытия.</p>
+     * Владеет нативным итератором до вызова close.</p>
      *
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    class RocksDBURLItemIterator implements Iterator<URLItem> {
+    class RocksDBURLItemIterator implements UrlCursor {
 
         /**
          * <b>Журнал компонента.</b>
@@ -1125,9 +1145,6 @@ public class RocksDBService extends AbstractFrontierService {
          * @author GPT-6.3 Astra
          */
         private final byte[] prefixKey;
-        // TODO(ITERATOR-001): RocksIterator создаётся здесь, но не закрывается.
-        // listURLs может прервать обход по лимиту до исчерпания; закрытия только
-        // в hasNext недостаточно. Согласовать явного владельца без изменения RPC API.
         /**
          * <b>Итератор RocksDB.</b>
          *
@@ -1135,14 +1152,6 @@ public class RocksDBService extends AbstractFrontierService {
          * @author GPT-6.3 Astra
          */
         private final RocksIterator rocksIterator;
-        /**
-         * <b>Признак доступности следующей записи.</b>
-         *
-         * @author Stephan Kolesnikov
-         * @author GPT-6.3 Astra
-         */
-        private boolean hasNext = true;
-
         /**
          * <b>Создание экземпляра RocksDBURLItemIterator.</b>
          *
@@ -1162,32 +1171,41 @@ public class RocksDBService extends AbstractFrontierService {
             this.knownBuilder = KnownURLItem.newBuilder();
 
             this.rocksIterator = rocksDB.newIterator(columnFamilyHandleList.get(0));
-            this.rocksIterator.seek(prefixKey);
-
-            if (rocksIterator.isValid() && start == 0L) {
-                // Проверяем, что позиционирование осталось в диапазоне нужной очереди.
-                final String currentKey = new String(rocksIterator.key(), StandardCharsets.UTF_8);
-                final QueueWithinCrawl Qkey = QueueWithinCrawl.parseAndDeNormalise(currentKey);
-
-                if (!queueID.equals(Qkey.getCrawlid(), Qkey.getQueue())) {
-                    hasNext = false;
-                    return;
-                }
-            } else {
-                // Пропускаем start записей, не выходя за диапазон очереди.
-                while (rocksIterator.isValid() && pos < start) {
-                    final String currentKey =
-                            new String(rocksIterator.key(), StandardCharsets.UTF_8);
-                    final QueueWithinCrawl Qkey = QueueWithinCrawl.parseAndDeNormalise(currentKey);
-
-                    if (!queueID.equals(Qkey.getCrawlid(), Qkey.getQueue())) {
-                        hasNext = false;
-                        break;
-                    }
+            try {
+                rocksIterator.seek(prefixKey);
+                while (pos < start && inQueue()) {
                     rocksIterator.next();
                     pos++;
                 }
+            } catch (RuntimeException | Error failure) {
+                try {
+                    close();
+                } catch (RuntimeException | Error cleanup) {
+                    if (cleanup != failure) failure.addSuppressed(cleanup);
+                }
+                throw failure;
             }
+        }
+
+        /** <b>Проверяет позицию без чтения ключа за границей итератора.</b> */
+        private boolean inQueue() {
+            if (!rocksIterator.isValid()) {
+                try {
+                    rocksIterator.status();
+                } catch (RocksDBException failure) {
+                    throw new IllegalStateException("RocksDB list iteration failed", failure);
+                }
+                return false;
+            }
+            QueueWithinCrawl current = QueueWithinCrawl.parseAndDeNormalise(
+                    new String(rocksIterator.key(), StandardCharsets.UTF_8));
+            return queueID.equals(current.getCrawlid(), current.getQueue());
+        }
+
+        /** <b>Закрывает нативный курсор, не закрывая заимствованную базу.</b> */
+        @Override
+        public void close() {
+            rocksIterator.close();
         }
 
         /**
@@ -1199,7 +1217,7 @@ public class RocksDBService extends AbstractFrontierService {
          */
         @Override
         public boolean hasNext() {
-            return rocksIterator.isValid() && hasNext && sent < maxURLs;
+            return sent < maxURLs && inQueue();
         }
 
         /**
@@ -1227,75 +1245,54 @@ public class RocksDBService extends AbstractFrontierService {
                 throw new NoSuchElementException();
             }
 
-            while (rocksIterator.isValid() && sent < maxURLs) {
-                String currentKey = new String(rocksIterator.key(), StandardCharsets.UTF_8);
-                QueueWithinCrawl Qkey = QueueWithinCrawl.parseAndDeNormalise(currentKey);
+            String currentKey = new String(rocksIterator.key(), StandardCharsets.UTF_8);
+            QueueWithinCrawl Qkey = QueueWithinCrawl.parseAndDeNormalise(currentKey);
 
-                if (!queueID.equals(Qkey.getCrawlid(), Qkey.getQueue())) {
-                    hasNext = false;
-                    break;
-                }
+            final String schedulingKey =
+                    new String(rocksIterator.value(), StandardCharsets.UTF_8);
 
-                final String schedulingKey =
-                        new String(rocksIterator.value(), StandardCharsets.UTF_8);
+            LOG.debug("current key {}, schedulingKey={}", currentKey, schedulingKey);
 
-                LOG.debug("current key {}, schedulingKey={}", currentKey, schedulingKey);
-
-                byte[] scheduled = null;
-                try {
-                    scheduled = rocksDB.get(columnFamilyHandleList.get(1), rocksIterator.value());
-                } catch (RocksDBException e) {
-                    LOG.error(e.getMessage(), e);
-                }
-
-                long fromEpoch = 0;
-                URLInfo info = null;
-
-                if (!StringUtil.isNullOrEmpty(schedulingKey)) {
-                    final int pos1 = schedulingKey.indexOf('_');
-                    final int pos2 = schedulingKey.indexOf('_', pos1 + 1);
-                    final int pos3 = schedulingKey.indexOf('_', pos2 + 1);
-
-                    fromEpoch = Long.parseLong(schedulingKey.substring(pos2 + 1, pos3));
-
-                    try {
-                        info = URLInfo.parseFrom(scheduled);
-                    } catch (InvalidProtocolBufferException | NumberFormatException e) {
-                        LOG.error(e.getMessage(), e);
-                    }
-                } else {
-                    LOG.debug("no schedule for {}", currentKey);
-
-                    final int pos1 = currentKey.indexOf('_');
-                    final int pos2 = currentKey.indexOf('_', pos1 + 1);
-
-                    info =
-                            URLInfo.newBuilder()
-                                    .setCrawlID(Qkey.getCrawlid())
-                                    .setKey(Qkey.getQueue())
-                                    .setUrl(currentKey.substring(pos2 + 1))
-                                    .build();
-                }
-
-                sent++;
-                rocksIterator.next();
-
-                // TODO(ITERATOR-002): После next() сначала требуется проверить isValid().
-                // Сейчас key() читается и после последней записи; воспроизвести EOF
-                // на изолированной базе и сохранить порядок обхода при отдельном исправлении.
-                currentKey = new String(rocksIterator.key(), StandardCharsets.UTF_8);
-                Qkey = QueueWithinCrawl.parseAndDeNormalise(currentKey);
-
-                if (!queueID.equals(Qkey.getCrawlid(), Qkey.getQueue())) {
-                    hasNext = false;
-                } else {
-                    hasNext = rocksIterator.isValid();
-                }
-
-                return buildURLItem(builder, knownBuilder, info, fromEpoch);
+            byte[] scheduled = null;
+            try {
+                scheduled = rocksDB.get(columnFamilyHandleList.get(1), rocksIterator.value());
+            } catch (RocksDBException e) {
+                LOG.error(e.getMessage(), e);
             }
 
-            return null; // Недостижимость этой ветки зависит от сохранённых проверок итератора.
+            long fromEpoch = 0;
+            URLInfo info = null;
+
+            if (!StringUtil.isNullOrEmpty(schedulingKey)) {
+                final int pos1 = schedulingKey.indexOf('_');
+                final int pos2 = schedulingKey.indexOf('_', pos1 + 1);
+                final int pos3 = schedulingKey.indexOf('_', pos2 + 1);
+
+                fromEpoch = Long.parseLong(schedulingKey.substring(pos2 + 1, pos3));
+
+                try {
+                    info = URLInfo.parseFrom(scheduled);
+                } catch (InvalidProtocolBufferException | NumberFormatException e) {
+                    LOG.error(e.getMessage(), e);
+                }
+            } else {
+                LOG.debug("no schedule for {}", currentKey);
+
+                final int pos1 = currentKey.indexOf('_');
+                final int pos2 = currentKey.indexOf('_', pos1 + 1);
+
+                info =
+                        URLInfo.newBuilder()
+                                .setCrawlID(Qkey.getCrawlid())
+                                .setKey(Qkey.getQueue())
+                                .setUrl(currentKey.substring(pos2 + 1))
+                                .build();
+            }
+
+            sent++;
+            rocksIterator.next();
+
+            return buildURLItem(builder, knownBuilder, info, fromEpoch);
         }
     }
 }

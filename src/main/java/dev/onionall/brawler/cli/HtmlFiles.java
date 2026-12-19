@@ -1,10 +1,10 @@
 package dev.onionall.brawler.cli;
 
+import dev.onionall.brawler.content.HtmlDecoding;
 import java.io.*;
 import java.net.URI;
 import java.nio.file.*;
 import java.util.*;
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 
 /**
@@ -48,7 +48,7 @@ final class HtmlFiles {
      * @author GPT-6.3 Astra
      */
     static Document parse(byte[] content, String base) throws IOException {
-        return Jsoup.parse(new ByteArrayInputStream(content), null, base);
+        return HtmlDecoding.parse(content, base, (int) INSPECT_LIMIT, null);
     }
 
     /**

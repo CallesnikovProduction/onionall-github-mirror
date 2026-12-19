@@ -2,6 +2,7 @@ package dev.onionall.brawler.archive.internal;
 
 import dev.onionall.brawler.archive.ArchiveStore;
 import dev.onionall.brawler.archive.ArchiveForumExtractor;
+import dev.onionall.brawler.content.HtmlDecoding;
 import java.io.IOException;
 import java.sql.*;
 import java.time.Instant;
@@ -9,7 +10,6 @@ import java.util.*;
 
 import dev.onionall.brawler.archive.internal.ArchiveContext;
 import dev.onionall.brawler.archive.internal.BlobStore;
-import org.jsoup.Jsoup;
 import static dev.onionall.brawler.archive.internal.ArchiveSupport.*;
 
 /**
@@ -302,7 +302,7 @@ public final class SnapshotRepository {
             );
         }
         String digest = BlobStore.hash(html), pageId = null, snapshotId = UUID.randomUUID().toString();
-        var document = Jsoup.parse(new String(html, java.nio.charset.StandardCharsets.UTF_8), url);
+        var document = HtmlDecoding.parse(html, url, ArchiveStore.MAX_HTML_BYTES, contentType);
         String title = document.title();
         if (title.length() > 2048) {
             title = title.substring(0, 2048);

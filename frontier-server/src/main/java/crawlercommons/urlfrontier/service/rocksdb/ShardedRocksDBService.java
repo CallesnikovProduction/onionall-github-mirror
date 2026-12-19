@@ -15,7 +15,6 @@ import crawlercommons.urlfrontier.service.cluster.DistributedFrontierService;
 import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -199,7 +198,7 @@ public class ShardedRocksDBService extends DistributedFrontierService {
      */
     @Override
     // TODO Implementation of urlIterator for ShardedRocksDB
-    protected Iterator<URLItem> urlIterator(
+    protected UrlCursor urlIterator(
             Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long max) {
         throw new UnsupportedOperationException(
                 "Feature not implemented for ShardedRocksDB backend");

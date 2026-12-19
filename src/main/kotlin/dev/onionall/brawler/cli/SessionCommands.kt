@@ -133,7 +133,7 @@ object SessionCommands {
             require(provider == "ahmia") { "Only the verified Ahmia adapter is available" }
             val result = workflow().discover(query, limit, runtime)
             show(result)
-            return if (result["discovery_state"] == "FAILED") 6 else 0
+            return if (result["discovery_state"] in setOf("FAILED", "CANCELLED")) 6 else 0
         }
     }
 

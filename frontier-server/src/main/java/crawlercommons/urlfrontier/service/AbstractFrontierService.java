@@ -1267,23 +1267,26 @@ public abstract class AbstractFrontierService
                     continue;
                 }
 
-                Iterator<URLItem> urliter = urlIterator(e);
-
-                while (urliter.hasNext()) {
-                    totalCount++;
-                    if (totalCount < start) {
-                        urliter.next();
-                    } else if (sentCount < maxURLs) {
-                        responseObserver.onNext(urliter.next());
-                        sentCount++;
-                    } else {
-                        break;
+                try (UrlCursor cursor = urlIterator(e)) {
+                    while (sentCount < maxURLs && cursor.hasNext()) {
+                        totalCount++;
+                        URLItem item = cursor.next();
+                        if (totalCount >= start) {
+                            responseObserver.onNext(item);
+                            sentCount++;
+                        }
                     }
                 }
             }
         }
 
         responseObserver.onCompleted();
+    }
+
+    /** <b>Итератор очереди, принадлежащий вызывающему до конца обхода.</b> */
+    protected interface UrlCursor extends Iterator<URLItem>, AutoCloseable {
+        /** <b>Освобождает ресурсы обхода; для очереди в памяти ресурсов нет.</b> */
+        @Override default void close() {}
     }
 
     /**
@@ -1294,7 +1297,7 @@ public abstract class AbstractFrontierService
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    protected Iterator<URLItem> urlIterator(Entry<QueueWithinCrawl, QueueInterface> qentry) {
+    protected UrlCursor urlIterator(Entry<QueueWithinCrawl, QueueInterface> qentry) {
         return urlIterator(qentry, 0L, Long.MAX_VALUE);
     }
 
@@ -1308,7 +1311,7 @@ public abstract class AbstractFrontierService
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
-    protected abstract Iterator<URLItem> urlIterator(
+    protected abstract UrlCursor urlIterator(
             Entry<QueueWithinCrawl, QueueInterface> qentry, long start, long max);
 
     /**

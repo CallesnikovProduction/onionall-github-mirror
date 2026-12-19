@@ -2,6 +2,7 @@ package dev.onionall.brawler.admission;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.onionall.brawler.content.HtmlDecoding;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
@@ -12,7 +13,6 @@ import java.util.function.LongSupplier;
 import org.apache.stormcrawler.Metadata;
 import org.apache.stormcrawler.parse.ParseFilter;
 import org.apache.stormcrawler.parse.ParseResult;
-import org.jsoup.Jsoup;
 import org.jspecify.annotations.NonNull;
 import org.w3c.dom.DocumentFragment;
 
@@ -28,12 +28,28 @@ import org.w3c.dom.DocumentFragment;
 public final class DurableDiscoveryFilter extends ParseFilter {
 
     /**
+     * <b>Предел размера HTML до разбора и до запроса к Frontier.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private static final int MAX_HTML_BYTES = 131072;
+
+    /**
      * <b>Адрес Frontier RPC-сервера и идентификатор текущей admission-сессии.</b>
      *
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
      */
     private String host, session;
+
+    /**
+     * <b>Префикс MIME metadata из текущего HTTP-ответа.</b>
+     *
+     * @author Stephan Kolesnikov
+     * @author GPT-6.3 Astra
+     */
+    private String protocolMetadataPrefix;
 
     /**
      * <b>Путь к файлу capability-токена для авторизации RPC-запросов.</b>
@@ -130,6 +146,7 @@ public final class DurableDiscoveryFilter extends ParseFilter {
             throw new IllegalArgumentException("Require durable-v1 admission");
         }
         policy = new dev.onionall.brawler.tor.TorPolicy(conf);
+        protocolMetadataPrefix = Objects.toString(conf.get("protocol.md.prefix"), "");
         threadSeed = conf.get("research.thread.seed") instanceof String value ? value : null;
         try {
             pageBudgetMillis = dev.onionall.brawler.admission.runtime.RuntimeDescriptor.number(
@@ -223,7 +240,7 @@ public final class DurableDiscoveryFilter extends ParseFilter {
         if (host == null) {
             throw new IllegalStateException("Admission filter not configured");
         }
-        if (content.length > 131072) {
+        if (content.length > MAX_HTML_BYTES) {
             throw new IllegalArgumentException("HTML exceeds admission inspection limit");
         }
         Metadata md = Objects.requireNonNull(result.get(url), "Missing parent").getMetadata();
@@ -256,7 +273,8 @@ public final class DurableDiscoveryFilter extends ParseFilter {
             md.setValue("discovery.depth", Integer.toString(parent.depth()));
             md.setValue("discovery.source", parent.sourceUrl().isEmpty() ? url : parent.sourceUrl());
 
-            var document = Jsoup.parse(new String(content, java.nio.charset.StandardCharsets.UTF_8), url);
+            String type = protocolMetadataPrefix.isBlank() ? null : md.getFirstValue(protocolMetadataPrefix + "content-type");
+            var document = HtmlDecoding.parse(content, url, MAX_HTML_BYTES, type);
             document.select("base").remove();
             List<String> edges = new ArrayList<>();
             Set<String> seen = new HashSet<>();

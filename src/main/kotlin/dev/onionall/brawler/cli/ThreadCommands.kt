@@ -216,7 +216,7 @@ class ThreadCommands : Callable<Int> {
             require(workflow.session(id)["mode"] == "THREAD") { "Require thread session" }
             val result = workflow.run(id, runtime, token, total, slice, timeout, resume)
             workflow.print(result)
-            return if ((result["metrics"] as Map<*, *>)["seeds_execution_failed"] == 0) 0 else 6
+            return researchRunExitCode(result)
         }
     }
 

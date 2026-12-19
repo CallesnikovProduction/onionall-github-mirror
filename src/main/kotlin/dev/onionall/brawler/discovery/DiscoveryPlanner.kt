@@ -1,6 +1,7 @@
 package dev.onionall.brawler.discovery
 
 import dev.onionall.brawler.tor.TorPolicy
+import dev.onionall.brawler.tor.UriReferences
 import java.net.URI
 import java.io.IOException
 import java.time.Instant
@@ -231,7 +232,7 @@ class DiscoveryPlanner(
                 }
 
                 policy.normalize(
-                    URI(base).resolve(reference).toString()
+                    UriReferences.resolve(base, reference).toString()
                 )
 
             } catch (_: IOException) {

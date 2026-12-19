@@ -1,6 +1,7 @@
 package dev.onionall.brawler.research
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import dev.onionall.brawler.admission.runtime.RuntimeDescriptorInput
 import dev.onionall.brawler.tor.TorPolicy
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -366,49 +367,42 @@ class ResearchWorkflow @JvmOverloads constructor(
             "Require query 1..256 and limit 1..20"
         }
 
-        var doc = backend.create(
-            base(query, "ahmia") +
-                    mapOf("discovery_state" to "RUNNING")
+        val doc = backend.create(
+            base(query, "ahmia") + mapOf("discovery_state" to "RUNNING")
         )
-
-        try {
-            val batch = runBlocking {
+        val batch = try {
+            runBlocking {
                 withTimeout(100_000) {
-                    runInterruptible(Dispatchers.IO) {
-                        provider.discover(runtime, query, limit)
-                    }
+                    runInterruptible(Dispatchers.IO) { provider.discover(runtime, query, limit) }
                 }
             }
-
-            doc = save(
-                doc,
-                batch.toMap() + mapOf(
-                    "candidates" to batch.candidates.map {
-                        it.toMap() + mapOf("selected" to false)
-                    },
-                    "discovery_state" to "SUCCEEDED",
-                    "authorization_scope" to
-                            "OWNER_AUTHORIZED_AHMIA_DISCOVERY"
-                )
-            )
-
         } catch (failure: Exception) {
-            doc = save(
-                doc,
-                mapOf(
-                    "discovery_state" to "FAILED",
-                    "error_category" to
-                            if (failure is TimeoutCancellationException) {
-                                "PROVIDER_TIMEOUT"
-                            } else {
-                                errorCategory(failure)
-                            }
-                )
-            )
+            if (cancellationRequested(failure)) return cancelledDiscovery(doc, failure)
+            return save(doc, mapOf(
+                "discovery_state" to "FAILED",
+                "error_category" to if (failure is TimeoutCancellationException) "PROVIDER_TIMEOUT" else errorCategory(failure)
+            ))
         }
-
-        return doc
+        if (Thread.currentThread().isInterrupted) return cancelledDiscovery(doc)
+        return save(doc, batch.toMap() + mapOf(
+            "candidates" to batch.candidates.map { it.toMap() + mapOf("selected" to false) },
+            "discovery_state" to "SUCCEEDED",
+            "authorization_scope" to "OWNER_AUTHORIZED_AHMIA_DISCOVERY"
+        ))
     }
+
+    /**
+     * **Фиксирует отмену поиска отдельно от ошибки и timeout.**
+     *
+     * @param doc сохранённая сессия поиска.
+     * @param cause исключение операции, если есть.
+     * @return сохранённая отмена.
+     * @author Stephan Kolesnikov
+     */
+    private fun cancelledDiscovery(doc: Map<String, Any?>, cause: Exception? = null): Map<String, Any?> =
+        preserveInterrupt(cause) {
+            save(doc, mapOf("discovery_state" to "CANCELLED", "error_category" to "CANCELLED"))
+        }
 
     /**
      * **Создаёт сессию из вручную предоставленных onion URL.**
@@ -982,6 +976,8 @@ class ResearchWorkflow @JvmOverloads constructor(
                     }
                     ) {
 
+                        if (Thread.currentThread().isInterrupted) return cancelledRun(doc)
+
                         if (
                             seed["execution_state"] != "PENDING" &&
                             !resume
@@ -1013,79 +1009,35 @@ class ResearchWorkflow @JvmOverloads constructor(
                             )
                         )
 
-                        try {
-                            val execution = runBlocking {
-                                withTimeout(
-                                    minOf(
-                                        remaining,
-                                        (sliceSeconds + 180L) * 1000
-                                    )
-                                ) {
-                                    runInterruptible(Dispatchers.IO) {
-                                        backend.start(
-                                            job,
-                                            descriptor,
-                                            token
-                                        )
-                                    }
+                        val execution = try {
+                            runBlocking {
+                                withTimeout(minOf(remaining, (sliceSeconds + 180L) * 1000)) {
+                                    runInterruptible(Dispatchers.IO) { backend.start(job, descriptor, token) }
                                 }
                             }
-
-                            doc = updateSeed(
-                                doc,
-                                job,
-                                mapOf(
-                                    "execution_state" to
-                                            if (execution["passed"] == true) {
-                                                "ATTEMPTED"
-                                            } else {
-                                                "EXECUTION_FAILED"
-                                            },
-                                    "last_worker_exit_code" to
-                                            execution["worker_exit_code"]
-                                )
-                            )
-
                         } catch (failure: Exception) {
+                            if (cancellationRequested(failure)) return cancelledRun(doc, job, failure)
 
-                            val cancelled =
-                                failure is CancellationException ||
-                                        Thread.currentThread().isInterrupted
-
-                            doc = updateSeed(
-                                doc,
-                                job,
-                                mapOf(
-                                    "execution_state" to
-                                            if (cancelled) {
-                                                "CANCELLED"
-                                            } else {
-                                                "EXECUTION_FAILED"
-                                            },
-                                    "error_category" to
-                                            if (
-                                                failure is TimeoutCancellationException
-                                            ) {
-                                                "EXECUTION_TIMEOUT"
-                                            } else {
-                                                errorCategory(failure)
-                                            }
-                                )
-                            )
-
-                            if (cancelled) {
-                                ended =
-                                    if (
-                                        failure is TimeoutCancellationException
-                                    ) {
-                                        "PAUSED_TIME_BUDGET"
-                                    } else {
-                                        "CANCELLED"
-                                    }
+                            val timedOut = failure is TimeoutCancellationException
+                            doc = updateSeed(doc, job, mapOf(
+                                "execution_state" to if (timedOut) "CANCELLED" else "EXECUTION_FAILED",
+                                "error_category" to if (timedOut) "EXECUTION_TIMEOUT" else errorCategory(failure)
+                            ))
+                            if (timedOut) {
+                                ended = "PAUSED_TIME_BUDGET"
                                 break
                             }
+                            continue
                         }
+                        if (Thread.currentThread().isInterrupted) return cancelledRun(doc, job)
+
+                        doc = updateSeed(doc, job, mapOf(
+                            "execution_state" to if (execution["passed"] == true) "ATTEMPTED" else "EXECUTION_FAILED",
+                            "last_worker_exit_code" to execution["worker_exit_code"]
+                        ))
                     }
+
+                    if (Thread.currentThread().isInterrupted) return cancelledRun(doc)
 
                     patch(id) {
                         mapOf(
@@ -1096,6 +1048,74 @@ class ResearchWorkflow @JvmOverloads constructor(
 
                     return results(id, descriptor, token)
                 }
+        }
+    }
+
+    /**
+     * **Фиксирует отмену координатора, не утверждая остановку worker.**
+     *
+     * Сохраняет состояние сессии и активного seed одной CAS-записью.
+     * Не запрашивает Frontier или архивные результаты при отмене.
+     *
+     * @param doc текущая сессия.
+     * @param job активный child job либо null между запусками.
+     * @param cause исключение операции, если есть.
+     * @return сохранённая отмена без подтверждения cleanup.
+     * @author Stephan Kolesnikov
+     */
+    private fun cancelledRun(
+        doc: Map<String, Any?>, job: String? = null, cause: Exception? = null
+    ): Map<String, Any?> = preserveInterrupt(cause) {
+        val id = doc["session_id"] as String
+        val runFields = mapOf("run_state" to "CANCELLED", "run_finished_at" to Instant.now().toString())
+        val cancelled = if (job == null) {
+            patch(id) { runFields }
+        } else {
+            updateSeed(doc, job, mapOf("execution_state" to "CANCELLED", "error_category" to "CANCELLED"), runFields)
+        }
+        mapOf(
+            "session_id" to id,
+            "session_status" to "CANCELLED",
+            "session" to cancelled,
+            "status_basis" to "PERSISTED_CANCELLATION",
+            "scheduler_readback_current" to false,
+            "worker_cleanup_confirmed" to false,
+            "terminal_provenance" to "UNKNOWN_FRONTIER_V1",
+            "metrics" to mapOf("seeds_execution_failed" to maps(cancelled["seeds"]).count {
+                it["execution_state"] == "EXECUTION_FAILED"
+            })
+        )
+    }
+
+    /**
+     * **Отличает отмену от исчерпания времени.**
+     *
+     * JVM runBlocking выбрасывает InterruptedException после очистки флага.
+     *
+     * @param failure исключение операции.
+     * @return нужна ли отмена, а не timeout/pause.
+     * @author Stephan Kolesnikov
+     */
+    private fun cancellationRequested(failure: Exception): Boolean =
+        failure is InterruptedException || Thread.currentThread().isInterrupted ||
+            (failure is CancellationException && failure !is TimeoutCancellationException)
+
+    /**
+     * **Восстанавливает прерывание после обязательной локальной записи.**
+     *
+     * Не передаёт установленный флаг операциям записи, которые сами могут прерваться.
+     *
+     * @param cause исходное исключение, если есть.
+     * @param persist операция локальной записи.
+     * @return результат записи.
+     * @author Stephan Kolesnikov
+     */
+    private inline fun <T> preserveInterrupt(cause: Exception?, persist: () -> T): T {
+        val interrupted = Thread.interrupted() || cause is InterruptedException
+        try {
+            return persist()
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt()
         }
     }
 
@@ -1249,24 +1269,27 @@ class ResearchWorkflow @JvmOverloads constructor(
         val threads = ResearchThreads.aggregate(doc, captured)
         val files = ResearchThreads.attachPostSources(candidates.results(), threads)
 
-        // Обновляем derived cache при изменении результатов.
-        if (
-            doc["file_candidates"] != files ||
-            doc["threads"] != threads
-        ) {
+        // A session revision guards the cache publication, not archive snapshot ownership.
+        val basis = doc
+        val sourceSnapshots = details.values.map { page ->
+            listOf(page["job_id"], page["page_id"], page["snapshot_id"], page["content_hash"])
+        }.sortedBy { it[1] as String }
+        val retainedFiles = (maps(basis["file_candidates"]) + files)
+            .associateBy { it["file_id"] }.values.take(ResearchFiles.MAX_CANDIDATES)
+        if (basis["file_candidates"] != retainedFiles || basis["threads"] != threads ||
+            basis["discussion_cache_snapshots"] != sourceSnapshots) {
             doc = patch(id) { fresh ->
+                // A fresh revision is not proof that this earlier projection is fresh.
+                if (listOf("discussion_cache_revision", "discussion_cache_snapshots", "threads", "file_candidates")
+                        .any { fresh[it] != basis[it] }) {
+                    throw IOException("Research evidence changed during inspection; repeat the read")
+                }
                 mapOf(
-                    "file_candidates" to (
-                            maps(fresh["file_candidates"]) + files
-                            )
-                        .associateBy { it["file_id"] }
-                        .values
-                        .take(ResearchFiles.MAX_CANDIDATES),
-
+                    "file_candidates" to retainedFiles,
                     "threads" to threads,
-
-                    "discussion_cache_basis" to
-                            "DERIVED_VERIFIED_ARCHIVE_SNAPSHOTS"
+                    "discussion_cache_basis" to "DERIVED_VERIFIED_ARCHIVE_SNAPSHOTS",
+                    "discussion_cache_snapshots" to sourceSnapshots,
+                    "discussion_cache_revision" to ((fresh["revision"] as Number).toLong() + 1)
                 )
             }
         }
@@ -1643,6 +1666,7 @@ class ResearchWorkflow @JvmOverloads constructor(
      * @param doc текущая сессия.
      * @param job идентификатор child job.
      * @param fields обновляемые поля seed.
+     * @param sessionFields изменения сессии, сохраняемые той же ревизией.
      * @return обновлённая сессия.
      * @author Stephan Kolesnikov
      * @author GPT-6.3 Astra
@@ -1650,10 +1674,11 @@ class ResearchWorkflow @JvmOverloads constructor(
     private fun updateSeed(
         doc: Map<String, Any?>,
         job: String,
-        fields: Map<String, Any?>
+        fields: Map<String, Any?>,
+        sessionFields: Map<String, Any?> = emptyMap()
     ) = patch(doc["session_id"] as String) { fresh ->
 
-        mapOf(
+        sessionFields + mapOf(
             "seeds" to maps(fresh["seeds"]).map {
                 if (it["job_id"] == job) {
                     it + fields
@@ -1911,22 +1936,7 @@ class ResearchWorkflow @JvmOverloads constructor(
          * @author Stephan Kolesnikov
          * @author GPT-6.3 Astra
          */
-        private fun runtimeConfig(
-            path: Path
-        ): Map<String, Any?> {
-
-            require(
-                Files.isRegularFile(path, NOFOLLOW_LINKS) &&
-                        Files.size(path) <= 32768
-            )
-
-            return ObjectMapper().readValue(
-                Files.readAllBytes(path),
-                object :
-                    com.fasterxml.jackson.core.type.TypeReference<
-                            Map<String, Any?>
-                            >() {}
-            )
-        }
+        private fun runtimeConfig(path: Path): Map<String, Any?> =
+            RuntimeDescriptorInput.read(path)
     }
 }

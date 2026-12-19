@@ -1,12 +1,9 @@
 package dev.onionall.brawler.research
 
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
+import dev.onionall.brawler.admission.runtime.RuntimeDescriptorInput
 import dev.onionall.brawler.tor.TorProtocol
 import java.io.Closeable
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import org.apache.storm.Config
 import org.apache.stormcrawler.Metadata
@@ -71,25 +68,7 @@ class ResearchTorTransport(
 
     init {
 
-        // Принимаем только обычный файл, а не symbolic link
-        // в конечном компоненте пути.
-        //
-        // Максимальный размер runtime descriptor — 32 KiB.
-        require(
-            Files.isRegularFile(runtime, NOFOLLOW_LINKS) &&
-                    Files.size(runtime) <= 32768
-        ) {
-            "Require regular runtime descriptor <=32KiB"
-        }
-
-        // Загружаем конфигурацию как JSON-объект.
-        //
-        // Конкретная схема дескриптора далее проверяется
-        // при извлечении SOCKS endpoint.
-        val values = ObjectMapper().readValue(
-            Files.readAllBytes(runtime),
-            object : TypeReference<Map<String, Any?>>() {}
-        )
+        val values = RuntimeDescriptorInput.read(runtime)
 
         // Адрес SOCKS endpoint обязателен.
         val host = values["socks_host"] as? String

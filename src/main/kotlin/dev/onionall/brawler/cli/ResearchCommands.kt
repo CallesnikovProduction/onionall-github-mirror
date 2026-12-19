@@ -14,6 +14,20 @@ import picocli.CommandLine.Parameters
 import picocli.CommandLine.ParentCommand
 
 /**
+ * **Единый exit code для запуска Research и Thread.**
+ *
+ * Не приравнивает паузу в пределах бюджета к ошибке или отмене.
+ *
+ * @param result наблюдаемый результат координатора.
+ * @return 6 при отмене или сбое исполнения, иначе 0.
+ * @author Stephan Kolesnikov
+ */
+internal fun researchRunExitCode(result: Map<String, Any?>): Int {
+    val failures = ((result["metrics"] as? Map<*, *>)?.get("seeds_execution_failed") as? Number)?.toInt() ?: 0
+    return if (result["session_status"] == "CANCELLED" || failures > 0) 6 else 0
+}
+
+/**
  * **Объединить ограниченные research-команды над существующими планами и Frontier.**
  *
  * Основные обязанности:
@@ -510,9 +524,7 @@ class ResearchCommands @JvmOverloads constructor(
                 if (approve) workflow.approve(session!!)
                 val result = workflow.run(session!!, runtime, token, totalSeconds, sliceSeconds, requestTimeout, resume)
                 parent.backend.print(result)
-                val failures =
-                    ((result["metrics"] as? Map<*, *>)?.get("seeds_execution_failed") as? Number)?.toInt() ?: 0
-                return if (result["session_status"] == "CANCELLED" || failures > 0) 6 else 0
+                return researchRunExitCode(result)
             }
             val backend = parent.backend
             val actualId = id!!

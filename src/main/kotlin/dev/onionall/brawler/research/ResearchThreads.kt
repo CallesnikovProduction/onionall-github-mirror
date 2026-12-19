@@ -372,14 +372,13 @@ object ResearchThreads {
                         conflicts.add(observedId ?: key)
                     }
 
-                    // При конфликте формируем отдельный ключ,
-                    // включающий URL страницы и ordinal.
-                    val distinctKey =
-                        if (previous == null) {
-                            key
-                        } else {
-                            "$key|$source|${post["ordinal"]}"
-                        }
+                    // Конфликтующее наблюдение привязано к неизменяемому снимку.
+                    val distinctKey = if (previous == null) {
+                        key
+                    } else {
+                        "$key|$source|${page["job_id"]}|${page["page_id"]}|${page["snapshot_id"]}|${post["ordinal"]}"
+                    }
+                    if (distinctKey in posts) continue // Повтор не расходует бюджет дважды.
 
                     // Формируем самостоятельное наблюдение.
                     // Internal ID не подменяет source_post_id.
